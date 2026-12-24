@@ -364,15 +364,14 @@ class AppRepository(
         startActivitySafely(intent)
     }
 
-    @Suppress("DEPRECATION")
-    fun expandNotificationsFallback(): Boolean {
-        return runCatching {
-            val service = context.getSystemService("statusbar") ?: return false
-            val clazz = Class.forName("android.app.StatusBarManager")
-            val expand = clazz.getMethod("expandNotificationsPanel")
-            expand.invoke(service)
-            true
-        }.getOrDefault(false)
+    fun openPrivacyPolicy() {
+        val intent = Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse("https://github.com/chanamolu9/zenith-launcher/blob/main/PRIVACY.md"),
+        ).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        startActivitySafely(intent)
     }
 
     private fun startActivitySafely(intent: Intent) {

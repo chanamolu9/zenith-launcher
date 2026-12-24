@@ -2,6 +2,13 @@
 
 All notable changes to **Zenith Launcher** are documented in this file.
 
+## [2.2.0] - 2026-12-24
+### Play Store Readiness
+- Upgraded `compileSdk` and `targetSdk` to **Android 16 (API 36)** to meet Google Play's 2026 target API requirement.
+- Assigned unique Play Store package ID (`io.github.chanamolu9.zenithlauncher`) and added `keystore.properties` / env-var release signing config + hardened R8/ProGuard rules for `.aab` bundles.
+- Removed hidden `StatusBarManager` reflection fallback in favor of official `AccessibilityService` global actions.
+- Added Google Play compliant **Accessibility Service Prominent Disclosure** dialog, in-app **Privacy & About** section, [PRIVACY.md](PRIVACY.md), and [docs/PLAY_STORE_GUIDE.md](docs/PLAY_STORE_GUIDE.md).
+
 ## [2.1.1] - 2026-12-24
 ### Changed
 - Expanded secondary (non-home) app pages from 5 rows to **7 rows per page** (28 apps per page on a 4-column grid) with tighter vertical rhythm so they fill the space cleanly above the **Frequently Used** Liquid Glass section and reduce total page count.

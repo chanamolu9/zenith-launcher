@@ -1,23 +1,51 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.exists()) {
+        keystorePropertiesFile.inputStream().use { load(it) }
+    }
+}
+
+fun signingProp(propKey: String, envKey: String): String? =
+    keystoreProperties.getProperty(propKey)?.takeIf { it.isNotBlank() }
+        ?: System.getenv(envKey)?.takeIf { it.isNotBlank() }
+
 android {
     namespace = "com.zenith.launcher"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.zenith.launcher"
+        applicationId = "io.github.chanamolu9.zenithlauncher"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 13
-        versionName = "2.1.1"
+        targetSdk = 36
+        versionCode = 14
+        versionName = "2.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
+        }
+    }
+
+    signingConfigs {
+        val storePath = signingProp("storeFile", "ZENITH_KEYSTORE_PATH")
+        val storePassword = signingProp("storePassword", "ZENITH_KEYSTORE_PASSWORD")
+        val keyAlias = signingProp("keyAlias", "ZENITH_KEY_ALIAS")
+        val keyPassword = signingProp("keyPassword", "ZENITH_KEY_PASSWORD")
+        if (storePath != null && storePassword != null && keyAlias != null && keyPassword != null) {
+            create("release") {
+                this.storeFile = rootProject.file(storePath)
+                this.storePassword = storePassword
+                this.keyAlias = keyAlias
+                this.keyPassword = keyPassword
+            }
         }
     }
 
@@ -29,6 +57,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            signingConfigs.findByName("release")?.let {
+                signingConfig = it
+            }
         }
         debug {
             applicationIdSuffix = ".debug"

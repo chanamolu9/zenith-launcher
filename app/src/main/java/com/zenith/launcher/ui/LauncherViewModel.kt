@@ -433,6 +433,15 @@ class LauncherViewModel(
     fun openDefaultLauncherSettings() = appRepository.openDefaultLauncherSettings()
     fun openAccessibilitySettings() = appRepository.openAccessibilitySettings()
     fun openNotificationListenerSettings() = appRepository.openNotificationListenerSettings()
+    fun openPrivacyPolicy() = appRepository.openPrivacyPolicy()
+
+    fun requestAccessibilityDisclosure() {
+        if (ZenithAccessibilityService.isRunning) {
+            openAccessibilitySettings()
+        } else {
+            _effects.tryEmit(LauncherEffect.PromptAccessibilityService)
+        }
+    }
 
     fun triggerGesture(action: GestureAction) {
         when (action) {
@@ -455,9 +464,7 @@ class LauncherViewModel(
             }
             GestureAction.NOTIFICATIONS -> {
                 if (!ZenithAccessibilityService.expandNotifications()) {
-                    if (!appRepository.expandNotificationsFallback()) {
-                        _effects.tryEmit(LauncherEffect.PromptAccessibilityService)
-                    }
+                    _effects.tryEmit(LauncherEffect.PromptAccessibilityService)
                 }
             }
             GestureAction.NONE -> Unit

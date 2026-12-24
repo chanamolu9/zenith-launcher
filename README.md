@@ -84,16 +84,19 @@ zenith-launcher/
 
 ### Prerequisites
 - **JDK 17+** (tested with OpenJDK 21)
-- **Android SDK** (`compileSdk = 35`, `minSdk = 26`, `targetSdk = 35`)
+- **Android SDK** (`compileSdk = 36`, `minSdk = 26`, `targetSdk = 36`)
 
 ### Commands
 
 ```bash
-# Run all 33 JVM unit tests
+# Run all 34 JVM unit tests
 ./gradlew :app:testDebugUnitTest
 
 # Assemble debug APK
 ./gradlew :app:assembleDebug
+
+# Assemble R8-minified release App Bundle (.aab) for Google Play
+./gradlew :app:bundleRelease
 
 # Install onto a connected Android device via ADB
 adb install -r app/build/outputs/apk/debug/app-debug.apk
@@ -118,4 +121,6 @@ Zenith Launcher is designed to stay strictly on-device with zero telemetry or an
 ## Additional Documentation
 
 - [Architecture & Technical Deep-Dive](docs/ARCHITECTURE.md)
+- [Google Play Store Submission Guide](docs/PLAY_STORE_GUIDE.md)
+- [Privacy Policy](PRIVACY.md)
 - [Changelog](CHANGELOG.md)

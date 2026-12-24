@@ -698,19 +698,23 @@ private fun ZenithLauncherRoot(
         )
     }
 
-    // Accessibility service enable prompt
+    // Google Play compliant Prominent Disclosure for optional AccessibilityService
     if (showAccessibilityDialog) {
         AlertDialog(
             onDismissRequest = { showAccessibilityDialog = false },
-            title = { Text("Enable Zenith Gestures") },
+            title = { Text("Accessibility Service Disclosure") },
             text = {
                 Text(
-                    "To lock your screen, expand notifications, or trigger the App Switcher using gestures, enable \"Zenith Gestures\" in Android Accessibility Settings. Zenith never reads screen content."
+                    "Zenith Launcher uses Android's optional AccessibilityService API solely to perform global system gestures you trigger:\n\n" +
+                        "• Lock your screen\n" +
+                        "• Expand the notification shade\n" +
+                        "• Open the App Switcher (Recents)\n\n" +
+                        "Zenith has window-content retrieval disabled, never reads text, passwords, or on-screen content, and collects or shares zero accessibility data."
                 )
             },
             dismissButton = {
                 TextButton(onClick = { showAccessibilityDialog = false }) {
-                    Text("Not now")
+                    Text("Decline")
                 }
             },
             confirmButton = {
@@ -720,7 +724,7 @@ private fun ZenithLauncherRoot(
                         viewModel.openAccessibilitySettings()
                     },
                 ) {
-                    Text("Open Settings")
+                    Text("Agree & Open Settings")
                 }
             },
         )

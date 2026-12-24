@@ -706,7 +706,7 @@ fun SettingsScreen(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f))
-                                .clickable(onClick = viewModel::openAccessibilitySettings)
+                                .clickable(onClick = viewModel::requestAccessibilityDisclosure)
                                 .padding(12.dp),
                         ) {
                             Icon(
@@ -809,6 +809,26 @@ fun SettingsScreen(
                                 label = { Text("Restore Backup") },
                             )
                         }
+                    }
+                }
+
+                // Privacy & About section
+                item {
+                    SettingsSectionCard(
+                        title = "Privacy & About",
+                        liquidGlassEnabled = settings.liquidGlassEnabled,
+                    ) {
+                        Text(
+                            text = "Zenith Launcher v${com.zenith.launcher.BuildConfig.VERSION_NAME} · 100% on-device launcher with zero analytics, ads, or account tracking.",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        FilterChip(
+                            selected = false,
+                            onClick = viewModel::openPrivacyPolicy,
+                            label = { Text("View Privacy Policy") },
+                        )
                     }
                 }
 
