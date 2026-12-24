@@ -80,6 +80,7 @@ fun QuickNotesScreen(
 
     Surface(
         color = MaterialTheme.colorScheme.background.copy(alpha = 0.94f),
+        contentColor = MaterialTheme.colorScheme.onBackground,
         modifier = modifier.fillMaxSize(),
     ) {
         Column(

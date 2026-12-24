@@ -52,6 +52,12 @@ object LauncherBackupCodec {
         sb.append("  \"autoOpenKeyboardInDrawer\": ").append(settings.autoOpenKeyboardInDrawer).append(",\n")
         sb.append("  \"autoLaunchSingleResult\": ").append(settings.autoLaunchSingleResult).append(",\n")
         sb.append("  \"activeFocusMode\": ").append(q(settings.activeFocusMode.name)).append(",\n")
+        sb.append("  \"dailyRebootEnabled\": ").append(settings.dailyRebootEnabled).append(",\n")
+        sb.append("  \"dailyRebootHour\": ").append(settings.dailyRebootHour).append(",\n")
+        sb.append("  \"dailyRebootMinute\": ").append(settings.dailyRebootMinute).append(",\n")
+        sb.append("  \"socialTimerEnabled\": ").append(settings.socialTimerEnabled).append(",\n")
+        sb.append("  \"socialTimerLimitMinutes\": ").append(settings.socialTimerLimitMinutes).append(",\n")
+        sb.append("  \"socialTimerPackages\": ").append(strList(settings.socialTimerPackages.toList())).append(",\n")
         sb.append("  \"swipeUpAction\": ").append(q(settings.swipeUpAction.name)).append(",\n")
         sb.append("  \"swipeDownAction\": ").append(q(settings.swipeDownAction.name)).append(",\n")
         sb.append("  \"swipeLeftAction\": ").append(q(settings.swipeLeftAction.name)).append(",\n")
@@ -104,6 +110,17 @@ object LauncherBackupCodec {
             autoOpenKeyboardInDrawer = (root["autoOpenKeyboardInDrawer"] as? Boolean) ?: defaults.autoOpenKeyboardInDrawer,
             autoLaunchSingleResult = (root["autoLaunchSingleResult"] as? Boolean) ?: defaults.autoLaunchSingleResult,
             activeFocusMode = (root["activeFocusMode"] as? String).enumOr(defaults.activeFocusMode),
+            dailyRebootEnabled = (root["dailyRebootEnabled"] as? Boolean) ?: defaults.dailyRebootEnabled,
+            dailyRebootHour = ((root["dailyRebootHour"] as? Number)?.toInt() ?: defaults.dailyRebootHour)
+                .coerceIn(0, 23),
+            dailyRebootMinute = ((root["dailyRebootMinute"] as? Number)?.toInt() ?: defaults.dailyRebootMinute)
+                .coerceIn(0, 59),
+            socialTimerEnabled = (root["socialTimerEnabled"] as? Boolean) ?: defaults.socialTimerEnabled,
+            socialTimerLimitMinutes = ((root["socialTimerLimitMinutes"] as? Number)?.toInt()
+                ?: defaults.socialTimerLimitMinutes).coerceIn(1, 240),
+            socialTimerPackages = (root["socialTimerPackages"] as? List<*>)
+                ?.filterIsInstance<String>()
+                ?.toSet() ?: defaults.socialTimerPackages,
             swipeUpAction = (root["swipeUpAction"] as? String).enumOr(defaults.swipeUpAction),
             swipeDownAction = (root["swipeDownAction"] as? String).enumOr(defaults.swipeDownAction),
             swipeLeftAction = (root["swipeLeftAction"] as? String).enumOr(defaults.swipeLeftAction),

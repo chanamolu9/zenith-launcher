@@ -38,7 +38,10 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +59,7 @@ import com.zenith.launcher.model.HomeAlignment
 import com.zenith.launcher.model.HomeLayoutMode
 import com.zenith.launcher.model.ThemeMode
 import com.zenith.launcher.model.WeatherBackdropMode
+import com.zenith.launcher.service.ScheduledRebootManager
 import com.zenith.launcher.service.ZenithAccessibilityService
 import com.zenith.launcher.ui.LauncherUiState
 import com.zenith.launcher.ui.LauncherViewModel
@@ -67,12 +71,13 @@ private data class GesturePickerTarget(
     val onSelect: (GestureAction) -> Unit,
 )
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     uiState: LauncherUiState,
     viewModel: LauncherViewModel,
     onRequestLocationPermission: () -> Unit,
+    onRequestNotificationPermission: () -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
     onBack: () -> Unit,
@@ -80,9 +85,12 @@ fun SettingsScreen(
 ) {
     val settings = uiState.settings
     var activeGesturePicker by remember { mutableStateOf<GesturePickerTarget?>(null) }
+    var showRebootTimePicker by remember { mutableStateOf(false) }
+    var showSocialAppsPicker by remember { mutableStateOf(false) }
 
     Surface(
-        color = MaterialTheme.colorScheme.background.copy(alpha = 0.90f),
+        color = MaterialTheme.colorScheme.background.copy(alpha = 0.94f),
+        contentColor = MaterialTheme.colorScheme.onBackground,
         modifier = modifier.fillMaxSize(),
     ) {
         Column(
@@ -102,11 +110,13 @@ fun SettingsScreen(
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = "Back to home",
+                        tint = MaterialTheme.colorScheme.onBackground,
                     )
                 }
                 Text(
                     text = "Zenith Settings",
                     style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
                 )
             }
 
@@ -120,7 +130,7 @@ fun SettingsScreen(
                     ActionBannerCard(
                         icon = Icons.Rounded.Home,
                         title = "Set as Default Launcher",
-                        subtitle = "Make Zenith your primary Android home screen",
+                        subtitle = "Make Zenith your main Android home screen",
                         liquidGlassEnabled = settings.liquidGlassEnabled,
                         onClick = viewModel::openDefaultLauncherSettings,
                     )
@@ -134,8 +144,8 @@ fun SettingsScreen(
                     ) {
                         Text(
                             text = settings.activeFocusMode.description +
-                                if (uiState.focusHiddenCount > 0) " (${uiState.focusHiddenCount} apps currently muted)" else "",
-                            style = MaterialTheme.typography.labelMedium,
+                                if (uiState.focusHiddenCount > 0) " (${uiState.focusHiddenCount} apps currently hidden)" else "",
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(modifier = Modifier.height(10.dp))
@@ -154,15 +164,141 @@ fun SettingsScreen(
                     }
                 }
 
+                // Social Media Viewing Timer section
+                item {
+                    val detectedSocialCount = remember(uiState.visibleApps) {
+                        uiState.visibleApps.count {
+                            com.zenith.launcher.util.SocialMediaTimerEngine.isDefaultSocialMediaApp(it.packageName)
+                        }
+                    }
+                    val monitoredSummary = if (settings.socialTimerPackages.isEmpty()) {
+                        "Auto-detecting $detectedSocialCount installed social apps"
+                    } else {
+                        "${settings.socialTimerPackages.size} selected apps"
+                    }
+                    SettingsSectionCard(
+                        title = "Social Media Time Limit",
+                        liquidGlassEnabled = settings.liquidGlassEnabled,
+                    ) {
+                        ToggleRow(
+                            title = "Auto-Close Social Media Apps",
+                            subtitle = "Automatically exit social apps if you view them longer than your selected time",
+                            checked = settings.socialTimerEnabled,
+                            onCheckedChange = { enabled ->
+                                viewModel.setSocialTimerEnabled(enabled)
+                                if (enabled) onRequestNotificationPermission()
+                            },
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Time Limit per Session (${com.zenith.launcher.util.SocialMediaTimerEngine.formatLimitLabel(settings.socialTimerLimitMinutes)})",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            com.zenith.launcher.util.SocialMediaTimerEngine.presetLimitMinutes.forEach { mins ->
+                                FilterChip(
+                                    selected = settings.socialTimerLimitMinutes == mins,
+                                    onClick = { viewModel.setSocialTimerLimitMinutes(mins) },
+                                    label = {
+                                        Text(
+                                            com.zenith.launcher.util.SocialMediaTimerEngine.formatLimitLabel(mins)
+                                        )
+                                    },
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { showSocialAppsPicker = true }
+                                .padding(vertical = 10.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Monitored Apps",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                )
+                                Text(
+                                    text = monitoredSummary,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "Choose",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                Icon(
+                                    imageVector = Icons.Rounded.ChevronRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+
+                        if (!ZenithAccessibilityService.isRunning) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f))
+                                    .clickable(onClick = viewModel::requestAccessibilityDisclosure)
+                                    .padding(12.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AccessibilityNew,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Turn On App Timer Service",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                    )
+                                    Text(
+                                        text = "Required so Zenith knows when a social app is open and can close it when time is up.",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // Live Badges, Now Playing & Living Glass section
                 item {
                     SettingsSectionCard(
-                        title = "Living Glass, Badges & Now Playing",
+                        title = "Glass Effects, Badges & Media",
                         liquidGlassEnabled = settings.liquidGlassEnabled,
                     ) {
                         ToggleRow(
                             title = "Tilt-Reactive Liquid Glass",
-                            subtitle = "Dynamic specular rim shimmer & subtle 3D weather parallax as you tilt your phone",
+                            subtitle = "Gentle glass highlight & 3D sky depth as you tilt your phone",
                             checked = settings.tiltEffectsEnabled,
                             onCheckedChange = viewModel::setTiltEffectsEnabled,
                         )
@@ -727,12 +863,83 @@ fun SettingsScreen(
                                     fontWeight = FontWeight.Medium,
                                 )
                                 Text(
-                                    text = "Accessibility permission enables App Switcher, lock screen, and notification shade gestures without reading screen content.",
+                                    text = "Accessibility permission enables App Switcher, lock screen, notification shade, and Restart menu without reading screen content.",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
+                    }
+                }
+
+                // Daily Reboot Schedule section
+                item {
+                    SettingsSectionCard(
+                        title = "Daily Reboot Schedule",
+                        liquidGlassEnabled = settings.liquidGlassEnabled,
+                    ) {
+                        ToggleRow(
+                            title = "Daily Reboot Prompt",
+                            subtitle = "Trigger a daily 1-tap Restart menu reminder at your chosen time",
+                            checked = settings.dailyRebootEnabled,
+                            onCheckedChange = { enabled ->
+                                viewModel.setDailyRebootEnabled(enabled)
+                                if (enabled) onRequestNotificationPermission()
+                            },
+                        )
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { showRebootTimePicker = true }
+                                .padding(vertical = 10.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Scheduled Time",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                                Text(
+                                    text = "Repeats every day (survives reboots)",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = ScheduledRebootManager.formatScheduleTime(
+                                        hour = settings.dailyRebootHour,
+                                        minute = settings.dailyRebootMinute,
+                                        use24Hour = settings.use24HourClock,
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                Icon(
+                                    imageVector = Icons.Rounded.ChevronRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(6.dp))
+                        FilterChip(
+                            selected = false,
+                            onClick = viewModel::openPowerMenuNow,
+                            label = { Text("Open Restart Menu Now") },
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Note: For security & Google Play compliance, stock Android blocks apps from silently rebooting your phone. At your scheduled time, Zenith sends a high-priority notification that opens Android's Restart menu in one tap.",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
 
@@ -838,45 +1045,211 @@ fun SettingsScreen(
     }
 
     activeGesturePicker?.let { picker ->
-        AlertDialog(
+        com.zenith.launcher.ui.components.LiquidGlassDialog(
+            title = picker.title,
+            subtitle = "Choose what this gesture triggers",
+            liquidGlassEnabled = settings.liquidGlassEnabled,
             onDismissRequest = { activeGesturePicker = null },
-            title = { Text(picker.title) },
-            text = {
-                Column {
-                    GestureAction.entries.forEach { action ->
+            actions = {
+                com.zenith.launcher.ui.components.LiquidGlassDialogButton(
+                    label = "Close",
+                    onClick = { activeGesturePicker = null },
+                )
+            },
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                GestureAction.entries.forEach { action ->
+                    val selected = action == picker.current
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (selected) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                } else {
+                                    MaterialTheme.colorScheme.onBackground.copy(alpha = 0.04f)
+                                }
+                            )
+                            .clickable {
+                                picker.onSelect(action)
+                                activeGesturePicker = null
+                            }
+                            .padding(vertical = 6.dp, horizontal = 8.dp),
+                    ) {
+                        RadioButton(
+                            selected = selected,
+                            onClick = {
+                                picker.onSelect(action)
+                                activeGesturePicker = null
+                            },
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = action.label,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showRebootTimePicker) {
+        val timePickerState = rememberTimePickerState(
+            initialHour = settings.dailyRebootHour,
+            initialMinute = settings.dailyRebootMinute,
+            is24Hour = settings.use24HourClock,
+        )
+        com.zenith.launcher.ui.components.LiquidGlassDialog(
+            title = "Daily Reboot Time",
+            subtitle = "Choose when to prompt for a daily restart",
+            liquidGlassEnabled = settings.liquidGlassEnabled,
+            onDismissRequest = { showRebootTimePicker = false },
+            actions = {
+                com.zenith.launcher.ui.components.LiquidGlassDialogButton(
+                    label = "Cancel",
+                    onClick = { showRebootTimePicker = false },
+                )
+                com.zenith.launcher.ui.components.LiquidGlassDialogButton(
+                    label = "Save",
+                    primary = true,
+                    onClick = {
+                        viewModel.setDailyRebootTime(timePickerState.hour, timePickerState.minute)
+                        if (!settings.dailyRebootEnabled) {
+                            viewModel.setDailyRebootEnabled(true)
+                            onRequestNotificationPermission()
+                        }
+                        showRebootTimePicker = false
+                    },
+                )
+            },
+        ) {
+            TimePicker(
+                state = timePickerState,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
+        }
+    }
+
+    if (showSocialAppsPicker) {
+        val defaultDetected = remember(uiState.visibleApps) {
+            uiState.visibleApps
+                .filter { com.zenith.launcher.util.SocialMediaTimerEngine.isDefaultSocialMediaApp(it.packageName) }
+                .map { it.packageName }
+                .toSet()
+        }
+        var search by remember { mutableStateOf("") }
+        var selectedPackages by remember(settings.socialTimerPackages, defaultDetected) {
+            mutableStateOf(
+                if (settings.socialTimerPackages.isNotEmpty()) settings.socialTimerPackages else defaultDetected
+            )
+        }
+        val distinctApps = remember(uiState.visibleApps, search, selectedPackages) {
+            val q = search.trim().lowercase()
+            uiState.visibleApps
+                .distinctBy { it.packageName }
+                .filter { q.isEmpty() || it.displayLabel.lowercase().contains(q) || it.packageName.lowercase().contains(q) }
+                .sortedWith(
+                    compareByDescending<AppInfo> { it.packageName in selectedPackages }
+                        .thenBy { it.displayLabel.lowercase() }
+                )
+        }
+
+        com.zenith.launcher.ui.components.LiquidGlassDialog(
+            title = "Monitored Social Apps",
+            subtitle = "Choose which apps close after your time limit",
+            liquidGlassEnabled = settings.liquidGlassEnabled,
+            onDismissRequest = { showSocialAppsPicker = false },
+            actions = {
+                com.zenith.launcher.ui.components.LiquidGlassDialogButton(
+                    label = "Auto",
+                    onClick = {
+                        viewModel.setSocialTimerPackages(emptySet())
+                        showSocialAppsPicker = false
+                    },
+                )
+                com.zenith.launcher.ui.components.LiquidGlassDialogButton(
+                    label = "Cancel",
+                    onClick = { showSocialAppsPicker = false },
+                )
+                com.zenith.launcher.ui.components.LiquidGlassDialogButton(
+                    label = "Save (${selectedPackages.size})",
+                    primary = true,
+                    onClick = {
+                        viewModel.setSocialTimerPackages(selectedPackages)
+                        showSocialAppsPicker = false
+                    },
+                )
+            },
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                com.zenith.launcher.ui.components.LiquidGlassTextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    placeholder = "Search apps (${selectedPackages.size} selected)…",
+                )
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(240.dp),
+                ) {
+                    items(distinctApps.size, key = { distinctApps[it].packageName }) { idx ->
+                        val app = distinctApps[idx]
+                        val isSelected = app.packageName in selectedPackages
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    if (isSelected) {
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                    } else {
+                                        MaterialTheme.colorScheme.onBackground.copy(alpha = 0.04f)
+                                    }
+                                )
                                 .clickable {
-                                    picker.onSelect(action)
-                                    activeGesturePicker = null
+                                    selectedPackages = if (isSelected) {
+                                        selectedPackages - app.packageName
+                                    } else {
+                                        selectedPackages + app.packageName
+                                    }
                                 }
-                                .padding(vertical = 6.dp, horizontal = 4.dp),
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
                         ) {
-                            RadioButton(
-                                selected = action == picker.current,
-                                onClick = {
-                                    picker.onSelect(action)
-                                    activeGesturePicker = null
-                                },
+                            com.zenith.launcher.ui.components.AppIconView(
+                                app = app,
+                                loadIcon = viewModel::loadAppIcon,
+                                size = 28.dp,
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(12.dp))
                             Text(
-                                text = action.label,
-                                style = MaterialTheme.typography.bodyLarge,
+                                text = app.displayLabel,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Switch(
+                                checked = isSelected,
+                                onCheckedChange = { checked ->
+                                    selectedPackages = if (checked) {
+                                        selectedPackages + app.packageName
+                                    } else {
+                                        selectedPackages - app.packageName
+                                    }
+                                },
                             )
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { activeGesturePicker = null }) {
-                    Text("Close")
-                }
-            },
-        )
+            }
+        }
     }
 }
 
@@ -927,13 +1300,13 @@ private fun ActionBannerCard(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.68f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Icon(
                 imageVector = Icons.Rounded.ChevronRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -984,7 +1357,10 @@ private fun ToggleRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onBackground,
             )
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.labelMedium,
@@ -1014,11 +1390,14 @@ private fun GestureRow(
         Text(
             text = title,
             style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onBackground,
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = current.label,
                 style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary,
             )
             Icon(
@@ -1049,6 +1428,8 @@ private fun ManagedAppRow(
             Text(
                 text = app.displayLabel,
                 style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onBackground,
             )
             Text(
                 text = subtitle,

@@ -2,6 +2,17 @@
 
 All notable changes to **Zenith Launcher** are documented in this file.
 
+## [2.3.0] - 2026-12-24
+### Added
+- **Google Voice Search Mic**: Added a Voice Mic icon inside both the Home bottom dock search bar and App Drawer search bar. Speak naturally to open any installed app (*"open WhatsApp"*), play songs/music (*"play Blinding Lights"*), watch videos on YouTube (*"watch Interstellar trailer"*), open Google Maps / directions (*"navigate to airport"*), or search the web.
+- **Social Media Time Limit (Auto-Close Timer)**: Set a per-session viewing limit (`5 min` – `1 hr`) in Settings with automatic social app detection or custom app selection; Zenith posts a 1-minute warning and automatically exits the app back to Home when time is up.
+- **Daily Reboot Schedule**: Pick any time of day in Settings to receive a recurring daily high-priority notification with a 1-tap **"Open Restart Menu"** shortcut (plus an immediate *"Open Restart Menu Now"* button), surviving reboots via `BOOT_COMPLETED`.
+- **Cohesive Liquid Glass Submenus**: Replaced all stock Android `AlertDialog` popups (Create Folder, Edit Folder, Move to Folder, Rename Folder, Rename App, Gesture Picker, Daily Reboot Time Picker, Monitored Apps Picker, and Disclosure) with Zenith's custom `LiquidGlassDialog` + smoked Liquid Glass bottom sheets.
+
+### Fixed
+- **Settings & Overlay Text Readability**: Fixed translucent `Surface` containers inheriting dark text on dark themes (`LocalContentColor` fix), added smoked frosted backing behind Liquid Glass surfaces, upgraded typography weights/sizes and contrast colors, clarified Settings copy, and strengthened icon label drop shadows.
+- **Home Screen Bottom App Labels**: Compacted Home grid cell height, Frequent dock padding, and clock height so all 6 rows of pinned Home apps + the **Frequently Used** dock display unclipped app names.
+
 ## [2.2.0] - 2026-12-24
 ### Play Store Readiness
 - Upgraded `compileSdk` and `targetSdk` to **Android 16 (API 36)** to meet Google Play's 2026 target API requirement.

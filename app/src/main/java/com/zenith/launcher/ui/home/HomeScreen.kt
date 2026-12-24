@@ -50,6 +50,7 @@ import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.Search
@@ -133,6 +134,7 @@ fun HomeScreen(
     onMediaNext: () -> Unit,
     onOpenDrawer: () -> Unit,
     onOpenSearch: () -> Unit,
+    onVoiceSearchClick: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenQuickNotes: () -> Unit,
     onOpenAppSwitcher: () -> Unit,
@@ -265,7 +267,7 @@ fun HomeScreen(
                 .graphicsLayer {
                     translationY = dragOffsetY.value
                 }
-                .padding(horizontal = 22.dp, vertical = 10.dp),
+                .padding(horizontal = 20.dp, vertical = 6.dp),
         ) {
             // Multi-Page Home Workspace (Page 0 = Main Home, Pages 1..N = Remaining Apps & Folders)
             HorizontalPager(
@@ -340,7 +342,7 @@ fun HomeScreen(
 
             // Dedicated Persistent Liquid Glass Section: Most Frequently Used Apps (shown across all pages)
             if (settings.showFrequentAppsDock && uiState.frequentApps.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 FrequentAppsGlassSection(
                     apps = uiState.frequentApps,
                     showIcons = settings.showHomeIcons,
@@ -361,7 +363,7 @@ fun HomeScreen(
             ) {
                 uiState.nowPlaying?.let { media ->
                     Column {
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(5.dp))
                         NowPlayingGlassPill(
                             media = media,
                             liquidGlassEnabled = glassEnabled,
@@ -376,7 +378,7 @@ fun HomeScreen(
 
             // Animated Liquid Glass Page Dots Indicator when multiple pages exist
             if (totalPages > 1) {
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(5.dp))
                 LiquidGlassPageIndicator(
                     pageCount = totalPages,
                     currentPage = pagerState.currentPage,
@@ -387,12 +389,13 @@ fun HomeScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
-            // Grouped Liquid Glass Bottom Dock (Search Pill + App Switcher Orb)
+            // Grouped Liquid Glass Bottom Dock (Search Pill + Voice Mic + App Switcher Orb)
             LiquidGlassBottomDock(
                 liquidGlassEnabled = glassEnabled,
                 onOpenSearch = onOpenSearch,
+                onVoiceSearchClick = onVoiceSearchClick,
                 onOpenAppSwitcher = onOpenAppSwitcher,
                 onOpenDrawer = onOpenDrawer,
             )
@@ -457,7 +460,7 @@ private fun MainHomePage(
         horizontalAlignment = horizontalAlignment,
         modifier = Modifier.fillMaxSize(),
     ) {
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(2.dp))
 
         // Compact full-width Clock, Date, Weather & Battery Header
         ClockWidget(
@@ -481,7 +484,7 @@ private fun MainHomePage(
 
         // Subtle Focus Mode Liquid Glass status chip (only visible when a Focus Mode is active)
         if (settings.activeFocusMode != com.zenith.launcher.model.FocusMode.STANDARD) {
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             val focusInteraction = remember { MutableInteractionSource() }
             LiquidGlassSurface(
                 shape = RoundedCornerShape(999.dp),
@@ -507,7 +510,7 @@ private fun MainHomePage(
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         // Pinned Favorites & Home Folders (drag-and-drop reorderable + drop-to-folder + cross-page!)
         Box(
@@ -537,7 +540,7 @@ private fun MainHomePage(
                     showIcons = settings.showHomeIcons,
                     glassEnabled = glassEnabled,
                     glassIconStyle = effectiveIconStyle,
-                    verticalSpacingDp = 7,
+                    verticalSpacingDp = 5,
                     unreadCounts = uiState.unreadCounts,
                     canMoveToPrevPage = false,
                     canMoveToNextPage = canMoveToNextPage,
@@ -1031,10 +1034,12 @@ private fun EmptyFavoritesPrompt(
 private fun LiquidGlassBottomDock(
     liquidGlassEnabled: Boolean,
     onOpenSearch: () -> Unit,
+    onVoiceSearchClick: () -> Unit,
     onOpenAppSwitcher: () -> Unit,
     onOpenDrawer: () -> Unit,
 ) {
     val searchInteraction = remember { MutableInteractionSource() }
+    val micInteraction = remember { MutableInteractionSource() }
     val switcherInteraction = remember { MutableInteractionSource() }
     val drawerInteraction = remember { MutableInteractionSource() }
 
@@ -1055,7 +1060,7 @@ private fun LiquidGlassBottomDock(
                 contentAlignment = Alignment.CenterStart,
                 modifier = Modifier
                     .weight(1f)
-                    .height(46.dp)
+                    .height(44.dp)
                     .clickable(
                         interactionSource = searchInteraction,
                         indication = null,
@@ -1064,7 +1069,9 @@ private fun LiquidGlassBottomDock(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 18.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 6.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Search,
@@ -1074,10 +1081,30 @@ private fun LiquidGlassBottomDock(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "Search apps",
+                        text = "Search or say…",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.64f),
+                        modifier = Modifier.weight(1f),
                     )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .springPressScale(micInteraction, pressedScale = 0.88f)
+                            .clickable(
+                                interactionSource = micInteraction,
+                                indication = null,
+                                onClick = onVoiceSearchClick,
+                            ),
+                    ) {
+                        Icon(
+                            imageVector = androidx.compose.material.icons.Icons.Rounded.Mic,
+                            contentDescription = "Voice search",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
                 }
             }
 
@@ -1088,7 +1115,7 @@ private fun LiquidGlassBottomDock(
                 interactive = true,
                 interactionSource = switcherInteraction,
                 modifier = Modifier
-                    .size(46.dp)
+                    .size(44.dp)
                     .clickable(
                         interactionSource = switcherInteraction,
                         indication = null,

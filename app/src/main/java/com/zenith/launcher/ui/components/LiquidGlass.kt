@@ -129,33 +129,48 @@ fun Modifier.liquidGlass(
 
     val baseHighlight = Color.White
     val baseShadow = if (isDark) Color.Black else colorScheme.onBackground
+    val frostedBackdrop = if (isDark) {
+        val alpha = when (prominence) {
+            LiquidGlassProminence.SUBTLE -> 0.40f
+            LiquidGlassProminence.REGULAR -> 0.54f
+            LiquidGlassProminence.PROMINENT -> 0.84f
+        }
+        Color(0xFF0A0F1A).copy(alpha = alpha)
+    } else {
+        val alpha = when (prominence) {
+            LiquidGlassProminence.SUBTLE -> 0.62f
+            LiquidGlassProminence.REGULAR -> 0.76f
+            LiquidGlassProminence.PROMINENT -> 0.92f
+        }
+        Color(0xFFF6F9FF).copy(alpha = alpha)
+    }
 
     val topFillAlpha = when (prominence) {
-        LiquidGlassProminence.SUBTLE -> if (isDark) 0.10f else 0.56f
-        LiquidGlassProminence.REGULAR -> if (isDark) 0.14f else 0.68f
-        LiquidGlassProminence.PROMINENT -> if (isDark) 0.20f else 0.80f
+        LiquidGlassProminence.SUBTLE -> if (isDark) 0.11f else 0.50f
+        LiquidGlassProminence.REGULAR -> if (isDark) 0.15f else 0.62f
+        LiquidGlassProminence.PROMINENT -> if (isDark) 0.18f else 0.72f
     }
     val bottomFillAlpha = when (prominence) {
-        LiquidGlassProminence.SUBTLE -> if (isDark) 0.045f else 0.34f
-        LiquidGlassProminence.REGULAR -> if (isDark) 0.065f else 0.44f
-        LiquidGlassProminence.PROMINENT -> if (isDark) 0.10f else 0.58f
+        LiquidGlassProminence.SUBTLE -> if (isDark) 0.045f else 0.28f
+        LiquidGlassProminence.REGULAR -> if (isDark) 0.065f else 0.36f
+        LiquidGlassProminence.PROMINENT -> if (isDark) 0.08f else 0.48f
     }
     val rimTopAlpha = when (prominence) {
-        LiquidGlassProminence.SUBTLE -> if (isDark) 0.24f else 0.82f
-        LiquidGlassProminence.REGULAR -> if (isDark) 0.34f else 0.90f
-        LiquidGlassProminence.PROMINENT -> if (isDark) 0.46f else 0.96f
+        LiquidGlassProminence.SUBTLE -> if (isDark) 0.28f else 0.85f
+        LiquidGlassProminence.REGULAR -> if (isDark) 0.38f else 0.92f
+        LiquidGlassProminence.PROMINENT -> if (isDark) 0.52f else 0.98f
     }
     val rimBottomAlpha = when (prominence) {
-        LiquidGlassProminence.SUBTLE -> if (isDark) 0.08f else 0.16f
-        LiquidGlassProminence.REGULAR -> if (isDark) 0.12f else 0.22f
-        LiquidGlassProminence.PROMINENT -> if (isDark) 0.18f else 0.28f
+        LiquidGlassProminence.SUBTLE -> if (isDark) 0.10f else 0.18f
+        LiquidGlassProminence.REGULAR -> if (isDark) 0.14f else 0.24f
+        LiquidGlassProminence.PROMINENT -> if (isDark) 0.20f else 0.30f
     }
 
     val tintOverlay = tint ?: colorScheme.primary
     val tintAlpha = when {
-        tint != null && prominence == LiquidGlassProminence.PROMINENT -> if (isDark) 0.28f else 0.22f
+        tint != null && prominence == LiquidGlassProminence.PROMINENT -> if (isDark) 0.24f else 0.20f
         tint != null -> if (isDark) 0.18f else 0.14f
-        else -> if (isDark) 0.035f else 0.03f
+        else -> if (isDark) 0.04f else 0.03f
     }
 
     return this
@@ -223,6 +238,8 @@ fun Modifier.liquidGlass(
                 weatherCondition == WeatherCondition.SNOW
 
             onDrawBehind {
+                // 0. Smoked / frosted readability backing behind optical glass
+                drawOutline(outline = outline, color = frostedBackdrop)
                 // 1. Translucent optical body
                 drawOutline(outline = outline, brush = bodyGradient)
                 // 2. Subtle Material You / accent tint refraction

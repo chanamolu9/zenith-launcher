@@ -46,6 +46,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.ViewCarousel
@@ -110,6 +111,7 @@ fun AppDrawerScreen(
     onPlayStoreSearch: (String) -> Unit,
     onCopySpotlightAnswer: (String) -> Unit,
     onClearFocusMode: () -> Unit,
+    onVoiceSearchClick: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenAppSwitcher: () -> Unit,
     onDismiss: () -> Unit,
@@ -144,9 +146,10 @@ fun AppDrawerScreen(
         }
     }
 
-    val drawerScrimAlpha = if (hasWeatherBackdrop) 0.24f else 0.92f
+    val drawerScrimAlpha = if (hasWeatherBackdrop) 0.34f else 0.94f
     Surface(
         color = MaterialTheme.colorScheme.background.copy(alpha = drawerScrimAlpha),
+        contentColor = MaterialTheme.colorScheme.onBackground,
         modifier = modifier.fillMaxSize(),
     ) {
         Box(
@@ -197,6 +200,10 @@ fun AppDrawerScreen(
                     focusRequester = focusRequester,
                     onQueryChange = onSearchQueryChange,
                     onSubmit = onLaunchTopMatch,
+                    onVoiceSearchClick = {
+                        keyboardController?.hide()
+                        onVoiceSearchClick()
+                    },
                     onOpenSettings = {
                         keyboardController?.hide()
                         onOpenSettings()
@@ -550,6 +557,7 @@ private fun DrawerSearchBar(
     focusRequester: FocusRequester,
     onQueryChange: (String) -> Unit,
     onSubmit: () -> Unit,
+    onVoiceSearchClick: () -> Unit,
     onOpenSettings: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -599,6 +607,15 @@ private fun DrawerSearchBar(
                     modifier = Modifier
                         .fillMaxWidth()
                         .focusRequester(focusRequester),
+                )
+            }
+
+            IconButton(onClick = onVoiceSearchClick) {
+                Icon(
+                    imageVector = Icons.Rounded.Mic,
+                    contentDescription = "Voice search",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
                 )
             }
 

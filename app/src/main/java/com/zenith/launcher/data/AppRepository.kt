@@ -350,6 +350,87 @@ class AppRepository(
         }
     }
 
+    fun openVideoSearch(query: String) {
+        val trimmed = query.trim()
+        val ytAppIntent = Intent(Intent.ACTION_SEARCH).apply {
+            setPackage("com.google.android.youtube")
+            putExtra("query", trimmed)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val openedApp = runCatching {
+            context.startActivity(ytAppIntent)
+            true
+        }.getOrDefault(false)
+        if (!openedApp) {
+            val encoded = Uri.encode(trimmed)
+            val webIntent = Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("https://www.youtube.com/results?search_query=$encoded"),
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivitySafely(webIntent)
+        }
+    }
+
+    fun playMusicQuery(query: String) {
+        val trimmed = query.trim()
+        val mediaIntent = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).apply {
+            putExtra(android.app.SearchManager.QUERY, trimmed)
+            putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val opened = runCatching {
+            context.startActivity(mediaIntent)
+            true
+        }.getOrDefault(false)
+        if (!opened) {
+            openVideoSearch(trimmed)
+        }
+    }
+
+    fun openMapsQuery(query: String, navigate: Boolean) {
+        val trimmed = query.trim()
+        val uri = when {
+            trimmed.isEmpty() -> Uri.parse("geo:0,0")
+            navigate -> Uri.parse("google.navigation:q=${Uri.encode(trimmed)}")
+            else -> Uri.parse("geo:0,0?q=${Uri.encode(trimmed)}")
+        }
+        val mapsIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+            setPackage("com.google.android.apps.maps")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val openedMaps = runCatching {
+            context.startActivity(mapsIntent)
+            true
+        }.getOrDefault(false)
+        if (!openedMaps) {
+            val generic = Intent(Intent.ACTION_VIEW, uri).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            val openedGeneric = runCatching {
+                context.startActivity(generic)
+                true
+            }.getOrDefault(false)
+            if (!openedGeneric && trimmed.isNotEmpty()) {
+                val webMaps = Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse("https://www.google.com/maps/search/?api=1&query=${Uri.encode(trimmed)}"),
+                ).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivitySafely(webMaps)
+            }
+        }
+    }
+
+    fun openVoiceAssistantFallback() {
+        val intent = Intent(Intent.ACTION_VOICE_COMMAND).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        startActivitySafely(intent)
+    }
+
     fun openDefaultLauncherSettings() {
         val intent = Intent(Settings.ACTION_HOME_SETTINGS).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

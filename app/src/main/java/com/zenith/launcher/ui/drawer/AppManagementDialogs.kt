@@ -83,9 +83,14 @@ fun AppActionsBottomSheet(
         value = loadAppShortcuts(app)
     }
 
+    val sheetDark = MaterialTheme.colorScheme.background.red * 0.299f +
+        MaterialTheme.colorScheme.background.green * 0.587f +
+        MaterialTheme.colorScheme.background.blue * 0.114f < 0.45f
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = if (sheetDark) Color(0xFF101521).copy(alpha = 0.96f) else Color(0xFFF6F9FF).copy(alpha = 0.98f),
+        contentColor = MaterialTheme.colorScheme.onBackground,
     ) {
         Column(
             modifier = Modifier
@@ -269,7 +274,7 @@ fun AppActionsBottomSheet(
 
             SheetActionItem(
                 icon = Icons.Rounded.DriveFileRenameOutline,
-                label = "Rename Label",
+                label = "Rename App",
                 onClick = onRename,
             )
 
@@ -303,14 +308,14 @@ fun AppActionsBottomSheet(
 private fun SheetActionItem(
     icon: ImageVector,
     label: String,
-    tint: Color = MaterialTheme.colorScheme.onSurface,
+    tint: Color = MaterialTheme.colorScheme.onBackground,
     onClick: () -> Unit,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 13.dp),
     ) {
@@ -324,6 +329,7 @@ private fun SheetActionItem(
         Text(
             text = label,
             style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.Medium,
             color = tint,
         )
     }
@@ -337,39 +343,25 @@ fun RenameAppDialog(
 ) {
     var text by remember(app.componentKey) { mutableStateOf(app.displayLabel) }
 
-    AlertDialog(
+    com.zenith.launcher.ui.components.LiquidGlassDialog(
+        title = "Rename App",
+        subtitle = "Original name: ${app.originalLabel}",
+        icon = Icons.Rounded.DriveFileRenameOutline,
         onDismissRequest = onDismiss,
-        title = { Text(text = "Rename App") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Original name: ${app.originalLabel}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    singleLine = true,
-                    label = { Text("Custom label") },
-                    modifier = Modifier.fillMaxWidth(),
+        actions = {
+            if (app.isRenamed) {
+                com.zenith.launcher.ui.components.LiquidGlassDialogButton(
+                    label = "Reset",
+                    onClick = { onSave(null) },
                 )
             }
-        },
-        dismissButton = {
-            Row {
-                if (app.isRenamed) {
-                    TextButton(onClick = { onSave(null) }) {
-                        Text("Reset")
-                    }
-                }
-                TextButton(onClick = onDismiss) {
-                    Text("Cancel")
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
+            com.zenith.launcher.ui.components.LiquidGlassDialogButton(
+                label = "Cancel",
+                onClick = onDismiss,
+            )
+            com.zenith.launcher.ui.components.LiquidGlassDialogButton(
+                label = "Save",
+                primary = true,
                 onClick = {
                     val trimmed = text.trim()
                     if (trimmed.isEmpty() || trimmed == app.originalLabel) {
@@ -378,9 +370,14 @@ fun RenameAppDialog(
                         onSave(trimmed)
                     }
                 },
-            ) {
-                Text("Save")
-            }
+            )
         },
-    )
+    ) {
+        com.zenith.launcher.ui.components.LiquidGlassTextField(
+            value = text,
+            onValueChange = { text = it },
+            label = "Display name",
+            placeholder = app.originalLabel,
+        )
+    }
 }

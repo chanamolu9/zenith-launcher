@@ -17,7 +17,13 @@ class ZenithAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // Intentionally no-op: Zenith does not inspect screen content.
+        // Privacy-preserving: reads only event.packageName (never screen text or window content).
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            SocialMediaTimerCoordinator.onForegroundPackageChanged(
+                service = this,
+                rawPackage = event.packageName?.toString(),
+            )
+        }
     }
 
     override fun onInterrupt() {
@@ -25,6 +31,7 @@ class ZenithAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        SocialMediaTimerCoordinator.clearActiveSession()
         if (instanceRef?.get() === this) {
             instanceRef = null
         }
@@ -55,6 +62,11 @@ class ZenithAccessibilityService : AccessibilityService() {
         fun openRecents(): Boolean {
             val service = instanceRef?.get() ?: return false
             return service.performGlobalAction(GLOBAL_ACTION_RECENTS)
+        }
+
+        fun openPowerDialog(): Boolean {
+            val service = instanceRef?.get() ?: return false
+            return service.performGlobalAction(GLOBAL_ACTION_POWER_DIALOG)
         }
     }
 }

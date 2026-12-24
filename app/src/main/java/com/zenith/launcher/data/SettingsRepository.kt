@@ -63,6 +63,12 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val AUTO_OPEN_KEYBOARD = booleanPreferencesKey("auto_open_keyboard")
         val AUTO_LAUNCH_SINGLE = booleanPreferencesKey("auto_launch_single")
         val ACTIVE_FOCUS_MODE = stringPreferencesKey("active_focus_mode")
+        val DAILY_REBOOT_ENABLED = booleanPreferencesKey("daily_reboot_enabled")
+        val DAILY_REBOOT_HOUR = intPreferencesKey("daily_reboot_hour")
+        val DAILY_REBOOT_MINUTE = intPreferencesKey("daily_reboot_minute")
+        val SOCIAL_TIMER_ENABLED = booleanPreferencesKey("social_timer_enabled")
+        val SOCIAL_TIMER_LIMIT_MINUTES = intPreferencesKey("social_timer_limit_minutes")
+        val SOCIAL_TIMER_PACKAGES = stringPreferencesKey("social_timer_packages")
         val SWIPE_UP_ACTION = stringPreferencesKey("swipe_up_action")
         val SWIPE_DOWN_ACTION = stringPreferencesKey("swipe_down_action")
         val SWIPE_LEFT_ACTION = stringPreferencesKey("swipe_left_action")
@@ -112,6 +118,12 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
                 autoOpenKeyboardInDrawer = prefs[Keys.AUTO_OPEN_KEYBOARD] ?: true,
                 autoLaunchSingleResult = prefs[Keys.AUTO_LAUNCH_SINGLE] ?: false,
                 activeFocusMode = prefs[Keys.ACTIVE_FOCUS_MODE].toEnumOrDefault(FocusMode.STANDARD),
+                dailyRebootEnabled = prefs[Keys.DAILY_REBOOT_ENABLED] ?: false,
+                dailyRebootHour = (prefs[Keys.DAILY_REBOOT_HOUR] ?: 3).coerceIn(0, 23),
+                dailyRebootMinute = (prefs[Keys.DAILY_REBOOT_MINUTE] ?: 0).coerceIn(0, 59),
+                socialTimerEnabled = prefs[Keys.SOCIAL_TIMER_ENABLED] ?: false,
+                socialTimerLimitMinutes = (prefs[Keys.SOCIAL_TIMER_LIMIT_MINUTES] ?: 15).coerceIn(1, 240),
+                socialTimerPackages = SettingsCodec.decodeList(prefs[Keys.SOCIAL_TIMER_PACKAGES]).toSet(),
                 swipeUpAction = prefs[Keys.SWIPE_UP_ACTION].toEnumOrDefault(GestureAction.APP_DRAWER),
                 swipeDownAction = prefs[Keys.SWIPE_DOWN_ACTION].toEnumOrDefault(GestureAction.SEARCH),
                 swipeLeftAction = prefs[Keys.SWIPE_LEFT_ACTION].toEnumOrDefault(GestureAction.CAMERA),
@@ -158,6 +170,18 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     suspend fun setAutoOpenKeyboard(enabled: Boolean) = editPref { it[Keys.AUTO_OPEN_KEYBOARD] = enabled }
     suspend fun setAutoLaunchSingleResult(enabled: Boolean) = editPref { it[Keys.AUTO_LAUNCH_SINGLE] = enabled }
     suspend fun setActiveFocusMode(mode: FocusMode) = editPref { it[Keys.ACTIVE_FOCUS_MODE] = mode.name }
+    suspend fun setDailyRebootEnabled(enabled: Boolean) = editPref { it[Keys.DAILY_REBOOT_ENABLED] = enabled }
+    suspend fun setDailyRebootTime(hour: Int, minute: Int) = editPref {
+        it[Keys.DAILY_REBOOT_HOUR] = hour.coerceIn(0, 23)
+        it[Keys.DAILY_REBOOT_MINUTE] = minute.coerceIn(0, 59)
+    }
+    suspend fun setSocialTimerEnabled(enabled: Boolean) = editPref { it[Keys.SOCIAL_TIMER_ENABLED] = enabled }
+    suspend fun setSocialTimerLimitMinutes(minutes: Int) = editPref {
+        it[Keys.SOCIAL_TIMER_LIMIT_MINUTES] = minutes.coerceIn(1, 240)
+    }
+    suspend fun setSocialTimerPackages(packages: Set<String>) = editPref {
+        it[Keys.SOCIAL_TIMER_PACKAGES] = SettingsCodec.encodeList(packages.toList().sorted())
+    }
 
     suspend fun recordAppLaunch(componentKey: String, maxRecents: Int = 12) = editPref { prefs ->
         val list = SettingsCodec.decodeList(prefs[Keys.RECENT_KEYS]).toMutableList()
@@ -389,6 +413,12 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         prefs[Keys.AUTO_OPEN_KEYBOARD] = backup.autoOpenKeyboardInDrawer
         prefs[Keys.AUTO_LAUNCH_SINGLE] = backup.autoLaunchSingleResult
         prefs[Keys.ACTIVE_FOCUS_MODE] = backup.activeFocusMode.name
+        prefs[Keys.DAILY_REBOOT_ENABLED] = backup.dailyRebootEnabled
+        prefs[Keys.DAILY_REBOOT_HOUR] = backup.dailyRebootHour.coerceIn(0, 23)
+        prefs[Keys.DAILY_REBOOT_MINUTE] = backup.dailyRebootMinute.coerceIn(0, 59)
+        prefs[Keys.SOCIAL_TIMER_ENABLED] = backup.socialTimerEnabled
+        prefs[Keys.SOCIAL_TIMER_LIMIT_MINUTES] = backup.socialTimerLimitMinutes.coerceIn(1, 240)
+        prefs[Keys.SOCIAL_TIMER_PACKAGES] = SettingsCodec.encodeList(backup.socialTimerPackages.toList().sorted())
         prefs[Keys.SWIPE_UP_ACTION] = backup.swipeUpAction.name
         prefs[Keys.SWIPE_DOWN_ACTION] = backup.swipeDownAction.name
         prefs[Keys.SWIPE_LEFT_ACTION] = backup.swipeLeftAction.name

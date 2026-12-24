@@ -1,11 +1,14 @@
 package com.zenith.launcher
 
 import android.Manifest
+import android.app.Activity
 import android.app.WallpaperManager
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
+import android.speech.RecognizerIntent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -57,6 +60,7 @@ import com.zenith.launcher.data.TiltSensorMonitor
 import com.zenith.launcher.model.FocusMode
 import com.zenith.launcher.model.GestureAction
 import com.zenith.launcher.model.WeatherBackdropMode
+import com.zenith.launcher.service.ScheduledRebootManager
 import com.zenith.launcher.ui.ActiveOverlay
 import com.zenith.launcher.ui.LauncherEffect
 import com.zenith.launcher.ui.LauncherViewModel
@@ -104,6 +108,22 @@ class MainActivity : ComponentActivity() {
         viewModel.refreshWeather(force = granted)
     }
 
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { _ -> }
+
+    private val voiceSearchLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val matches = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            val spoken = matches?.firstOrNull()?.trim().orEmpty()
+            if (spoken.isNotEmpty()) {
+                viewModel.handleVoiceSpeechResult(spoken)
+            }
+        }
+    }
+
     private val exportBackupLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
@@ -137,12 +157,39 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        handlePowerDialogIntent(intent)
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val isWindowFocused by isWindowFocusedFlow.collectAsStateWithLifecycle()
             val homeResetSignal by homeResetSignalFlow.collectAsStateWithLifecycle()
             val darkBars = isThemeDark(uiState.settings.themeMode)
+
+            LaunchedEffect(
+                uiState.settings.dailyRebootEnabled,
+                uiState.settings.dailyRebootHour,
+                uiState.settings.dailyRebootMinute,
+            ) {
+                ScheduledRebootManager.syncSchedule(
+                    context = applicationContext,
+                    enabled = uiState.settings.dailyRebootEnabled,
+                    hour = uiState.settings.dailyRebootHour,
+                    minute = uiState.settings.dailyRebootMinute,
+                )
+            }
+
+            LaunchedEffect(
+                uiState.settings.socialTimerEnabled,
+                uiState.settings.socialTimerLimitMinutes,
+                uiState.settings.socialTimerPackages,
+            ) {
+                com.zenith.launcher.service.SocialMediaTimerCoordinator.syncSettings(
+                    context = applicationContext,
+                    enabled = uiState.settings.socialTimerEnabled,
+                    limitMinutes = uiState.settings.socialTimerLimitMinutes,
+                    customPackages = uiState.settings.socialTimerPackages,
+                )
+            }
 
             val tiltActive = isWindowFocused &&
                 uiState.settings.tiltEffectsEnabled &&
@@ -174,6 +221,8 @@ class MainActivity : ComponentActivity() {
                     onRequestLocationPermission = {
                         locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
                     },
+                    onRequestNotificationPermission = ::requestNotificationPermissionIfNeeded,
+                    onLaunchVoiceSearch = ::launchVoiceSearch,
                     onExportBackup = {
                         val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
                         exportBackupLauncher.launch("zenith-backup-$stamp.json")
@@ -193,11 +242,41 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
+        if (handlePowerDialogIntent(intent)) return
         if (intent.hasCategory(Intent.CATEGORY_HOME)) {
             viewModel.closeFolder()
             viewModel.closeWeatherSheet()
             viewModel.openHome()
             homeResetSignalFlow.value += 1
+        }
+    }
+
+    private fun handlePowerDialogIntent(intent: Intent?): Boolean {
+        if (intent?.getBooleanExtra(ScheduledRebootManager.EXTRA_OPEN_POWER_DIALOG, false) == true) {
+            intent.removeExtra(ScheduledRebootManager.EXTRA_OPEN_POWER_DIALOG)
+            viewModel.openPowerMenuNow()
+            return true
+        }
+        return false
+    }
+
+    private fun launchVoiceSearch() {
+        val voiceIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Open an app, play music, video, or maps…")
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        }
+        try {
+            voiceSearchLauncher.launch(voiceIntent)
+        } catch (_: ActivityNotFoundException) {
+            viewModel.openVoiceAssistantFallback()
+        }
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 
@@ -239,6 +318,8 @@ private fun ZenithLauncherRoot(
     onWallpaperZoomChanged: (Float) -> Unit,
     onWindowBlurChanged: (Int) -> Unit,
     onRequestLocationPermission: () -> Unit,
+    onRequestNotificationPermission: () -> Unit,
+    onLaunchVoiceSearch: () -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
 ) {
@@ -270,6 +351,12 @@ private fun ZenithLauncherRoot(
                     showAccessibilityDialog = true
                 }
             }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        com.zenith.launcher.service.SocialMediaTimerCoordinator.closedEvents.collect { msg ->
+            snackbarHostState.showSnackbar(msg)
         }
     }
 
@@ -461,6 +548,7 @@ private fun ZenithLauncherRoot(
                     onMediaNext = viewModel::mediaSkipNext,
                     onOpenDrawer = { viewModel.openDrawer(focusSearch = false) },
                     onOpenSearch = { viewModel.openDrawer(focusSearch = true) },
+                    onVoiceSearchClick = onLaunchVoiceSearch,
                     onOpenSettings = viewModel::openSettings,
                     onOpenQuickNotes = viewModel::openQuickNotes,
                     onOpenAppSwitcher = { viewModel.triggerGesture(GestureAction.APP_SWITCHER) },
@@ -545,6 +633,7 @@ private fun ZenithLauncherRoot(
                     hasWeatherBackdrop = showWeatherBackdrop,
                     loadAppIcon = viewModel::loadAppIcon,
                     onSearchQueryChange = viewModel::onSearchQueryChange,
+                    onVoiceSearchClick = onLaunchVoiceSearch,
                     onLaunchTopMatch = viewModel::launchTopSearchMatch,
                     onAppClick = { app, bounds -> viewModel.launchApp(app, bounds, hostView) },
                     onAppLongClick = viewModel::showAppActions,
@@ -591,6 +680,7 @@ private fun ZenithLauncherRoot(
                     uiState = uiState,
                     viewModel = viewModel,
                     onRequestLocationPermission = onRequestLocationPermission,
+                    onRequestNotificationPermission = onRequestNotificationPermission,
                     onExportBackup = onExportBackup,
                     onImportBackup = onImportBackup,
                     onBack = viewModel::openHome,
@@ -700,33 +790,35 @@ private fun ZenithLauncherRoot(
 
     // Google Play compliant Prominent Disclosure for optional AccessibilityService
     if (showAccessibilityDialog) {
-        AlertDialog(
+        com.zenith.launcher.ui.components.LiquidGlassDialog(
+            title = "Accessibility Service",
+            subtitle = "Optional permission for system actions & app timer",
+            liquidGlassEnabled = glassEnabled,
             onDismissRequest = { showAccessibilityDialog = false },
-            title = { Text("Accessibility Service Disclosure") },
-            text = {
-                Text(
-                    "Zenith Launcher uses Android's optional AccessibilityService API solely to perform global system gestures you trigger:\n\n" +
-                        "• Lock your screen\n" +
-                        "• Expand the notification shade\n" +
-                        "• Open the App Switcher (Recents)\n\n" +
-                        "Zenith has window-content retrieval disabled, never reads text, passwords, or on-screen content, and collects or shares zero accessibility data."
+            actions = {
+                com.zenith.launcher.ui.components.LiquidGlassDialogButton(
+                    label = "Not Now",
+                    onClick = { showAccessibilityDialog = false },
                 )
-            },
-            dismissButton = {
-                TextButton(onClick = { showAccessibilityDialog = false }) {
-                    Text("Decline")
-                }
-            },
-            confirmButton = {
-                TextButton(
+                com.zenith.launcher.ui.components.LiquidGlassDialogButton(
+                    label = "Agree & Open Settings",
+                    primary = true,
                     onClick = {
                         showAccessibilityDialog = false
                         viewModel.openAccessibilitySettings()
                     },
-                ) {
-                    Text("Agree & Open Settings")
-                }
+                )
             },
-        )
+        ) {
+            Text(
+                text = "Zenith Launcher uses Android's optional AccessibilityService solely for actions you turn on:\n\n" +
+                    "• Lock your screen or expand notifications\n" +
+                    "• Open the App Switcher or Restart menu\n" +
+                    "• Close timed Social Media apps when your selected viewing limit expires (checks only the active app's package name)\n\n" +
+                    "Zenith keeps window-content reading disabled, never sees text, messages, or passwords, and collects zero accessibility data.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.92f),
+            )
+        }
     }
 }

@@ -4,10 +4,13 @@ A minimalist, focus-first Android home screen launcher built with **Kotlin**, **
 
 ---
 
-## Highlights (v2.1.0)
+## Highlights (v2.3.0)
 
-### Living Liquid Glass UI
+### Living Liquid Glass UI & Cohesive Submenus
 - **Dynamic Icon Contour Lenses**: Automatically inspects each app icon's real alpha silhouette (`CIRCLE`, exact measured `SQUIRCLE`, or `FREEFORM`) via [`IconShapeAnalyzer`](app/src/main/java/com/zenith/launcher/util/IconShapeAnalyzer.kt) so Crystal Glass and Frosted Glass rims hug each icon seamlessly with zero stray square boxes.
+- **Cohesive Liquid Glass Submenus**: Every dialog and submenu (Create/Edit Folder, Move to Folder, Rename, Gesture Picker, Time Picker, Monitored Apps Picker, and Disclosures) uses Zenith's frosted [`LiquidGlassDialog`](app/src/main/java/com/zenith/launcher/ui/components/LiquidGlassDialog.kt) with high-contrast smoked glass backing and crisp typography.
+- **Google Voice Search Mic**: Tap the microphone icon in the Home dock or App Drawer search bar to speak naturally — open any installed app, play music/songs, watch videos on YouTube, open Google Maps / directions, or search the web.
+- **Social Media Time Limit & Daily Reboot Schedule**: Auto-close monitored social media apps after your chosen session limit (`5 min` – `1 hr`) with a 1-minute warning, and schedule a recurring daily 1-tap Restart menu prompt at your preferred time.
 - **Tilt-Reactive Specular Optics**: Battery-friendly, foreground-only [`TiltSensorMonitor`](app/src/main/java/com/zenith/launcher/data/TiltSensorMonitor.kt) gently shifts specular highlights across glass rims, icon domes, and weather layers as you tilt your phone.
 - **Spatial Depth & App Switcher Continuity**: Smooth spring animations, Android 12+ backdrop blur, and synchronized wallpaper parallax when opening overlays or switching apps.
 

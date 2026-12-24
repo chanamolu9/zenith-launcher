@@ -167,7 +167,7 @@ fun DraggableHomeGrid(
             userScrollEnabled = draggingKey == null,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(verticalSpacingDp.dp),
-            contentPadding = PaddingValues(vertical = 2.dp),
+            contentPadding = PaddingValues(top = 2.dp, bottom = 8.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .pointerInput(Unit) {
@@ -566,7 +566,7 @@ private fun DraggableGridAppCell(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     var itemBounds by remember { mutableStateOf<Rect?>(null) }
-    val iconSize = if (compact) 48.dp else 54.dp
+    val iconSize = if (compact) 44.dp else 52.dp
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -575,13 +575,13 @@ private fun DraggableGridAppCell(
             .fillMaxWidth()
             .onGloballyPositioned { coords -> itemBounds = coords.toAndroidRect() }
             .springPressScale(interactionSource, pressedScale = 0.92f)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(14.dp))
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 onClick = { onClick(itemBounds) },
             )
-            .padding(horizontal = 2.dp, vertical = 3.dp),
+            .padding(horizontal = 2.dp, vertical = 1.dp),
     ) {
         if (showIcon) {
             Box {
@@ -599,21 +599,22 @@ private fun DraggableGridAppCell(
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(5.dp))
+            Spacer(modifier = Modifier.height(3.dp))
         }
 
         Text(
             text = app.displayLabel,
             style = MaterialTheme.typography.labelMedium.copy(
                 fontSize = if (compact) 11.5.sp else 12.5.sp,
-                fontWeight = FontWeight.Medium,
+                lineHeight = 14.5.sp,
+                fontWeight = FontWeight.SemiBold,
                 shadow = Shadow(
-                    color = Color.Black.copy(alpha = 0.48f),
+                    color = Color.Black.copy(alpha = 0.78f),
                     offset = Offset(0f, 1.5f),
-                    blurRadius = 4f,
+                    blurRadius = 6f,
                 ),
             ),
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.95f),
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.98f),
             textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

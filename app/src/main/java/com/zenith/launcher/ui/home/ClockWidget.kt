@@ -104,8 +104,8 @@ fun ClockWidget(
                         text = "$hoursStr:$minutesStr",
                         style = MaterialTheme.typography.displayLarge.copy(
                             fontWeight = FontWeight.ExtraLight,
-                            fontSize = 54.sp,
-                            lineHeight = 56.sp,
+                            fontSize = 48.sp,
+                            lineHeight = 50.sp,
                             letterSpacing = (-2.0).sp,
                         ),
                         color = MaterialTheme.colorScheme.onBackground,
@@ -118,7 +118,7 @@ fun ClockWidget(
                                 fontWeight = FontWeight.Light,
                             ),
                             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.56f),
-                            modifier = Modifier.padding(bottom = 9.dp),
+                            modifier = Modifier.padding(bottom = 7.dp),
                         )
                     }
                 }
@@ -133,8 +133,8 @@ fun ClockWidget(
                     AnimatedTimeText(
                         text = paddedHours,
                         style = TextStyle(
-                            fontSize = 46.sp,
-                            lineHeight = 42.sp,
+                            fontSize = 42.sp,
+                            lineHeight = 38.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = (-1.8).sp,
                         ),
@@ -143,8 +143,8 @@ fun ClockWidget(
                     AnimatedTimeText(
                         text = minutesStr,
                         style = TextStyle(
-                            fontSize = 46.sp,
-                            lineHeight = 42.sp,
+                            fontSize = 42.sp,
+                            lineHeight = 38.sp,
                             fontWeight = FontWeight.ExtraLight,
                             letterSpacing = (-1.8).sp,
                         ),
@@ -163,8 +163,8 @@ fun ClockWidget(
                         style = TextStyle(
                             fontFamily = FontFamily.Serif,
                             fontWeight = FontWeight.Normal,
-                            fontSize = 50.sp,
-                            lineHeight = 52.sp,
+                            fontSize = 46.sp,
+                            lineHeight = 48.sp,
                             letterSpacing = (-0.5).sp,
                         ),
                         color = MaterialTheme.colorScheme.onBackground,
@@ -176,7 +176,7 @@ fun ClockWidget(
                             fontFamily = FontFamily.Serif,
                             fontSize = 14.sp,
                             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.56f),
-                            modifier = Modifier.padding(bottom = 8.dp),
+                            modifier = Modifier.padding(bottom = 7.dp),
                         )
                     }
                 }
@@ -192,8 +192,8 @@ fun ClockWidget(
                         style = TextStyle(
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Light,
-                            fontSize = 44.sp,
-                            lineHeight = 48.sp,
+                            fontSize = 40.sp,
+                            lineHeight = 44.sp,
                             letterSpacing = (-1.0).sp,
                         ),
                         color = MaterialTheme.colorScheme.onBackground,

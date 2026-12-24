@@ -33,6 +33,8 @@ import com.zenith.launcher.util.LauncherStateProjector
 import com.zenith.launcher.util.SpotlightAnswer
 import com.zenith.launcher.util.SpotlightEngine
 import com.zenith.launcher.util.SuggestedFolder
+import com.zenith.launcher.util.VoiceCommand
+import com.zenith.launcher.util.VoiceCommandRouter
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -331,6 +333,41 @@ class LauncherViewModel(
     fun openPlayStoreSearch(query: String) {
         appRepository.openPlayStoreSearch(query)
         openHome()
+    }
+
+    fun handleVoiceSpeechResult(spokenText: String) {
+        val cleaned = spokenText.trim()
+        if (cleaned.isEmpty()) return
+        when (val cmd = VoiceCommandRouter.route(cleaned, uiState.value.visibleApps)) {
+            is VoiceCommand.OpenApp -> launchApp(cmd.app)
+            is VoiceCommand.PlayMusic -> {
+                appRepository.playMusicQuery(cmd.query)
+                openHome()
+            }
+            is VoiceCommand.PlayVideo -> {
+                appRepository.openVideoSearch(cmd.query)
+                openHome()
+            }
+            is VoiceCommand.OpenMaps -> {
+                appRepository.openMapsQuery(cmd.query, navigate = cmd.navigate)
+                openHome()
+            }
+            is VoiceCommand.WebSearch -> openWebSearch(cmd.query)
+            is VoiceCommand.PopulateSearch -> {
+                openDrawer(focusSearch = false)
+                searchQuery.value = cmd.query
+            }
+        }
+    }
+
+    fun openVoiceAssistantFallback() {
+        appRepository.openVoiceAssistantFallback()
+    }
+
+    fun openPowerMenuNow() {
+        if (!ZenithAccessibilityService.openPowerDialog()) {
+            _effects.tryEmit(LauncherEffect.PromptAccessibilityService)
+        }
     }
 
     fun showToastMessage(message: String) {
@@ -730,6 +767,35 @@ class LauncherViewModel(
     fun setAutoOpenKeyboard(enabled: Boolean) = viewModelScope.launch { settingsRepository.setAutoOpenKeyboard(enabled) }
     fun setAutoLaunchSingleResult(enabled: Boolean) = viewModelScope.launch { settingsRepository.setAutoLaunchSingleResult(enabled) }
     fun setActiveFocusMode(mode: FocusMode) = viewModelScope.launch { settingsRepository.setActiveFocusMode(mode) }
+    fun setDailyRebootEnabled(enabled: Boolean) = viewModelScope.launch {
+        settingsRepository.setDailyRebootEnabled(enabled)
+        _effects.tryEmit(
+            LauncherEffect.ShowMessage(
+                if (enabled) "Daily reboot prompt scheduled" else "Daily reboot schedule turned off"
+            )
+        )
+    }
+    fun setDailyRebootTime(hour: Int, minute: Int) = viewModelScope.launch {
+        settingsRepository.setDailyRebootTime(hour, minute)
+    }
+    fun setSocialTimerEnabled(enabled: Boolean) = viewModelScope.launch {
+        settingsRepository.setSocialTimerEnabled(enabled)
+        if (enabled && !ZenithAccessibilityService.isRunning) {
+            _effects.tryEmit(LauncherEffect.PromptAccessibilityService)
+        } else {
+            _effects.tryEmit(
+                LauncherEffect.ShowMessage(
+                    if (enabled) "Social media viewing timer enabled" else "Social media viewing timer turned off"
+                )
+            )
+        }
+    }
+    fun setSocialTimerLimitMinutes(minutes: Int) = viewModelScope.launch {
+        settingsRepository.setSocialTimerLimitMinutes(minutes)
+    }
+    fun setSocialTimerPackages(packages: Set<String>) = viewModelScope.launch {
+        settingsRepository.setSocialTimerPackages(packages)
+    }
     fun setSwipeUpAction(action: GestureAction) = viewModelScope.launch { settingsRepository.setSwipeUpAction(action) }
     fun setSwipeDownAction(action: GestureAction) = viewModelScope.launch { settingsRepository.setSwipeDownAction(action) }
     fun setSwipeLeftAction(action: GestureAction) = viewModelScope.launch { settingsRepository.setSwipeLeftAction(action) }

@@ -2,5 +2,5 @@
 <resources>
     <string name="app_name">Zenith</string>
     <string name="accessibility_service_label">Zenith Gestures</string>
-    <string name="accessibility_service_description">Enables double-tap to lock screen and swipe-down to expand notifications from the Zenith home screen. Zenith never reads screen content or collects personal data.</string>
+    <string name="accessibility_service_description">Enables optional Zenith actions: lock screen, expand notifications, App Switcher, Restart menu, and auto-closing timed Social Media apps (using package name only). Zenith never reads screen text or collects personal data.</string>
 </resources>

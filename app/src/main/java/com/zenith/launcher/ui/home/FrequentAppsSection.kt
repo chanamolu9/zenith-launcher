@@ -75,19 +75,25 @@ fun FrequentAppsGlassSection(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = 8.dp, vertical = 5.dp),
         ) {
             Text(
                 text = "FREQUENTLY USED",
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 9.sp,
+                    fontSize = 9.5.sp,
+                    lineHeight = 11.sp,
                     letterSpacing = 1.2.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.SemiBold,
+                    shadow = Shadow(
+                        color = Color.Black.copy(alpha = 0.65f),
+                        offset = Offset(0f, 1f),
+                        blurRadius = 4f,
+                    ),
                 ),
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.50f),
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.78f),
             )
 
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(3.dp))
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -116,14 +122,14 @@ fun FrequentAppsGlassSection(
                                     onAppLongClick(app)
                                 },
                             )
-                            .padding(horizontal = 2.dp, vertical = 2.dp),
+                            .padding(horizontal = 2.dp, vertical = 1.dp),
                     ) {
                         if (showIcons) {
                             Box {
                                 AppIconView(
                                     app = app,
                                     loadIcon = loadAppIcon,
-                                    size = if (compact) 38.dp else 42.dp,
+                                    size = if (compact) 36.dp else 38.dp,
                                     glassStyle = glassIconStyle,
                                 )
                                 if (unread > 0) {
@@ -134,21 +140,22 @@ fun FrequentAppsGlassSection(
                                     )
                                 }
                             }
-                            Spacer(modifier = Modifier.height(3.dp))
+                            Spacer(modifier = Modifier.height(2.dp))
                         }
 
                         Text(
                             text = app.displayLabel,
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = if (compact) 10.sp else 10.5.sp,
-                                fontWeight = FontWeight.Medium,
+                                fontSize = if (compact) 10.5.sp else 11.sp,
+                                lineHeight = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold,
                                 shadow = Shadow(
-                                    color = Color.Black.copy(alpha = 0.48f),
-                                    offset = Offset(0f, 1.2f),
-                                    blurRadius = 3f,
+                                    color = Color.Black.copy(alpha = 0.78f),
+                                    offset = Offset(0f, 1.4f),
+                                    blurRadius = 5f,
                                 ),
                             ),
-                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.92f),
+                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.98f),
                             textAlign = TextAlign.Center,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
