@@ -119,4 +119,31 @@ class VoiceAndTimersTest {
         assertEquals("1 hr", SocialMediaTimerEngine.formatLimitLabel(60))
         assertEquals("1 hr 30 min", SocialMediaTimerEngine.formatLimitLabel(90))
     }
+
+    @Test
+    fun `all five app label font sizes scale monotonically while keeping grid row height bounded`() {
+        val entries = com.zenith.launcher.model.AppLabelFontSize.entries
+        assertEquals(5, entries.size)
+        // Font sizes strictly increase from Extra Small -> Extra Large
+        for (i in 0 until entries.lastIndex) {
+            assertTrue(entries[i].compactGridSp < entries[i + 1].compactGridSp)
+            assertTrue(entries[i].regularGridSp < entries[i + 1].regularGridSp)
+            assertTrue(entries[i].listSp < entries[i + 1].listSp)
+            assertTrue(entries[i].drawerSp < entries[i + 1].drawerSp)
+        }
+        // Compensated icon + spacer + label height stays <= 64dp on compact 4/5-col grids so 6 Home rows & 7 Secondary rows never clip
+        entries.forEach { tier ->
+            val cellHeight = tier.gridIconSizeDp(compact = true) +
+                tier.spacerDp +
+                tier.gridLineHeightSp(compact = true) +
+                2f
+            assertTrue("Cell height $cellHeight exceeded 64dp for ${tier.label}", cellHeight <= 64.0f)
+
+            val frequentHeight = tier.frequentIconSizeDp(compact = false) +
+                2f +
+                tier.frequentLineHeightSp(compact = false) +
+                2f
+            assertTrue("Frequent dock height $frequentHeight exceeded 57dp for ${tier.label}", frequentHeight <= 57.0f)
+        }
+    }
 }

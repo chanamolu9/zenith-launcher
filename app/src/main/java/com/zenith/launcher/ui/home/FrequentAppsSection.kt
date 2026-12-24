@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zenith.launcher.model.AppInfo
+import com.zenith.launcher.model.AppLabelFontSize
 import com.zenith.launcher.model.GlassIconStyle
 import com.zenith.launcher.ui.components.AppIconView
 import com.zenith.launcher.ui.components.LiquidGlassProminence
@@ -60,6 +61,7 @@ fun FrequentAppsGlassSection(
     onAppClick: (AppInfo, Rect?) -> Unit,
     onAppLongClick: (AppInfo) -> Unit,
     modifier: Modifier = Modifier,
+    labelFontSize: AppLabelFontSize = AppLabelFontSize.MEDIUM,
 ) {
     if (apps.isEmpty()) return
     val haptics = LocalHapticFeedback.current
@@ -122,14 +124,14 @@ fun FrequentAppsGlassSection(
                                     onAppLongClick(app)
                                 },
                             )
-                            .padding(horizontal = 2.dp, vertical = 1.dp),
+                            .padding(horizontal = 1.dp, vertical = 1.dp),
                     ) {
                         if (showIcons) {
                             Box {
                                 AppIconView(
                                     app = app,
                                     loadIcon = loadAppIcon,
-                                    size = if (compact) 36.dp else 38.dp,
+                                    size = labelFontSize.frequentIconSizeDp(compact).dp,
                                     glassStyle = glassIconStyle,
                                 )
                                 if (unread > 0) {
@@ -146,8 +148,8 @@ fun FrequentAppsGlassSection(
                         Text(
                             text = app.displayLabel,
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = if (compact) 10.5.sp else 11.sp,
-                                lineHeight = 13.5.sp,
+                                fontSize = labelFontSize.frequentLabelSp(compact).sp,
+                                lineHeight = labelFontSize.frequentLineHeightSp(compact).sp,
                                 fontWeight = FontWeight.SemiBold,
                                 shadow = Shadow(
                                     color = Color.Black.copy(alpha = 0.78f),
@@ -158,6 +160,7 @@ fun FrequentAppsGlassSection(
                             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.98f),
                             textAlign = TextAlign.Center,
                             maxLines = 1,
+                            softWrap = false,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.fillMaxWidth(),
                         )

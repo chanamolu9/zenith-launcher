@@ -349,6 +349,7 @@ fun AppDrawerScreen(
                                         match = match,
                                         showIcon = uiState.settings.showDrawerIcons,
                                         liquidGlassEnabled = uiState.settings.liquidGlassEnabled,
+                                        labelFontSize = uiState.settings.appLabelFontSize,
                                         loadAppIcon = loadAppIcon,
                                         onClick = { bounds ->
                                             keyboardController?.hide()
@@ -648,6 +649,7 @@ private fun DrawerAppRow(
     match: FuzzyMatchResult,
     showIcon: Boolean,
     liquidGlassEnabled: Boolean,
+    labelFontSize: com.zenith.launcher.model.AppLabelFontSize,
     loadAppIcon: suspend (AppInfo) -> com.zenith.launcher.util.LoadedAppIcon?,
     onClick: (Rect?) -> Unit,
     onLongClick: () -> Unit,
@@ -714,15 +716,16 @@ private fun DrawerAppRow(
             Text(
                 text = annotatedLabel,
                 style = MaterialTheme.typography.bodyLarge.copy(
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Normal,
+                    fontSize = labelFontSize.drawerSp.sp,
+                    lineHeight = (labelFontSize.drawerSp + labelFontSize.lineHeightExtraSp + 2f).sp,
+                    fontWeight = FontWeight.Medium,
                     shadow = androidx.compose.ui.graphics.Shadow(
-                        color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f),
+                        color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.60f),
                         offset = androidx.compose.ui.geometry.Offset(0f, 1.5f),
-                        blurRadius = 4f,
+                        blurRadius = 5f,
                     ),
                 ),
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.96f),
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.98f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

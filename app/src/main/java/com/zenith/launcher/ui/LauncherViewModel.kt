@@ -10,6 +10,7 @@ import com.zenith.launcher.data.LauncherBackupCodec
 import com.zenith.launcher.data.SettingsRepository
 import com.zenith.launcher.data.WeatherRepository
 import com.zenith.launcher.model.AppInfo
+import com.zenith.launcher.model.AppLabelFontSize
 import com.zenith.launcher.model.ClockStyle
 import com.zenith.launcher.model.DeviceStatus
 import com.zenith.launcher.model.FocusMode
@@ -762,6 +763,7 @@ class LauncherViewModel(
     fun setShowHomeIcons(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowHomeIcons(enabled) }
     fun setHomeLayoutMode(mode: HomeLayoutMode) = viewModelScope.launch { settingsRepository.setHomeLayoutMode(mode) }
     fun setHomeGridColumns(columns: Int) = viewModelScope.launch { settingsRepository.setHomeGridColumns(columns) }
+    fun setAppLabelFontSize(size: AppLabelFontSize) = viewModelScope.launch { settingsRepository.setAppLabelFontSize(size) }
     fun setShowDrawerIcons(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowDrawerIcons(enabled) }
     fun setHomeAlignment(alignment: HomeAlignment) = viewModelScope.launch { settingsRepository.setHomeAlignment(alignment) }
     fun setAutoOpenKeyboard(enabled: Boolean) = viewModelScope.launch { settingsRepository.setAutoOpenKeyboard(enabled) }

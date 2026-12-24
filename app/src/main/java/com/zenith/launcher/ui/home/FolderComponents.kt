@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zenith.launcher.model.AppInfo
+import com.zenith.launcher.model.AppLabelFontSize
 import com.zenith.launcher.model.GlassIconStyle
 import com.zenith.launcher.model.ResolvedFolder
 import com.zenith.launcher.ui.components.AppIconView
@@ -98,10 +99,12 @@ fun HomeGridFolderItem(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
     enableLongClick: Boolean = true,
+    labelFontSize: AppLabelFontSize = AppLabelFontSize.MEDIUM,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val iconSize: Dp = if (compact) 44.dp else 52.dp
-    val miniIconSize: Dp = if (compact) 15.dp else 19.dp
+    val iconSizeDp = labelFontSize.gridIconSizeDp(compact)
+    val iconSize: Dp = iconSizeDp.dp
+    val miniIconSize: Dp = ((iconSizeDp - 14) / 2).coerceAtLeast(11).dp
     val shape = RoundedCornerShape(percent = 28)
 
     Column(
@@ -127,7 +130,7 @@ fun HomeGridFolderItem(
                     )
                 }
             )
-            .padding(horizontal = 2.dp, vertical = 1.dp),
+            .padding(horizontal = 1.dp, vertical = 1.dp),
     ) {
         LiquidGlassSurface(
             shape = shape,
@@ -171,11 +174,11 @@ fun HomeGridFolderItem(
         ) {
             val preview = folder.apps.take(4)
             Column(
-                verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+                verticalArrangement = Arrangement.spacedBy(2.5.dp, Alignment.CenterVertically),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(5.dp),
+                modifier = Modifier.padding(4.dp),
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(2.5.dp)) {
                     preview.getOrNull(0)?.let {
                         AppIconView(app = it, loadIcon = loadAppIcon, size = miniIconSize, glassStyle = glassIconStyle)
                     } ?: Spacer(modifier = Modifier.size(miniIconSize))
@@ -183,7 +186,7 @@ fun HomeGridFolderItem(
                         AppIconView(app = it, loadIcon = loadAppIcon, size = miniIconSize, glassStyle = glassIconStyle)
                     } ?: Spacer(modifier = Modifier.size(miniIconSize))
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(2.5.dp)) {
                     preview.getOrNull(2)?.let {
                         AppIconView(app = it, loadIcon = loadAppIcon, size = miniIconSize, glassStyle = glassIconStyle)
                     } ?: Spacer(modifier = Modifier.size(miniIconSize))
@@ -194,13 +197,13 @@ fun HomeGridFolderItem(
             }
         }
 
-        Spacer(modifier = Modifier.height(3.dp))
+        Spacer(modifier = Modifier.height(labelFontSize.spacerDp.dp))
 
         Text(
             text = folder.name,
             style = MaterialTheme.typography.labelMedium.copy(
-                fontSize = if (compact) 11.5.sp else 12.5.sp,
-                lineHeight = 14.5.sp,
+                fontSize = labelFontSize.gridLabelSp(compact).sp,
+                lineHeight = labelFontSize.gridLineHeightSp(compact).sp,
                 fontWeight = FontWeight.SemiBold,
                 shadow = Shadow(
                     color = Color.Black.copy(alpha = 0.78f),
@@ -211,6 +214,7 @@ fun HomeGridFolderItem(
             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.98f),
             textAlign = TextAlign.Center,
             maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -235,6 +239,7 @@ fun LiquidGlassFolderOverlay(
     onToggleHomePage: (Boolean) -> Unit,
     onDeleteFolder: () -> Unit,
     onDismiss: () -> Unit,
+    labelFontSize: AppLabelFontSize = AppLabelFontSize.MEDIUM,
 ) {
     val haptics = LocalHapticFeedback.current
     var showRenameDialog by remember { mutableStateOf(false) }
@@ -353,16 +358,21 @@ fun LiquidGlassFolderOverlay(
                             AppIconView(
                                 app = app,
                                 loadIcon = loadAppIcon,
-                                size = 50.dp,
+                                size = labelFontSize.gridIconSizeDp(compact = false).dp,
                                 glassStyle = if (liquidGlassEnabled) glassIconStyle else GlassIconStyle.STANDARD,
                             )
-                            Spacer(modifier = Modifier.height(6.dp))
+                            Spacer(modifier = Modifier.height(5.dp))
                             Text(
                                 text = app.displayLabel,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.92f),
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontSize = labelFontSize.gridLabelSp(compact = false).sp,
+                                    lineHeight = labelFontSize.gridLineHeightSp(compact = false).sp,
+                                    fontWeight = FontWeight.Medium,
+                                ),
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.96f),
                                 textAlign = TextAlign.Center,
                                 maxLines = 1,
+                                softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }

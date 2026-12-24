@@ -2,6 +2,11 @@
 
 All notable changes to **Zenith Launcher** are documented in this file.
 
+## [2.4.0] - 2026-12-24
+### Added
+- **App Name Font Size Selector (5 Presets)**: Choose **Extra Small**, **Small**, **Medium**, **Large**, or **Extra Large** in **Settings → Appearance & Home Grid** with an instant live preview.
+- **Adaptive Zero-Clip Layout Fit**: Icon sizing and cell spacing automatically balance across all 5 font sizes so apps and their labels fit cleanly across Main Home (Grid & List), Secondary App Pages (7-row layouts), Folders, Frequently Used dock, and App Drawer without clipping, with full JSON Backup & Restore support.
+
 ## [2.3.0] - 2026-12-24
 ### Added
 - **Google Voice Search Mic**: Added a Voice Mic icon inside both the Home bottom dock search bar and App Drawer search bar. Speak naturally to open any installed app (*"open WhatsApp"*), play songs/music (*"play Blinding Lights"*), watch videos on YouTube (*"watch Interstellar trailer"*), open Google Maps / directions (*"navigate to airport"*), or search the web.

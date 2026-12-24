@@ -322,6 +322,7 @@ fun HomeScreen(
                         showIcons = settings.showHomeIcons,
                         glassEnabled = glassEnabled,
                         effectiveIconStyle = effectiveIconStyle,
+                        labelFontSize = settings.appLabelFontSize,
                         loadAppIcon = loadAppIcon,
                         onAppClick = onAppClick,
                         onAppLongClick = onAppLongClick,
@@ -348,6 +349,7 @@ fun HomeScreen(
                     showIcons = settings.showHomeIcons,
                     liquidGlassEnabled = glassEnabled,
                     glassIconStyle = effectiveIconStyle,
+                    labelFontSize = settings.appLabelFontSize,
                     unreadCounts = uiState.unreadCounts,
                     loadAppIcon = loadAppIcon,
                     onAppClick = onAppClick,
@@ -540,6 +542,7 @@ private fun MainHomePage(
                     showIcons = settings.showHomeIcons,
                     glassEnabled = glassEnabled,
                     glassIconStyle = effectiveIconStyle,
+                    labelFontSize = settings.appLabelFontSize,
                     verticalSpacingDp = 5,
                     unreadCounts = uiState.unreadCounts,
                     canMoveToPrevPage = false,
@@ -579,6 +582,7 @@ private fun MainHomePage(
                                 showIcon = settings.showHomeIcons,
                                 liquidGlassEnabled = glassEnabled,
                                 glassIconStyle = effectiveIconStyle,
+                                labelFontSize = settings.appLabelFontSize,
                                 alignment = settings.homeAlignment,
                                 loadAppIcon = loadAppIcon,
                                 onClick = { bounds -> onAppClick(item.app, bounds) },
@@ -591,6 +595,7 @@ private fun MainHomePage(
                             is HomeGridItem.Folder -> FolderGlassListItem(
                                 folder = item.folder,
                                 liquidGlassEnabled = glassEnabled,
+                                labelFontSize = settings.appLabelFontSize,
                                 onClick = { onFolderClick(item.folder) },
                                 onLongClick = {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -631,6 +636,7 @@ private fun SecondaryAppsPage(
     showIcons: Boolean,
     glassEnabled: Boolean,
     effectiveIconStyle: GlassIconStyle,
+    labelFontSize: com.zenith.launcher.model.AppLabelFontSize,
     loadAppIcon: suspend (AppInfo) -> com.zenith.launcher.util.LoadedAppIcon?,
     onAppClick: (AppInfo, Rect?) -> Unit,
     onAppLongClick: (AppInfo) -> Unit,
@@ -704,6 +710,7 @@ private fun SecondaryAppsPage(
             showIcons = showIcons,
             glassEnabled = glassEnabled,
             glassIconStyle = effectiveIconStyle,
+            labelFontSize = labelFontSize,
             verticalSpacingDp = 6,
             unreadCounts = unreadCounts,
             canMoveToPrevPage = canMoveToPrevPage,
@@ -842,6 +849,7 @@ private fun FavoriteGlassListItem(
     showIcon: Boolean,
     liquidGlassEnabled: Boolean,
     glassIconStyle: GlassIconStyle,
+    labelFontSize: com.zenith.launcher.model.AppLabelFontSize,
     alignment: HomeAlignment,
     loadAppIcon: suspend (AppInfo) -> com.zenith.launcher.util.LoadedAppIcon?,
     onClick: (Rect?) -> Unit,
@@ -891,11 +899,12 @@ private fun FavoriteGlassListItem(
         Text(
             text = app.displayLabel,
             style = MaterialTheme.typography.titleLarge.copy(
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Normal,
+                fontSize = labelFontSize.listSp.sp,
+                lineHeight = (labelFontSize.listSp + labelFontSize.lineHeightExtraSp + 2f).sp,
+                fontWeight = FontWeight.Medium,
                 letterSpacing = (-0.15).sp,
             ),
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.94f),
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.96f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = if (alignment == HomeAlignment.START) Modifier.weight(1f) else Modifier,
@@ -905,7 +914,7 @@ private fun FavoriteGlassListItem(
             Icon(
                 imageVector = Icons.Rounded.ChevronRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.28f),
+                tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.35f),
                 modifier = Modifier.size(18.dp),
             )
         }
@@ -917,6 +926,7 @@ private fun FavoriteGlassListItem(
 private fun FolderGlassListItem(
     folder: ResolvedFolder,
     liquidGlassEnabled: Boolean,
+    labelFontSize: com.zenith.launcher.model.AppLabelFontSize,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -952,8 +962,12 @@ private fun FolderGlassListItem(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = folder.name,
-                style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp),
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.94f),
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontSize = labelFontSize.listSp.sp,
+                    lineHeight = (labelFontSize.listSp + labelFontSize.lineHeightExtraSp + 2f).sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.96f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

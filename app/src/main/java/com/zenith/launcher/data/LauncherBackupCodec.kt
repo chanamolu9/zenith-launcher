@@ -1,6 +1,7 @@
 package com.zenith.launcher.data
 
 import com.zenith.launcher.model.AppFolder
+import com.zenith.launcher.model.AppLabelFontSize
 import com.zenith.launcher.model.ClockStyle
 import com.zenith.launcher.model.FocusMode
 import com.zenith.launcher.model.GestureAction
@@ -47,6 +48,7 @@ object LauncherBackupCodec {
         sb.append("  \"showHomeIcons\": ").append(settings.showHomeIcons).append(",\n")
         sb.append("  \"homeLayoutMode\": ").append(q(settings.homeLayoutMode.name)).append(",\n")
         sb.append("  \"homeGridColumns\": ").append(settings.homeGridColumns).append(",\n")
+        sb.append("  \"appLabelFontSize\": ").append(q(settings.appLabelFontSize.name)).append(",\n")
         sb.append("  \"showDrawerIcons\": ").append(settings.showDrawerIcons).append(",\n")
         sb.append("  \"homeAlignment\": ").append(q(settings.homeAlignment.name)).append(",\n")
         sb.append("  \"autoOpenKeyboardInDrawer\": ").append(settings.autoOpenKeyboardInDrawer).append(",\n")
@@ -105,6 +107,7 @@ object LauncherBackupCodec {
             homeLayoutMode = (root["homeLayoutMode"] as? String).enumOr(defaults.homeLayoutMode),
             homeGridColumns = ((root["homeGridColumns"] as? Number)?.toInt() ?: defaults.homeGridColumns)
                 .coerceIn(3, 5),
+            appLabelFontSize = (root["appLabelFontSize"] as? String).enumOr(defaults.appLabelFontSize),
             showDrawerIcons = (root["showDrawerIcons"] as? Boolean) ?: defaults.showDrawerIcons,
             homeAlignment = (root["homeAlignment"] as? String).enumOr(defaults.homeAlignment),
             autoOpenKeyboardInDrawer = (root["autoOpenKeyboardInDrawer"] as? Boolean) ?: defaults.autoOpenKeyboardInDrawer,

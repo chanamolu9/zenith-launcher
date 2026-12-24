@@ -62,6 +62,94 @@ enum class FocusMode(
     ),
 }
 
+/**
+ * User-selectable app label font sizes with balanced icon-size compensation so
+ * all 5 options fit cleanly across Home (Grid/List), Secondary Pages, Folders,
+ * Frequently Used dock, and App Drawer without ever clipping bottom labels.
+ */
+enum class AppLabelFontSize(
+    val label: String,
+    val compactGridSp: Float,
+    val regularGridSp: Float,
+    val frequentDockSp: Float,
+    val listSp: Float,
+    val drawerSp: Float,
+    val lineHeightExtraSp: Float,
+    val iconSizeDeltaDp: Int,
+    val spacerDp: Float,
+) {
+    EXTRA_SMALL(
+        label = "Extra Small",
+        compactGridSp = 9.5f,
+        regularGridSp = 10.5f,
+        frequentDockSp = 9.0f,
+        listSp = 15.0f,
+        drawerSp = 14.5f,
+        lineHeightExtraSp = 2.5f,
+        iconSizeDeltaDp = 2,
+        spacerDp = 3f,
+    ),
+    SMALL(
+        label = "Small",
+        compactGridSp = 10.5f,
+        regularGridSp = 11.5f,
+        frequentDockSp = 10.0f,
+        listSp = 16.5f,
+        drawerSp = 15.5f,
+        lineHeightExtraSp = 2.5f,
+        iconSizeDeltaDp = 1,
+        spacerDp = 3f,
+    ),
+    MEDIUM(
+        label = "Medium",
+        compactGridSp = 11.5f,
+        regularGridSp = 12.5f,
+        frequentDockSp = 11.0f,
+        listSp = 18.5f,
+        drawerSp = 17.0f,
+        lineHeightExtraSp = 3.0f,
+        iconSizeDeltaDp = 0,
+        spacerDp = 3f,
+    ),
+    LARGE(
+        label = "Large",
+        compactGridSp = 13.0f,
+        regularGridSp = 14.0f,
+        frequentDockSp = 12.0f,
+        listSp = 20.5f,
+        drawerSp = 19.0f,
+        lineHeightExtraSp = 3.0f,
+        iconSizeDeltaDp = -3,
+        spacerDp = 2.5f,
+    ),
+    EXTRA_LARGE(
+        label = "Extra Large",
+        compactGridSp = 14.5f,
+        regularGridSp = 15.5f,
+        frequentDockSp = 13.0f,
+        listSp = 22.5f,
+        drawerSp = 21.0f,
+        lineHeightExtraSp = 3.5f,
+        iconSizeDeltaDp = -6,
+        spacerDp = 2f,
+    );
+
+    fun gridIconSizeDp(compact: Boolean): Int =
+        ((if (compact) 44 else 52) + iconSizeDeltaDp).coerceIn(36, 56)
+
+    fun gridLabelSp(compact: Boolean): Float = if (compact) compactGridSp else regularGridSp
+
+    fun gridLineHeightSp(compact: Boolean): Float = gridLabelSp(compact) + lineHeightExtraSp
+
+    fun frequentIconSizeDp(compact: Boolean): Int =
+        ((if (compact) 36 else 38) + iconSizeDeltaDp).coerceIn(30, 42)
+
+    fun frequentLabelSp(compact: Boolean): Float =
+        if (compact) (frequentDockSp - 0.5f).coerceAtLeast(8.5f) else frequentDockSp
+
+    fun frequentLineHeightSp(compact: Boolean): Float = frequentLabelSp(compact) + lineHeightExtraSp
+}
+
 enum class GestureAction(val label: String) {
     APP_DRAWER("Open App Drawer"),
     SEARCH("Instant App Search"),
@@ -100,6 +188,7 @@ data class LauncherSettings(
     val showHomeIcons: Boolean = true,
     val homeLayoutMode: HomeLayoutMode = HomeLayoutMode.GRID,
     val homeGridColumns: Int = 4,
+    val appLabelFontSize: AppLabelFontSize = AppLabelFontSize.MEDIUM,
     val showDrawerIcons: Boolean = true,
     val homeAlignment: HomeAlignment = HomeAlignment.START,
     val autoOpenKeyboardInDrawer: Boolean = true,

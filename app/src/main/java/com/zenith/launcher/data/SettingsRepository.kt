@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.zenith.launcher.model.AppFolder
+import com.zenith.launcher.model.AppLabelFontSize
 import com.zenith.launcher.model.ClockStyle
 import com.zenith.launcher.model.FocusMode
 import com.zenith.launcher.model.GestureAction
@@ -58,6 +59,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val SHOW_HOME_ICONS = booleanPreferencesKey("show_home_icons")
         val HOME_LAYOUT_MODE = stringPreferencesKey("home_layout_mode")
         val HOME_GRID_COLUMNS = intPreferencesKey("home_grid_columns")
+        val APP_LABEL_FONT_SIZE = stringPreferencesKey("app_label_font_size")
         val SHOW_DRAWER_ICONS = booleanPreferencesKey("show_drawer_icons")
         val HOME_ALIGNMENT = stringPreferencesKey("home_alignment")
         val AUTO_OPEN_KEYBOARD = booleanPreferencesKey("auto_open_keyboard")
@@ -113,6 +115,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
                 showHomeIcons = prefs[Keys.SHOW_HOME_ICONS] ?: true,
                 homeLayoutMode = prefs[Keys.HOME_LAYOUT_MODE].toEnumOrDefault(HomeLayoutMode.GRID),
                 homeGridColumns = (prefs[Keys.HOME_GRID_COLUMNS] ?: 4).coerceIn(3, 5),
+                appLabelFontSize = prefs[Keys.APP_LABEL_FONT_SIZE].toEnumOrDefault(AppLabelFontSize.MEDIUM),
                 showDrawerIcons = prefs[Keys.SHOW_DRAWER_ICONS] ?: true,
                 homeAlignment = prefs[Keys.HOME_ALIGNMENT].toEnumOrDefault(HomeAlignment.START),
                 autoOpenKeyboardInDrawer = prefs[Keys.AUTO_OPEN_KEYBOARD] ?: true,
@@ -165,6 +168,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     suspend fun setShowHomeIcons(enabled: Boolean) = editPref { it[Keys.SHOW_HOME_ICONS] = enabled }
     suspend fun setHomeLayoutMode(mode: HomeLayoutMode) = editPref { it[Keys.HOME_LAYOUT_MODE] = mode.name }
     suspend fun setHomeGridColumns(columns: Int) = editPref { it[Keys.HOME_GRID_COLUMNS] = columns.coerceIn(3, 5) }
+    suspend fun setAppLabelFontSize(size: AppLabelFontSize) = editPref { it[Keys.APP_LABEL_FONT_SIZE] = size.name }
     suspend fun setShowDrawerIcons(enabled: Boolean) = editPref { it[Keys.SHOW_DRAWER_ICONS] = enabled }
     suspend fun setHomeAlignment(alignment: HomeAlignment) = editPref { it[Keys.HOME_ALIGNMENT] = alignment.name }
     suspend fun setAutoOpenKeyboard(enabled: Boolean) = editPref { it[Keys.AUTO_OPEN_KEYBOARD] = enabled }
@@ -408,6 +412,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         prefs[Keys.SHOW_HOME_ICONS] = backup.showHomeIcons
         prefs[Keys.HOME_LAYOUT_MODE] = backup.homeLayoutMode.name
         prefs[Keys.HOME_GRID_COLUMNS] = backup.homeGridColumns.coerceIn(3, 5)
+        prefs[Keys.APP_LABEL_FONT_SIZE] = backup.appLabelFontSize.name
         prefs[Keys.SHOW_DRAWER_ICONS] = backup.showDrawerIcons
         prefs[Keys.HOME_ALIGNMENT] = backup.homeAlignment.name
         prefs[Keys.AUTO_OPEN_KEYBOARD] = backup.autoOpenKeyboardInDrawer

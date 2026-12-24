@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.zenith.launcher.model.AppInfo
+import com.zenith.launcher.model.AppLabelFontSize
 import com.zenith.launcher.model.GlassIconStyle
 import com.zenith.launcher.model.HomeGridItem
 import com.zenith.launcher.model.ResolvedFolder
@@ -95,6 +96,7 @@ fun DraggableHomeGrid(
     showIcons: Boolean,
     glassEnabled: Boolean,
     glassIconStyle: GlassIconStyle,
+    labelFontSize: AppLabelFontSize = AppLabelFontSize.MEDIUM,
     verticalSpacingDp: Int = 10,
     unreadCounts: Map<String, Int> = emptyMap(),
     canMoveToPrevPage: Boolean = false,
@@ -421,6 +423,7 @@ fun DraggableHomeGrid(
                         showIcon = showIcons,
                         glassIconStyle = glassIconStyle,
                         compact = columns >= 4,
+                        labelFontSize = labelFontSize,
                         unreadCount = unreadCounts[item.app.packageName] ?: 0,
                         loadAppIcon = loadAppIcon,
                         onClick = { bounds ->
@@ -436,6 +439,7 @@ fun DraggableHomeGrid(
                                 liquidGlassEnabled = glassEnabled,
                                 glassIconStyle = glassIconStyle,
                                 compact = columns >= 4,
+                                labelFontSize = labelFontSize,
                                 loadAppIcon = loadAppIcon,
                                 onClick = {
                                     if (draggingKey == null) onFolderClick(item.folder)
@@ -559,6 +563,7 @@ private fun DraggableGridAppCell(
     showIcon: Boolean,
     glassIconStyle: GlassIconStyle,
     compact: Boolean,
+    labelFontSize: AppLabelFontSize,
     unreadCount: Int,
     loadAppIcon: suspend (AppInfo) -> LoadedAppIcon?,
     onClick: (Rect?) -> Unit,
@@ -566,7 +571,7 @@ private fun DraggableGridAppCell(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     var itemBounds by remember { mutableStateOf<Rect?>(null) }
-    val iconSize = if (compact) 44.dp else 52.dp
+    val iconSize = labelFontSize.gridIconSizeDp(compact).dp
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -581,7 +586,7 @@ private fun DraggableGridAppCell(
                 indication = null,
                 onClick = { onClick(itemBounds) },
             )
-            .padding(horizontal = 2.dp, vertical = 1.dp),
+            .padding(horizontal = 1.dp, vertical = 1.dp),
     ) {
         if (showIcon) {
             Box {
@@ -599,14 +604,14 @@ private fun DraggableGridAppCell(
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(3.dp))
+            Spacer(modifier = Modifier.height(labelFontSize.spacerDp.dp))
         }
 
         Text(
             text = app.displayLabel,
             style = MaterialTheme.typography.labelMedium.copy(
-                fontSize = if (compact) 11.5.sp else 12.5.sp,
-                lineHeight = 14.5.sp,
+                fontSize = labelFontSize.gridLabelSp(compact).sp,
+                lineHeight = labelFontSize.gridLineHeightSp(compact).sp,
                 fontWeight = FontWeight.SemiBold,
                 shadow = Shadow(
                     color = Color.Black.copy(alpha = 0.78f),
@@ -617,6 +622,7 @@ private fun DraggableGridAppCell(
             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.98f),
             textAlign = TextAlign.Center,
             maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.fillMaxWidth(),
         )

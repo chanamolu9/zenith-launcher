@@ -558,6 +558,59 @@ fun SettingsScreen(
                             }
                         }
 
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = "App Name Font Size",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            com.zenith.launcher.model.AppLabelFontSize.entries.forEach { size ->
+                                FilterChip(
+                                    selected = settings.appLabelFontSize == size,
+                                    onClick = { viewModel.setAppLabelFontSize(size) },
+                                    label = { Text(size.label) },
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.06f))
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                        ) {
+                            Text(
+                                text = "Preview:  Maps  ·  WhatsApp  ·  Messages",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontSize = androidx.compose.ui.unit.TextUnit(
+                                        settings.appLabelFontSize.gridLabelSp(compact = true),
+                                        androidx.compose.ui.unit.TextUnitType.Sp,
+                                    ),
+                                    lineHeight = androidx.compose.ui.unit.TextUnit(
+                                        settings.appLabelFontSize.gridLineHeightSp(compact = true),
+                                        androidx.compose.ui.unit.TextUnitType.Sp,
+                                    ),
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1,
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Icon sizing adjusts automatically so app names fit cleanly on Home, App Pages, Folders, and Frequently Used.",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+
                         HorizontalDivider(
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                             modifier = Modifier.padding(vertical = 10.dp),

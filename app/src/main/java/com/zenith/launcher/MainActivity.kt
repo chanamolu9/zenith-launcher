@@ -603,6 +603,7 @@ private fun ZenithLauncherRoot(
                         folder = folder,
                         liquidGlassEnabled = glassEnabled,
                         glassIconStyle = uiState.settings.glassIconStyle,
+                        labelFontSize = uiState.settings.appLabelFontSize,
                         loadAppIcon = viewModel::loadAppIcon,
                         onAppClick = { app, bounds ->
                             viewModel.closeFolder()
