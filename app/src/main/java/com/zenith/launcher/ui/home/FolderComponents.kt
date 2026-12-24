@@ -1,0 +1,707 @@
+package com.zenith.launcher.ui.home
+
+import android.graphics.Rect
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderOff
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.zenith.launcher.model.AppInfo
+import com.zenith.launcher.model.GlassIconStyle
+import com.zenith.launcher.model.ResolvedFolder
+import com.zenith.launcher.ui.components.AppIconView
+import com.zenith.launcher.ui.components.LiquidGlassProminence
+import com.zenith.launcher.ui.components.LiquidGlassSurface
+import com.zenith.launcher.ui.components.springPressScale
+import com.zenith.launcher.ui.components.toAndroidRect
+import com.zenith.launcher.util.SuggestedFolder
+
+/**
+ * Compact 2x2 Liquid Glass folder icon matching the exact footprint of an app icon on Home.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun HomeGridFolderItem(
+    folder: ResolvedFolder,
+    liquidGlassEnabled: Boolean,
+    glassIconStyle: GlassIconStyle,
+    compact: Boolean,
+    loadAppIcon: suspend (AppInfo) -> com.zenith.launcher.util.LoadedAppIcon?,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enableLongClick: Boolean = true,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val iconSize: Dp = if (compact) 48.dp else 54.dp
+    val miniIconSize: Dp = if (compact) 17.dp else 20.dp
+    val shape = RoundedCornerShape(percent = 28)
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = modifier
+            .fillMaxWidth()
+            .springPressScale(interactionSource, pressedScale = 0.92f)
+            .clip(RoundedCornerShape(16.dp))
+            .then(
+                if (enableLongClick) {
+                    Modifier.combinedClickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClick = onClick,
+                        onLongClick = onLongClick,
+                    )
+                } else {
+                    Modifier.clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClick = onClick,
+                    )
+                }
+            )
+            .padding(horizontal = 2.dp, vertical = 3.dp),
+    ) {
+        LiquidGlassSurface(
+            shape = shape,
+            prominence = LiquidGlassProminence.REGULAR,
+            enabled = liquidGlassEnabled,
+            interactive = true,
+            interactionSource = interactionSource,
+            modifier = Modifier
+                .size(iconSize)
+                .drawWithContent {
+                    drawContent()
+                    if (liquidGlassEnabled) {
+                        val outline = shape.createOutline(size, layoutDirection, this)
+                        drawOval(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.34f),
+                                    Color.Transparent,
+                                ),
+                                startY = 0f,
+                                endY = size.height * 0.48f,
+                            ),
+                            topLeft = Offset(size.width * 0.06f, -size.height * 0.08f),
+                            size = Size(size.width * 0.88f, size.height * 0.46f),
+                        )
+                        drawOutline(
+                            outline = outline,
+                            brush = Brush.linearGradient(
+                                colorStops = arrayOf(
+                                    0.0f to Color.White.copy(alpha = 0.78f),
+                                    0.40f to Color.White.copy(alpha = 0.24f),
+                                    1.0f to Color.White.copy(alpha = 0.42f),
+                                ),
+                                start = Offset.Zero,
+                                end = Offset(size.width, size.height),
+                            ),
+                            style = Stroke(width = 1.4.dp.toPx()),
+                        )
+                    }
+                },
+        ) {
+            val preview = folder.apps.take(4)
+            Column(
+                verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.padding(5.dp),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    preview.getOrNull(0)?.let {
+                        AppIconView(app = it, loadIcon = loadAppIcon, size = miniIconSize, glassStyle = glassIconStyle)
+                    } ?: Spacer(modifier = Modifier.size(miniIconSize))
+                    preview.getOrNull(1)?.let {
+                        AppIconView(app = it, loadIcon = loadAppIcon, size = miniIconSize, glassStyle = glassIconStyle)
+                    } ?: Spacer(modifier = Modifier.size(miniIconSize))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    preview.getOrNull(2)?.let {
+                        AppIconView(app = it, loadIcon = loadAppIcon, size = miniIconSize, glassStyle = glassIconStyle)
+                    } ?: Spacer(modifier = Modifier.size(miniIconSize))
+                    preview.getOrNull(3)?.let {
+                        AppIconView(app = it, loadIcon = loadAppIcon, size = miniIconSize, glassStyle = glassIconStyle)
+                    } ?: Spacer(modifier = Modifier.size(miniIconSize))
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        Text(
+            text = folder.name,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = if (compact) 11.5.sp else 12.5.sp,
+                fontWeight = FontWeight.Medium,
+                shadow = Shadow(
+                    color = Color.Black.copy(alpha = 0.45f),
+                    offset = Offset(0f, 1.5f),
+                    blurRadius = 4f,
+                ),
+            ),
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.95f),
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/**
+ * Expanded Liquid Glass Folder popup overlay with inline rename, add/edit apps,
+ * page pin toggle, and ungroup actions.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun LiquidGlassFolderOverlay(
+    folder: ResolvedFolder,
+    liquidGlassEnabled: Boolean,
+    glassIconStyle: GlassIconStyle,
+    loadAppIcon: suspend (AppInfo) -> com.zenith.launcher.util.LoadedAppIcon?,
+    onAppClick: (AppInfo, Rect?) -> Unit,
+    onAppLongClick: (AppInfo) -> Unit,
+    onRenameFolder: (String) -> Unit,
+    onEditApps: () -> Unit,
+    onToggleHomePage: (Boolean) -> Unit,
+    onDeleteFolder: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val haptics = LocalHapticFeedback.current
+    var showRenameDialog by remember { mutableStateOf(false) }
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.52f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss,
+            )
+            .padding(horizontal = 24.dp),
+    ) {
+        LiquidGlassSurface(
+            shape = RoundedCornerShape(30.dp),
+            prominence = LiquidGlassProminence.PROMINENT,
+            enabled = liquidGlassEnabled,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {},
+                ),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 18.dp),
+            ) {
+                // Header: Title + Rename + Add Apps + Close
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { showRenameDialog = true }
+                            .padding(vertical = 4.dp, horizontal = 4.dp),
+                    ) {
+                        Text(
+                            text = folder.name,
+                            style = MaterialTheme.typography.headlineMedium.copy(
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Medium,
+                            ),
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Icon(
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = "Rename folder",
+                            tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+
+                    IconButton(onClick = onEditApps) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = "Add or remove apps",
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Close folder",
+                            tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.72f),
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Folder Apps Grid (3 columns)
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    contentPadding = PaddingValues(vertical = 6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 120.dp, max = 340.dp),
+                ) {
+                    items(folder.apps, key = { it.componentKey }) { app ->
+                        val interactionSource = remember { MutableInteractionSource() }
+                        var bounds by remember { mutableStateOf<Rect?>(null) }
+
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onGloballyPositioned { bounds = it.toAndroidRect() }
+                                .springPressScale(interactionSource, pressedScale = 0.92f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .combinedClickable(
+                                    interactionSource = interactionSource,
+                                    indication = null,
+                                    onClick = { onAppClick(app, bounds) },
+                                    onLongClick = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        onAppLongClick(app)
+                                    },
+                                )
+                                .padding(vertical = 4.dp),
+                        ) {
+                            AppIconView(
+                                app = app,
+                                loadIcon = loadAppIcon,
+                                size = 50.dp,
+                                glassStyle = if (liquidGlassEnabled) glassIconStyle else GlassIconStyle.STANDARD,
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = app.displayLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.92f),
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.12f))
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Footer controls: Pin to Main Home Page + Ungroup folder
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    TextButton(onClick = { onToggleHomePage(!folder.onHomePage) }) {
+                        Icon(
+                            imageVector = Icons.Rounded.Home,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(if (folder.onHomePage) "On Main Home" else "Move to Main Home")
+                    }
+
+                    TextButton(onClick = onDeleteFolder) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Ungroup", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        }
+    }
+
+    if (showRenameDialog) {
+        var draftName by remember(folder.id, folder.name) { mutableStateOf(folder.name) }
+        AlertDialog(
+            onDismissRequest = { showRenameDialog = false },
+            title = { Text("Rename Folder") },
+            text = {
+                OutlinedTextField(
+                    value = draftName,
+                    onValueChange = { draftName = it },
+                    singleLine = true,
+                    label = { Text("Folder name") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = { showRenameDialog = false }) { Text("Cancel") }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val trimmed = draftName.trim()
+                        if (trimmed.isNotEmpty()) onRenameFolder(trimmed)
+                        showRenameDialog = false
+                    },
+                ) { Text("Save") }
+            },
+        )
+    }
+}
+
+/**
+ * Dialog shown when long-pressing an app -> "Move to Folder".
+ */
+@Composable
+fun MoveToFolderDialog(
+    app: AppInfo,
+    folders: List<ResolvedFolder>,
+    suggestedFolders: List<SuggestedFolder>,
+    onMoveToFolder: (ResolvedFolder) -> Unit,
+    onRemoveFromFolder: () -> Unit,
+    onCreateNewFolder: () -> Unit,
+    onAcceptSuggestion: (SuggestedFolder) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val currentFolder = folders.firstOrNull { f -> f.apps.any { it.componentKey == app.componentKey } }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Group \"${app.displayLabel}\"") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (currentFolder != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(onClick = onRemoveFromFolder)
+                            .padding(vertical = 10.dp, horizontal = 8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.FolderOff,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = "Remove from \"${currentFolder.name}\"",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    }
+                    HorizontalDivider()
+                }
+
+                if (folders.isNotEmpty()) {
+                    Text(
+                        text = "Existing Folders",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    folders.forEach { folder ->
+                        val alreadyHere = folder.id == currentFolder?.id
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(enabled = !alreadyHere) { onMoveToFolder(folder) }
+                                .padding(vertical = 10.dp, horizontal = 8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Folder,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = "${folder.name} (${folder.apps.size})",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface.copy(
+                                    alpha = if (alreadyHere) 0.45f else 1f,
+                                ),
+                            )
+                        }
+                    }
+                }
+
+                // Offer relevant smart category suggestion if this app matches one
+                val matchingSuggestion = suggestedFolders.firstOrNull { suggestion ->
+                    suggestion.apps.any { it.componentKey == app.componentKey }
+                }
+                if (matchingSuggestion != null) {
+                    HorizontalDivider()
+                    Text(
+                        text = "Smart Suggestion",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onAcceptSuggestion(matchingSuggestion) }
+                            .padding(vertical = 10.dp, horizontal = 8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = "Group ${matchingSuggestion.apps.size} apps into \"${matchingSuggestion.name}\"",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+        confirmButton = {
+            TextButton(onClick = onCreateNewFolder) {
+                Text("+ New Folder")
+            }
+        },
+    )
+}
+
+/**
+ * Multi-select Folder Creator / Editor dialog with preset category chips (Banking, Fitness, Social, etc.)
+ * and instant search across all visible apps.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun FolderEditorDialog(
+    title: String,
+    initialName: String,
+    initialSelectedKeys: Set<String>,
+    initialOnHomePage: Boolean,
+    showHomePageToggle: Boolean,
+    allVisibleApps: List<AppInfo>,
+    loadAppIcon: suspend (AppInfo) -> com.zenith.launcher.util.LoadedAppIcon?,
+    onSave: (name: String, selectedKeys: List<String>, onHomePage: Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var folderName by remember { mutableStateOf(initialName) }
+    var search by remember { mutableStateOf("") }
+    var selectedKeys by remember { mutableStateOf(initialSelectedKeys) }
+    var onHomePage by remember { mutableStateOf(initialOnHomePage) }
+
+    val presets = listOf("Banking", "Fitness", "Social", "Work", "Media", "Shopping")
+    val filteredApps = remember(allVisibleApps, search, selectedKeys) {
+        val q = search.trim().lowercase()
+        allVisibleApps
+            .filter { q.isEmpty() || it.displayLabel.lowercase().contains(q) || it.packageName.lowercase().contains(q) }
+            .sortedWith(
+                compareByDescending<AppInfo> { it.componentKey in selectedKeys }
+                    .thenBy { it.displayLabel.lowercase() }
+            )
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                OutlinedTextField(
+                    value = folderName,
+                    onValueChange = { folderName = it },
+                    singleLine = true,
+                    label = { Text("Folder name (e.g. Banking)") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    presets.forEach { preset ->
+                        FilterChip(
+                            selected = folderName.equals(preset, ignoreCase = true),
+                            onClick = { folderName = preset },
+                            label = { Text(preset, fontSize = 12.sp) },
+                        )
+                    }
+                }
+
+                if (showHomePageToggle) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "Show on Main Home Page",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Switch(checked = onHomePage, onCheckedChange = { onHomePage = it })
+                    }
+                }
+
+                OutlinedTextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    singleLine = true,
+                    placeholder = { Text("Filter apps (${selectedKeys.size} selected)…") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 160.dp, max = 260.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    items(filteredApps, key = { it.componentKey }) { app ->
+                        val isSelected = app.componentKey in selectedKeys
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    selectedKeys = if (isSelected) {
+                                        selectedKeys - app.componentKey
+                                    } else {
+                                        selectedKeys + app.componentKey
+                                    }
+                                }
+                                .padding(horizontal = 6.dp, vertical = 7.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (isSelected) {
+                                    Icons.Rounded.CheckCircle
+                                } else {
+                                    Icons.Rounded.RadioButtonUnchecked
+                                },
+                                contentDescription = null,
+                                tint = if (isSelected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            AppIconView(app = app, loadIcon = loadAppIcon, size = 26.dp)
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = app.displayLabel,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = folderName.isNotBlank() && selectedKeys.isNotEmpty(),
+                onClick = { onSave(folderName.trim(), selectedKeys.toList(), onHomePage) },
+            ) {
+                Text("Save (${selectedKeys.size})")
+            }
+        },
+    )
+}

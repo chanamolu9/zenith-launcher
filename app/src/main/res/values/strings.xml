@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Zenith</string>
+    <string name="accessibility_service_label">Zenith Gestures</string>
+    <string name="accessibility_service_description">Enables double-tap to lock screen and swipe-down to expand notifications from the Zenith home screen. Zenith never reads screen content or collects personal data.</string>
+</resources>

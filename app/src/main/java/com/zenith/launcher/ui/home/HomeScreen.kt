@@ -1,0 +1,1174 @@
+package com.zenith.launcher.ui.home
+
+import android.graphics.Rect
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Phone
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.ViewCarousel
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.zenith.launcher.model.AppInfo
+import com.zenith.launcher.model.GestureAction
+import com.zenith.launcher.model.GlassIconStyle
+import com.zenith.launcher.model.HomeAlignment
+import com.zenith.launcher.model.HomeGridItem
+import com.zenith.launcher.model.HomeLayoutMode
+import com.zenith.launcher.model.ResolvedFolder
+import com.zenith.launcher.ui.LauncherUiState
+import com.zenith.launcher.ui.components.AppIconView
+import com.zenith.launcher.ui.components.LiquidGlassProminence
+import com.zenith.launcher.ui.components.LiquidGlassRowContainer
+import com.zenith.launcher.ui.components.LiquidGlassSurface
+import com.zenith.launcher.ui.components.liquidGlass
+import com.zenith.launcher.ui.components.springPressScale
+import com.zenith.launcher.ui.components.toAndroidRect
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.sign
+
+private enum class VerticalDragDir {
+    UP, DOWN
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun HomeScreen(
+    uiState: LauncherUiState,
+    homeResetSignal: Int,
+    loadAppIcon: suspend (AppInfo) -> com.zenith.launcher.util.LoadedAppIcon?,
+    onAppClick: (AppInfo, Rect?) -> Unit,
+    onAppLongClick: (AppInfo) -> Unit,
+    onFolderClick: (ResolvedFolder) -> Unit,
+    onFolderLongClick: (ResolvedFolder) -> Unit,
+    onReorderHomeItems: (List<String>) -> Unit,
+    onReorderSecondaryItems: (Int, List<String>) -> Unit,
+    onDropAppIntoFolder: (AppInfo, ResolvedFolder) -> Unit,
+    onDropAppOntoApp: (AppInfo, AppInfo, Boolean) -> Unit,
+    onTransferItemAcrossPages: (HomeGridItem, Int, Int) -> Int,
+    onCreateFolderClick: () -> Unit,
+    onClockClick: () -> Unit,
+    onDateClick: () -> Unit,
+    onWeatherClick: () -> Unit,
+    onCycleFocusMode: () -> Unit,
+    onOpenMediaApp: () -> Unit,
+    onMediaPrevious: () -> Unit,
+    onMediaPlayPause: () -> Unit,
+    onMediaNext: () -> Unit,
+    onOpenDrawer: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenQuickNotes: () -> Unit,
+    onOpenAppSwitcher: () -> Unit,
+    onToggleQuickNote: (String) -> Unit,
+    onTriggerGesture: (GestureAction) -> Unit,
+    onDragProgressChanged: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val settings = uiState.settings
+    val glassEnabled = settings.liquidGlassEnabled
+    val effectiveIconStyle = if (glassEnabled) settings.glassIconStyle else GlassIconStyle.STANDARD
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val triggerThresholdPx = with(density) { 80.dp.toPx() }
+    val maxOffsetPx = with(density) { 42.dp.toPx() }
+
+    val totalPages = 1 + uiState.secondaryPages.size
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { totalPages })
+    var isDraggingGridItem by remember { mutableStateOf(false) }
+
+    LaunchedEffect(homeResetSignal) {
+        if (homeResetSignal > 0 && pagerState.currentPage != 0) {
+            pagerState.animateScrollToPage(0)
+        }
+    }
+
+    val dragOffsetY = remember { Animatable(0f) }
+    var activeDirection by remember { mutableStateOf<VerticalDragDir?>(null) }
+    var gestureArmed by remember { mutableStateOf(false) }
+
+    fun actionFor(direction: VerticalDragDir?): GestureAction = when (direction) {
+        VerticalDragDir.UP -> settings.swipeUpAction
+        VerticalDragDir.DOWN -> settings.swipeDownAction
+        null -> GestureAction.NONE
+    }
+
+    val horizontalAlignment = when (settings.homeAlignment) {
+        HomeAlignment.START -> Alignment.Start
+        HomeAlignment.CENTER -> Alignment.CenterHorizontally
+    }
+
+    val springBackSpec = spring<Float>(
+        dampingRatio = Spring.DampingRatioMediumBouncy,
+        stiffness = Spring.StiffnessMedium,
+    )
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .pointerInput(settings.doubleTapAction) {
+                detectTapGestures(
+                    onDoubleTap = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onTriggerGesture(settings.doubleTapAction)
+                    },
+                    onLongPress = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onOpenSettings()
+                    },
+                )
+            }
+            // Vertical-only drag detector so HorizontalPager glides seamlessly across pages
+            .pointerInput(settings.swipeUpAction, settings.swipeDownAction) {
+                var rawY = 0f
+
+                detectVerticalDragGestures(
+                    onDragStart = {
+                        rawY = 0f
+                        activeDirection = null
+                        gestureArmed = false
+                        onDragProgressChanged(0f)
+                    },
+                    onVerticalDrag = { _, dragAmount ->
+                        if (isDraggingGridItem) return@detectVerticalDragGestures
+                        rawY += dragAmount
+                        val absY = abs(rawY)
+                        val dir = when {
+                            absY < 14f -> null
+                            rawY < 0 -> VerticalDragDir.UP
+                            else -> VerticalDragDir.DOWN
+                        }
+                        activeDirection = dir
+
+                        val candidateAction = actionFor(dir)
+                        val progress = if (candidateAction == GestureAction.NONE) {
+                            0f
+                        } else {
+                            (absY / triggerThresholdPx).coerceIn(0f, 1.35f)
+                        }
+
+                        val nowArmed = candidateAction != GestureAction.NONE && absY >= triggerThresholdPx
+                        if (nowArmed && !gestureArmed) {
+                            gestureArmed = true
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        } else if (!nowArmed && gestureArmed) {
+                            gestureArmed = false
+                        }
+
+                        val dampedY = rawY.sign * (maxOffsetPx * (1f - 1f / (1f + absY / (maxOffsetPx * 2.2f))))
+                        scope.launch { dragOffsetY.snapTo(dampedY) }
+                        onDragProgressChanged(progress.coerceIn(0f, 1f))
+                    },
+                    onDragEnd = {
+                        val triggerDir = activeDirection
+                        val shouldFire = gestureArmed && triggerDir != null && !isDraggingGridItem
+                        activeDirection = null
+                        gestureArmed = false
+                        onDragProgressChanged(0f)
+                        scope.launch { dragOffsetY.animateTo(0f, springBackSpec) }
+                        if (shouldFire) {
+                            onTriggerGesture(actionFor(triggerDir))
+                        }
+                    },
+                    onDragCancel = {
+                        activeDirection = null
+                        gestureArmed = false
+                        onDragProgressChanged(0f)
+                        scope.launch { dragOffsetY.animateTo(0f, springBackSpec) }
+                    },
+                )
+            }
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    translationY = dragOffsetY.value
+                }
+                .padding(horizontal = 22.dp, vertical = 10.dp),
+        ) {
+            // Multi-Page Home Workspace (Page 0 = Main Home, Pages 1..N = Remaining Apps & Folders)
+            HorizontalPager(
+                state = pagerState,
+                userScrollEnabled = !isDraggingGridItem,
+                beyondViewportPageCount = 1,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) { pageIndex ->
+                if (pageIndex == 0) {
+                    MainHomePage(
+                        uiState = uiState,
+                        canMoveToNextPage = totalPages > 1,
+                        glassEnabled = glassEnabled,
+                        effectiveIconStyle = effectiveIconStyle,
+                        horizontalAlignment = horizontalAlignment,
+                        loadAppIcon = loadAppIcon,
+                        onAppClick = onAppClick,
+                        onAppLongClick = onAppLongClick,
+                        onFolderClick = onFolderClick,
+                        onFolderLongClick = onFolderLongClick,
+                        onReorderHomeItems = onReorderHomeItems,
+                        onDropAppIntoFolder = onDropAppIntoFolder,
+                        onDropAppOntoApp = { dragged, target -> onDropAppOntoApp(dragged, target, true) },
+                        onTransferItemToPage = { item, dir ->
+                            val dest = onTransferItemAcrossPages(item, 0, dir)
+                            if (dest != 0) scope.launch { pagerState.animateScrollToPage(dest) }
+                        },
+                        onDraggingStateChanged = { isDraggingGridItem = it },
+                        onClockClick = onClockClick,
+                        onDateClick = onDateClick,
+                        onWeatherClick = onWeatherClick,
+                        onCycleFocusMode = onCycleFocusMode,
+                        onOpenDrawer = onOpenDrawer,
+                        onOpenQuickNotes = onOpenQuickNotes,
+                        onToggleQuickNote = onToggleQuickNote,
+                    )
+                } else {
+                    val secondaryIdx = pageIndex - 1
+                    val pageItems = uiState.secondaryPages.getOrNull(secondaryIdx).orEmpty()
+                    SecondaryAppsPage(
+                        pageNumber = pageIndex + 1,
+                        totalPages = totalPages,
+                        items = pageItems,
+                        unreadCounts = uiState.unreadCounts,
+                        canMoveToPrevPage = true,
+                        canMoveToNextPage = pageIndex < totalPages - 1,
+                        prevPageLabel = if (pageIndex == 1) "Main Home" else "Page $pageIndex",
+                        nextPageLabel = "Page ${pageIndex + 2}",
+                        columns = settings.homeGridColumns.coerceIn(3, 5),
+                        showIcons = settings.showHomeIcons,
+                        glassEnabled = glassEnabled,
+                        effectiveIconStyle = effectiveIconStyle,
+                        loadAppIcon = loadAppIcon,
+                        onAppClick = onAppClick,
+                        onAppLongClick = onAppLongClick,
+                        onFolderClick = onFolderClick,
+                        onFolderLongClick = onFolderLongClick,
+                        onReorderItems = { ordered -> onReorderSecondaryItems(secondaryIdx, ordered) },
+                        onDropAppIntoFolder = onDropAppIntoFolder,
+                        onDropAppOntoApp = { dragged, target -> onDropAppOntoApp(dragged, target, false) },
+                        onTransferItemToPage = { item, dir ->
+                            val dest = onTransferItemAcrossPages(item, pageIndex, dir)
+                            if (dest != pageIndex) scope.launch { pagerState.animateScrollToPage(dest) }
+                        },
+                        onDraggingStateChanged = { isDraggingGridItem = it },
+                        onCreateFolderClick = onCreateFolderClick,
+                    )
+                }
+            }
+
+            // Live Now Playing Liquid Glass Pill (appears cleanly above dock when media is active)
+            AnimatedVisibility(
+                visible = uiState.nowPlaying != null,
+                enter = fadeIn() + scaleIn(initialScale = 0.94f),
+                exit = fadeOut() + scaleOut(targetScale = 0.94f),
+            ) {
+                uiState.nowPlaying?.let { media ->
+                    Column {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        NowPlayingGlassPill(
+                            media = media,
+                            liquidGlassEnabled = glassEnabled,
+                            onOpenMediaApp = onOpenMediaApp,
+                            onPrevious = onMediaPrevious,
+                            onTogglePlayPause = onMediaPlayPause,
+                            onNext = onMediaNext,
+                        )
+                    }
+                }
+            }
+
+            // Animated Liquid Glass Page Dots Indicator when multiple pages exist
+            if (totalPages > 1) {
+                Spacer(modifier = Modifier.height(6.dp))
+                LiquidGlassPageIndicator(
+                    pageCount = totalPages,
+                    currentPage = pagerState.currentPage,
+                    liquidGlassEnabled = glassEnabled,
+                    onSelectPage = { idx ->
+                        scope.launch { pagerState.animateScrollToPage(idx) }
+                    },
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Grouped Liquid Glass Bottom Dock (Search Pill + App Switcher Orb)
+            LiquidGlassBottomDock(
+                liquidGlassEnabled = glassEnabled,
+                onOpenSearch = onOpenSearch,
+                onOpenAppSwitcher = onOpenAppSwitcher,
+                onOpenDrawer = onOpenDrawer,
+            )
+        }
+
+        // Reactive floating Liquid Glass gesture preview pill
+        val previewAction = actionFor(activeDirection)
+        val showPill = activeDirection != null && previewAction != GestureAction.NONE && !isDraggingGridItem
+        val pillAlignment = when (activeDirection) {
+            VerticalDragDir.DOWN -> Alignment.TopCenter
+            VerticalDragDir.UP, null -> Alignment.BottomCenter
+        }
+
+        AnimatedVisibility(
+            visible = showPill,
+            enter = fadeIn(spring(stiffness = Spring.StiffnessMedium)) +
+                scaleIn(initialScale = 0.84f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy)),
+            exit = fadeOut(spring(stiffness = Spring.StiffnessMedium)) +
+                scaleOut(targetScale = 0.84f),
+            modifier = Modifier
+                .align(pillAlignment)
+                .padding(horizontal = 24.dp, vertical = 22.dp),
+        ) {
+            GesturePreviewPill(
+                action = previewAction,
+                isArmed = gestureArmed,
+                liquidGlassEnabled = glassEnabled,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MainHomePage(
+    uiState: LauncherUiState,
+    canMoveToNextPage: Boolean,
+    glassEnabled: Boolean,
+    effectiveIconStyle: GlassIconStyle,
+    horizontalAlignment: Alignment.Horizontal,
+    loadAppIcon: suspend (AppInfo) -> com.zenith.launcher.util.LoadedAppIcon?,
+    onAppClick: (AppInfo, Rect?) -> Unit,
+    onAppLongClick: (AppInfo) -> Unit,
+    onFolderClick: (ResolvedFolder) -> Unit,
+    onFolderLongClick: (ResolvedFolder) -> Unit,
+    onReorderHomeItems: (List<String>) -> Unit,
+    onDropAppIntoFolder: (AppInfo, ResolvedFolder) -> Unit,
+    onDropAppOntoApp: (AppInfo, AppInfo) -> Unit,
+    onTransferItemToPage: (HomeGridItem, Int) -> Unit,
+    onDraggingStateChanged: (Boolean) -> Unit,
+    onClockClick: () -> Unit,
+    onDateClick: () -> Unit,
+    onWeatherClick: () -> Unit,
+    onCycleFocusMode: () -> Unit,
+    onOpenDrawer: () -> Unit,
+    onOpenQuickNotes: () -> Unit,
+    onToggleQuickNote: (String) -> Unit,
+) {
+    val settings = uiState.settings
+    val haptics = LocalHapticFeedback.current
+
+    Column(
+        horizontalAlignment = horizontalAlignment,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        Spacer(modifier = Modifier.height(6.dp))
+
+        // Compact full-width Clock, Date, Weather & Battery Header
+        ClockWidget(
+            deviceStatus = uiState.deviceStatus,
+            weatherState = uiState.weatherState,
+            weatherMode = settings.weatherBackdropMode,
+            useFahrenheit = settings.useFahrenheit,
+            clockStyle = settings.clockStyle,
+            use24HourClock = settings.use24HourClock,
+            showDate = settings.showDate,
+            showBattery = settings.showBatteryWidget,
+            liquidGlassEnabled = glassEnabled,
+            alignment = settings.homeAlignment,
+            onClockClick = onClockClick,
+            onDateClick = onDateClick,
+            onWeatherClick = onWeatherClick,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
+        )
+
+        // Subtle Focus Mode Liquid Glass status chip (only visible when a Focus Mode is active)
+        if (settings.activeFocusMode != com.zenith.launcher.model.FocusMode.STANDARD) {
+            Spacer(modifier = Modifier.height(8.dp))
+            val focusInteraction = remember { MutableInteractionSource() }
+            LiquidGlassSurface(
+                shape = RoundedCornerShape(999.dp),
+                prominence = LiquidGlassProminence.SUBTLE,
+                tint = MaterialTheme.colorScheme.primary,
+                enabled = glassEnabled,
+                interactive = true,
+                interactionSource = focusInteraction,
+                modifier = Modifier
+                    .padding(horizontal = 4.dp)
+                    .clickable(
+                        interactionSource = focusInteraction,
+                        indication = null,
+                        onClick = onCycleFocusMode,
+                    ),
+            ) {
+                Text(
+                    text = "✦ ${settings.activeFocusMode.label} · ${uiState.focusHiddenCount} muted · Tap to switch",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.90f),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Pinned Favorites & Home Folders (drag-and-drop reorderable + drop-to-folder + cross-page!)
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentAlignment = when {
+                uiState.homePageItems.isEmpty() -> when (settings.homeAlignment) {
+                    HomeAlignment.START -> Alignment.CenterStart
+                    HomeAlignment.CENTER -> Alignment.Center
+                }
+                settings.homeLayoutMode == HomeLayoutMode.GRID -> Alignment.TopCenter
+                settings.homeAlignment == HomeAlignment.CENTER -> Alignment.Center
+                else -> Alignment.CenterStart
+            },
+        ) {
+            if (uiState.homePageItems.isEmpty()) {
+                EmptyFavoritesPrompt(
+                    alignment = horizontalAlignment,
+                    liquidGlassEnabled = glassEnabled,
+                    onOpenDrawer = onOpenDrawer,
+                )
+            } else if (settings.homeLayoutMode == HomeLayoutMode.GRID) {
+                DraggableHomeGrid(
+                    items = uiState.homePageItems,
+                    columns = settings.homeGridColumns.coerceIn(3, 5),
+                    showIcons = settings.showHomeIcons,
+                    glassEnabled = glassEnabled,
+                    glassIconStyle = effectiveIconStyle,
+                    verticalSpacingDp = 10,
+                    unreadCounts = uiState.unreadCounts,
+                    canMoveToPrevPage = false,
+                    canMoveToNextPage = canMoveToNextPage,
+                    nextPageLabel = "App Pages",
+                    loadAppIcon = loadAppIcon,
+                    onAppClick = onAppClick,
+                    onAppLongClick = onAppLongClick,
+                    onFolderClick = onFolderClick,
+                    onFolderLongClick = onFolderLongClick,
+                    onOrderCommitted = onReorderHomeItems,
+                    onDropAppIntoFolder = onDropAppIntoFolder,
+                    onDropAppOntoApp = onDropAppOntoApp,
+                    onTransferItemToPage = onTransferItemToPage,
+                    onDraggingStateChanged = onDraggingStateChanged,
+                )
+            } else {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(vertical = 4.dp),
+                    horizontalAlignment = horizontalAlignment,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    items(
+                        items = uiState.homePageItems,
+                        key = { it.stableKey },
+                    ) { item ->
+                        val itemAnim = Modifier.animateItem(
+                            placementSpec = spring(
+                                dampingRatio = Spring.DampingRatioLowBouncy,
+                                stiffness = Spring.StiffnessMediumLow,
+                            ),
+                        )
+                        when (item) {
+                            is HomeGridItem.App -> FavoriteGlassListItem(
+                                app = item.app,
+                                showIcon = settings.showHomeIcons,
+                                liquidGlassEnabled = glassEnabled,
+                                glassIconStyle = effectiveIconStyle,
+                                alignment = settings.homeAlignment,
+                                loadAppIcon = loadAppIcon,
+                                onClick = { bounds -> onAppClick(item.app, bounds) },
+                                onLongClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onAppLongClick(item.app)
+                                },
+                                modifier = itemAnim,
+                            )
+                            is HomeGridItem.Folder -> FolderGlassListItem(
+                                folder = item.folder,
+                                liquidGlassEnabled = glassEnabled,
+                                onClick = { onFolderClick(item.folder) },
+                                onLongClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onFolderLongClick(item.folder)
+                                },
+                                modifier = itemAnim,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Optional Quick Notes Liquid Glass widget
+        if (settings.showQuickNotesWidget) {
+            Spacer(modifier = Modifier.height(10.dp))
+            QuickNotesHomeCard(
+                notes = settings.quickNotes,
+                liquidGlassEnabled = glassEnabled,
+                onToggleNote = onToggleQuickNote,
+                onOpenNotes = onOpenQuickNotes,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SecondaryAppsPage(
+    pageNumber: Int,
+    totalPages: Int,
+    items: List<HomeGridItem>,
+    unreadCounts: Map<String, Int>,
+    canMoveToPrevPage: Boolean,
+    canMoveToNextPage: Boolean,
+    prevPageLabel: String,
+    nextPageLabel: String,
+    columns: Int,
+    showIcons: Boolean,
+    glassEnabled: Boolean,
+    effectiveIconStyle: GlassIconStyle,
+    loadAppIcon: suspend (AppInfo) -> com.zenith.launcher.util.LoadedAppIcon?,
+    onAppClick: (AppInfo, Rect?) -> Unit,
+    onAppLongClick: (AppInfo) -> Unit,
+    onFolderClick: (ResolvedFolder) -> Unit,
+    onFolderLongClick: (ResolvedFolder) -> Unit,
+    onReorderItems: (List<String>) -> Unit,
+    onDropAppIntoFolder: (AppInfo, ResolvedFolder) -> Unit,
+    onDropAppOntoApp: (AppInfo, AppInfo) -> Unit,
+    onTransferItemToPage: (HomeGridItem, Int) -> Unit,
+    onDraggingStateChanged: (Boolean) -> Unit,
+    onCreateFolderClick: () -> Unit,
+) {
+    val newFolderInteraction = remember { MutableInteractionSource() }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Spacer(modifier = Modifier.height(6.dp))
+
+        // Clean secondary page header with 1-tap "+ Folder" glass pill
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
+        ) {
+            Text(
+                text = "Apps · $pageNumber / $totalPages",
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.Light,
+                ),
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.78f),
+            )
+
+            LiquidGlassSurface(
+                shape = RoundedCornerShape(999.dp),
+                prominence = LiquidGlassProminence.SUBTLE,
+                enabled = glassEnabled,
+                interactive = true,
+                interactionSource = newFolderInteraction,
+                modifier = Modifier.clickable(
+                    interactionSource = newFolderInteraction,
+                    indication = null,
+                    onClick = onCreateFolderClick,
+                ),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CreateNewFolder,
+                        contentDescription = "New Folder",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "New Folder",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.88f),
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        DraggableHomeGrid(
+            items = items,
+            columns = columns,
+            showIcons = showIcons,
+            glassEnabled = glassEnabled,
+            glassIconStyle = effectiveIconStyle,
+            verticalSpacingDp = 12,
+            unreadCounts = unreadCounts,
+            canMoveToPrevPage = canMoveToPrevPage,
+            canMoveToNextPage = canMoveToNextPage,
+            prevPageLabel = prevPageLabel,
+            nextPageLabel = nextPageLabel,
+            loadAppIcon = loadAppIcon,
+            onAppClick = onAppClick,
+            onAppLongClick = onAppLongClick,
+            onFolderClick = onFolderClick,
+            onFolderLongClick = onFolderLongClick,
+            onOrderCommitted = onReorderItems,
+            onDropAppIntoFolder = onDropAppIntoFolder,
+            onDropAppOntoApp = onDropAppOntoApp,
+            onTransferItemToPage = onTransferItemToPage,
+            onDraggingStateChanged = onDraggingStateChanged,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun LiquidGlassPageIndicator(
+    pageCount: Int,
+    currentPage: Int,
+    liquidGlassEnabled: Boolean,
+    onSelectPage: (Int) -> Unit,
+) {
+    LiquidGlassSurface(
+        shape = RoundedCornerShape(999.dp),
+        prominence = LiquidGlassProminence.SUBTLE,
+        enabled = liquidGlassEnabled,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+        ) {
+            repeat(pageCount) { idx ->
+                val isSelected = idx == currentPage
+                val dotWidth by animateDpAsState(
+                    targetValue = if (isSelected) 18.dp else 6.dp,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMedium,
+                    ),
+                    label = "pageDotWidth_$idx",
+                )
+                Box(
+                    modifier = Modifier
+                        .height(6.dp)
+                        .width(dotWidth)
+                        .clip(CircleShape)
+                        .background(
+                            if (isSelected) {
+                                MaterialTheme.colorScheme.onBackground.copy(alpha = 0.92f)
+                            } else {
+                                MaterialTheme.colorScheme.onBackground.copy(alpha = 0.30f)
+                            },
+                        )
+                        .clickable { onSelectPage(idx) },
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun HomeGridAppItem(
+    app: AppInfo,
+    showIcon: Boolean,
+    glassIconStyle: GlassIconStyle,
+    compact: Boolean,
+    loadAppIcon: suspend (AppInfo) -> com.zenith.launcher.util.LoadedAppIcon?,
+    onClick: (Rect?) -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    var itemBounds by remember { mutableStateOf<Rect?>(null) }
+    val iconSize = if (compact) 48.dp else 54.dp
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { coords -> itemBounds = coords.toAndroidRect() }
+            .springPressScale(interactionSource, pressedScale = 0.92f)
+            .clip(RoundedCornerShape(16.dp))
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = { onClick(itemBounds) },
+                onLongClick = onLongClick,
+            )
+            .padding(horizontal = 2.dp, vertical = 3.dp),
+    ) {
+        if (showIcon) {
+            AppIconView(
+                app = app,
+                loadIcon = loadAppIcon,
+                size = iconSize,
+                glassStyle = glassIconStyle,
+            )
+            Spacer(modifier = Modifier.height(5.dp))
+        }
+
+        Text(
+            text = app.displayLabel,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = if (compact) 11.5.sp else 12.5.sp,
+                fontWeight = FontWeight.Medium,
+                shadow = Shadow(
+                    color = Color.Black.copy(alpha = 0.48f),
+                    offset = Offset(0f, 1.5f),
+                    blurRadius = 4f,
+                ),
+            ),
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.95f),
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FavoriteGlassListItem(
+    app: AppInfo,
+    showIcon: Boolean,
+    liquidGlassEnabled: Boolean,
+    glassIconStyle: GlassIconStyle,
+    alignment: HomeAlignment,
+    loadAppIcon: suspend (AppInfo) -> com.zenith.launcher.util.LoadedAppIcon?,
+    onClick: (Rect?) -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    var itemBounds by remember { mutableStateOf<Rect?>(null) }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = when (alignment) {
+            HomeAlignment.START -> Arrangement.Start
+            HomeAlignment.CENTER -> Arrangement.Center
+        },
+        modifier = modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { coords -> itemBounds = coords.toAndroidRect() }
+            .liquidGlass(
+                shape = RoundedCornerShape(20.dp),
+                prominence = LiquidGlassProminence.SUBTLE,
+                enabled = liquidGlassEnabled,
+                interactive = true,
+                interactionSource = interactionSource,
+            )
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = { onClick(itemBounds) },
+                onLongClick = onLongClick,
+            )
+            .padding(
+                horizontal = if (showIcon) 14.dp else 18.dp,
+                vertical = if (showIcon) 11.dp else 14.dp,
+            ),
+    ) {
+        if (showIcon) {
+            AppIconView(
+                app = app,
+                loadIcon = loadAppIcon,
+                size = 34.dp,
+                glassStyle = glassIconStyle,
+            )
+            Spacer(modifier = Modifier.width(14.dp))
+        }
+
+        Text(
+            text = app.displayLabel,
+            style = MaterialTheme.typography.titleLarge.copy(
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Normal,
+                letterSpacing = (-0.15).sp,
+            ),
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.94f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = if (alignment == HomeAlignment.START) Modifier.weight(1f) else Modifier,
+        )
+
+        if (alignment == HomeAlignment.START) {
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.28f),
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FolderGlassListItem(
+    folder: ResolvedFolder,
+    liquidGlassEnabled: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .liquidGlass(
+                shape = RoundedCornerShape(20.dp),
+                prominence = LiquidGlassProminence.SUBTLE,
+                tint = MaterialTheme.colorScheme.primary,
+                enabled = liquidGlassEnabled,
+                interactive = true,
+                interactionSource = interactionSource,
+            )
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+                onLongClick = onLongClick,
+            )
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Folder,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(28.dp),
+        )
+        Spacer(modifier = Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = folder.name,
+                style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp),
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.94f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "${folder.apps.size} apps",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.56f),
+            )
+        }
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.35f),
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+@Composable
+private fun EmptyFavoritesPrompt(
+    alignment: Alignment.Horizontal,
+    liquidGlassEnabled: Boolean,
+    onOpenDrawer: () -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    Column(
+        horizontalAlignment = alignment,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(horizontal = 6.dp, vertical = 12.dp),
+    ) {
+        Text(
+            text = "A calmer home screen",
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Light),
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.86f),
+        )
+        Text(
+            text = "Swipe left to see all apps, or swipe up to search and pin favorites here.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.56f),
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        LiquidGlassSurface(
+            shape = RoundedCornerShape(999.dp),
+            prominence = LiquidGlassProminence.REGULAR,
+            tint = MaterialTheme.colorScheme.primary,
+            enabled = liquidGlassEnabled,
+            interactive = true,
+            interactionSource = interactionSource,
+            modifier = Modifier.clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onOpenDrawer,
+            ),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 11.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Apps,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(17.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Pin favorite apps",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiquidGlassBottomDock(
+    liquidGlassEnabled: Boolean,
+    onOpenSearch: () -> Unit,
+    onOpenAppSwitcher: () -> Unit,
+    onOpenDrawer: () -> Unit,
+) {
+    val searchInteraction = remember { MutableInteractionSource() }
+    val switcherInteraction = remember { MutableInteractionSource() }
+    val drawerInteraction = remember { MutableInteractionSource() }
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        LiquidGlassRowContainer(
+            spacing = 10.dp,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            LiquidGlassSurface(
+                shape = RoundedCornerShape(999.dp),
+                prominence = LiquidGlassProminence.REGULAR,
+                enabled = liquidGlassEnabled,
+                interactive = true,
+                interactionSource = searchInteraction,
+                contentAlignment = Alignment.CenterStart,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(46.dp)
+                    .clickable(
+                        interactionSource = searchInteraction,
+                        indication = null,
+                        onClick = onOpenSearch,
+                    ),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 18.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = "Search apps",
+                        tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.72f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = "Search apps",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.64f),
+                    )
+                }
+            }
+
+            LiquidGlassSurface(
+                shape = CircleShape,
+                prominence = LiquidGlassProminence.REGULAR,
+                enabled = liquidGlassEnabled,
+                interactive = true,
+                interactionSource = switcherInteraction,
+                modifier = Modifier
+                    .size(46.dp)
+                    .clickable(
+                        interactionSource = switcherInteraction,
+                        indication = null,
+                        onClick = onOpenAppSwitcher,
+                    ),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.ViewCarousel,
+                    contentDescription = "Open App Switcher",
+                    tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.80f),
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .springPressScale(drawerInteraction, pressedScale = 0.92f)
+                .clip(RoundedCornerShape(999.dp))
+                .clickable(
+                    interactionSource = drawerInteraction,
+                    indication = null,
+                    onClick = onOpenDrawer,
+                )
+                .padding(horizontal = 26.dp, vertical = 4.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(38.dp)
+                    .height(3.5.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.28f)),
+            )
+        }
+    }
+}
+
+@Composable
+private fun GesturePreviewPill(
+    action: GestureAction,
+    isArmed: Boolean,
+    liquidGlassEnabled: Boolean,
+) {
+    val contentColor = if (isArmed) {
+        MaterialTheme.colorScheme.onBackground
+    } else {
+        MaterialTheme.colorScheme.onBackground.copy(alpha = 0.78f)
+    }
+
+    LiquidGlassSurface(
+        shape = RoundedCornerShape(999.dp),
+        prominence = if (isArmed) LiquidGlassProminence.PROMINENT else LiquidGlassProminence.REGULAR,
+        tint = if (isArmed) MaterialTheme.colorScheme.primary else null,
+        enabled = liquidGlassEnabled,
+        modifier = Modifier.animateContentSize(
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMedium,
+            ),
+        ),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 11.dp),
+        ) {
+            Icon(
+                imageVector = iconForGesture(action),
+                contentDescription = null,
+                tint = if (isArmed) MaterialTheme.colorScheme.primary else contentColor,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = action.label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (isArmed) FontWeight.SemiBold else FontWeight.Medium,
+                color = contentColor,
+            )
+        }
+    }
+}
+
+private fun iconForGesture(action: GestureAction): ImageVector = when (action) {
+    GestureAction.APP_DRAWER -> Icons.Rounded.Apps
+    GestureAction.SEARCH -> Icons.Rounded.Search
+    GestureAction.APP_SWITCHER -> Icons.Rounded.ViewCarousel
+    GestureAction.NOTIFICATIONS -> Icons.Rounded.Notifications
+    GestureAction.QUICK_NOTES -> Icons.Rounded.EditNote
+    GestureAction.FOCUS_MODE -> Icons.Rounded.Lock
+    GestureAction.LOCK_SCREEN -> Icons.Rounded.Lock
+    GestureAction.CAMERA -> Icons.Rounded.CameraAlt
+    GestureAction.DIAL -> Icons.Rounded.Phone
+    GestureAction.SETTINGS -> Icons.Rounded.Settings
+    GestureAction.NONE -> Icons.Rounded.Apps
+}

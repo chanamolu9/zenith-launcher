@@ -1,0 +1,728 @@
+package com.zenith.launcher
+
+import android.Manifest
+import android.app.WallpaperManager
+import android.content.Intent
+import android.graphics.Color as AndroidColor
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.zenith.launcher.data.TiltSensorMonitor
+import com.zenith.launcher.model.FocusMode
+import com.zenith.launcher.model.GestureAction
+import com.zenith.launcher.model.WeatherBackdropMode
+import com.zenith.launcher.ui.ActiveOverlay
+import com.zenith.launcher.ui.LauncherEffect
+import com.zenith.launcher.ui.LauncherViewModel
+import com.zenith.launcher.ui.components.AmbientLiquidBackdrop
+import com.zenith.launcher.ui.components.LocalGlassTilt
+import com.zenith.launcher.ui.components.LocalGlassWeatherCondition
+import com.zenith.launcher.ui.components.WeatherBackdrop
+import com.zenith.launcher.ui.components.resolveActiveWeatherCondition
+import com.zenith.launcher.ui.drawer.AppActionsBottomSheet
+import com.zenith.launcher.ui.drawer.AppDrawerScreen
+import com.zenith.launcher.ui.drawer.RenameAppDialog
+import com.zenith.launcher.ui.home.HomeScreen
+import com.zenith.launcher.ui.home.LiquidGlassWeatherSheet
+import com.zenith.launcher.ui.notes.QuickNotesScreen
+import com.zenith.launcher.ui.settings.SettingsScreen
+import com.zenith.launcher.ui.theme.ZenithTheme
+import com.zenith.launcher.ui.theme.isThemeDark
+import kotlinx.coroutines.flow.MutableStateFlow
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+class MainActivity : ComponentActivity() {
+
+    private val viewModel: LauncherViewModel by viewModels {
+        val app = application as ZenithApplication
+        LauncherViewModel.Factory(
+            appRepository = app.appRepository,
+            settingsRepository = app.settingsRepository,
+            weatherRepository = app.weatherRepository,
+            deviceStatusMonitor = app.deviceStatusMonitor,
+        )
+    }
+
+    private val tiltSensorMonitor: TiltSensorMonitor
+        get() = (application as ZenithApplication).tiltSensorMonitor
+
+    private val isWindowFocusedFlow = MutableStateFlow(true)
+    private val homeResetSignalFlow = MutableStateFlow(0)
+    private val wallpaperManager by lazy { WallpaperManager.getInstance(this) }
+
+    private val locationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        viewModel.refreshWeather(force = granted)
+    }
+
+    private val exportBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val json = viewModel.exportBackupJson()
+        val ok = runCatching {
+            contentResolver.openOutputStream(uri)?.use { stream ->
+                stream.write(json.toByteArray(Charsets.UTF_8))
+            }
+            true
+        }.getOrDefault(false)
+        viewModel.showToastMessage(
+            if (ok) "Exported Zenith backup successfully" else "Failed to write backup file"
+        )
+    }
+
+    private val importBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val text = runCatching {
+            contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+        }.getOrNull()
+        if (text != null) {
+            viewModel.importBackupJson(text)
+        } else {
+            viewModel.showToastMessage("Unable to read backup file")
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        setContent {
+            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            val isWindowFocused by isWindowFocusedFlow.collectAsStateWithLifecycle()
+            val homeResetSignal by homeResetSignalFlow.collectAsStateWithLifecycle()
+            val darkBars = isThemeDark(uiState.settings.themeMode)
+
+            val tiltActive = isWindowFocused &&
+                uiState.settings.tiltEffectsEnabled &&
+                uiState.settings.liquidGlassEnabled
+            val tiltOffset by remember(tiltActive) {
+                tiltSensorMonitor.observeTilt(active = tiltActive)
+            }.collectAsStateWithLifecycle(initialValue = Offset.Zero)
+
+            SideEffect {
+                val barStyle = if (darkBars) {
+                    SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                }
+                enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+            }
+
+            ZenithTheme(
+                themeMode = uiState.settings.themeMode,
+                useDynamicColor = uiState.settings.useDynamicColor,
+            ) {
+                ZenithLauncherRoot(
+                    viewModel = viewModel,
+                    isWindowFocused = isWindowFocused,
+                    tiltOffset = tiltOffset,
+                    homeResetSignal = homeResetSignal,
+                    onWallpaperZoomChanged = ::updateWallpaperZoom,
+                    onWindowBlurChanged = ::updateWindowBackdropBlur,
+                    onRequestLocationPermission = {
+                        locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                    },
+                    onExportBackup = {
+                        val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
+                        exportBackupLauncher.launch("zenith-backup-$stamp.json")
+                    },
+                    onImportBackup = {
+                        importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                    },
+                )
+            }
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        isWindowFocusedFlow.value = hasFocus
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) {
+            viewModel.closeFolder()
+            viewModel.closeWeatherSheet()
+            viewModel.openHome()
+            homeResetSignalFlow.value += 1
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        isWindowFocusedFlow.value = true
+        viewModel.refreshApps()
+        viewModel.refreshWeather(force = false)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        isWindowFocusedFlow.value = false
+    }
+
+    private fun updateWallpaperZoom(progress: Float) {
+        val token = window?.decorView?.windowToken ?: return
+        val clamped = progress.coerceIn(0f, 1f)
+        runCatching {
+            wallpaperManager.setWallpaperOffsets(token, 0.5f + clamped * 0.08f, 0.5f)
+        }
+    }
+
+    private fun updateWindowBackdropBlur(blurRadiusPx: Int) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching {
+                window?.setBackgroundBlurRadius(blurRadiusPx.coerceAtLeast(0))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ZenithLauncherRoot(
+    viewModel: LauncherViewModel,
+    isWindowFocused: Boolean,
+    tiltOffset: Offset,
+    homeResetSignal: Int,
+    onWallpaperZoomChanged: (Float) -> Unit,
+    onWindowBlurChanged: (Int) -> Unit,
+    onRequestLocationPermission: () -> Unit,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit,
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val hostView = LocalView.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    var showAccessibilityDialog by remember { mutableStateOf(false) }
+    var promptedLocationOnce by remember { mutableStateOf(false) }
+
+    var liveHomeDragProgress by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(uiState.settings.weatherBackdropMode, uiState.weatherState.hasLocationPermission) {
+        if (uiState.settings.weatherBackdropMode == WeatherBackdropMode.LIVE &&
+            !uiState.weatherState.hasLocationPermission &&
+            !promptedLocationOnce
+        ) {
+            promptedLocationOnce = true
+            onRequestLocationPermission()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.effects.collect { effect ->
+            when (effect) {
+                is LauncherEffect.ShowMessage -> {
+                    snackbarHostState.showSnackbar(effect.message)
+                }
+                LauncherEffect.PromptAccessibilityService -> {
+                    showAccessibilityDialog = true
+                }
+            }
+        }
+    }
+
+    BackHandler(enabled = true) {
+        when {
+            uiState.showWeatherSheet -> viewModel.closeWeatherSheet()
+            uiState.openFolder != null -> viewModel.closeFolder()
+            uiState.activeOverlay != ActiveOverlay.HOME -> viewModel.openHome()
+        }
+    }
+
+    val isOverlayOpen = uiState.activeOverlay != ActiveOverlay.HOME ||
+        uiState.openFolder != null ||
+        uiState.showWeatherSheet
+    val inRecentsOrUnfocused = !isWindowFocused && !isOverlayOpen
+    val glassEnabled = uiState.settings.liquidGlassEnabled
+    val isDark = isThemeDark(uiState.settings.themeMode)
+    val activeWeather = resolveActiveWeatherCondition(
+        mode = uiState.settings.weatherBackdropMode,
+        liveState = uiState.weatherState,
+    )
+    val showWeatherBackdrop = activeWeather != null && !uiState.settings.showWallpaper
+
+    val targetHomeScale = when {
+        isOverlayOpen -> 0.92f
+        inRecentsOrUnfocused -> 0.94f
+        else -> 1f - (liveHomeDragProgress * 0.06f)
+    }
+    val targetHomeAlpha = when {
+        uiState.openFolder != null || uiState.showWeatherSheet -> 0.45f
+        uiState.activeOverlay == ActiveOverlay.APP_DRAWER && showWeatherBackdrop -> 0f
+        uiState.activeOverlay != ActiveOverlay.HOME -> 0.22f
+        inRecentsOrUnfocused -> 0.62f
+        else -> 1f - (liveHomeDragProgress * 0.28f)
+    }
+    val targetHomeBlur = when {
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.S -> 0.dp
+        isOverlayOpen -> 14.dp
+        inRecentsOrUnfocused -> 4.dp
+        else -> (liveHomeDragProgress * 6f).dp
+    }
+    val targetWallpaperZoom = when {
+        isOverlayOpen -> 1f
+        inRecentsOrUnfocused -> 0.72f
+        else -> (liveHomeDragProgress * 0.55f).coerceIn(0f, 1f)
+    }
+
+    val homeScale by animateFloatAsState(
+        targetValue = targetHomeScale,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "homeScale",
+    )
+    val homeAlpha by animateFloatAsState(
+        targetValue = targetHomeAlpha,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "homeAlpha",
+    )
+    val homeBlur by animateDpAsState(
+        targetValue = targetHomeBlur,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "homeBlur",
+    )
+    val animatedWallpaperZoom by animateFloatAsState(
+        targetValue = targetWallpaperZoom,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "wallpaperZoom",
+    )
+
+    LaunchedEffect(animatedWallpaperZoom) {
+        onWallpaperZoomChanged(animatedWallpaperZoom)
+    }
+    LaunchedEffect(uiState.settings.showWallpaper, glassEnabled, isOverlayOpen) {
+        val blurPx = when {
+            !uiState.settings.showWallpaper || !glassEnabled -> 0
+            isOverlayOpen -> 64
+            else -> 24
+        }
+        onWindowBlurChanged(blurPx)
+    }
+
+    val targetScrimAlpha = if (uiState.settings.showWallpaper) {
+        val base = uiState.settings.wallpaperScrimAlpha
+        when {
+            isOverlayOpen -> (base + 0.28f).coerceAtMost(0.90f)
+            inRecentsOrUnfocused -> (base * 0.75f).coerceAtLeast(0.15f)
+            else -> (base + liveHomeDragProgress * 0.16f).coerceAtMost(0.88f)
+        }
+    } else if (showWeatherBackdrop) {
+        0f
+    } else {
+        1f
+    }
+    val scrimAlpha by animateFloatAsState(
+        targetValue = targetScrimAlpha,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "scrimAlpha",
+    )
+
+    val overlaySlideSpec = spring<IntOffset>(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessMediumLow,
+    )
+    val overlayFadeSpec = spring<Float>(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessMedium,
+    )
+
+    CompositionLocalProvider(
+        LocalGlassTilt provides tiltOffset,
+        LocalGlassWeatherCondition provides activeWeather,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background.copy(alpha = scrimAlpha)),
+        ) {
+            // Live Location-Based Animated Weather Backdrop with 3D tilt parallax
+            if (showWeatherBackdrop) {
+                val effectiveIsDay = when (uiState.settings.weatherBackdropMode) {
+                    WeatherBackdropMode.CLEAR_NIGHT -> false
+                    WeatherBackdropMode.CLEAR_DAY -> true
+                    else -> uiState.weatherState.isDay
+                }
+                WeatherBackdrop(
+                    condition = activeWeather,
+                    isDay = effectiveIsDay,
+                    isDarkTheme = isDark,
+                    animate = isWindowFocused,
+                    tilt = tiltOffset,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else if (!uiState.settings.showWallpaper) {
+                AmbientLiquidBackdrop(
+                    enabled = glassEnabled,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+
+            // Multi-Page Home Screen layer with spatial depth + App Switcher reactivity
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = homeScale
+                        scaleY = homeScale
+                        alpha = homeAlpha
+                    }
+                    .then(
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && homeBlur > 0.5.dp) {
+                            Modifier.blur(homeBlur)
+                        } else {
+                            Modifier
+                        }
+                    ),
+            ) {
+                HomeScreen(
+                    uiState = uiState,
+                    homeResetSignal = homeResetSignal,
+                    loadAppIcon = viewModel::loadAppIcon,
+                    onAppClick = { app, bounds -> viewModel.launchApp(app, bounds, hostView) },
+                    onAppLongClick = viewModel::showAppActions,
+                    onFolderClick = viewModel::openFolder,
+                    onFolderLongClick = viewModel::openEditFolderApps,
+                    onReorderHomeItems = viewModel::reorderHomePageItems,
+                    onReorderSecondaryItems = viewModel::reorderSecondaryPageItems,
+                    onDropAppIntoFolder = viewModel::moveAppToFolder,
+                    onDropAppOntoApp = viewModel::groupTwoAppsIntoFolder,
+                    onTransferItemAcrossPages = viewModel::transferItemAcrossPages,
+                    onCreateFolderClick = { viewModel.openCreateFolderDialog(seedApp = null) },
+                    onClockClick = viewModel::openClock,
+                    onDateClick = viewModel::openCalendar,
+                    onWeatherClick = viewModel::openWeatherSheet,
+                    onCycleFocusMode = viewModel::cycleFocusMode,
+                    onOpenMediaApp = viewModel::openMediaApp,
+                    onMediaPrevious = viewModel::mediaSkipPrevious,
+                    onMediaPlayPause = viewModel::mediaTogglePlayPause,
+                    onMediaNext = viewModel::mediaSkipNext,
+                    onOpenDrawer = { viewModel.openDrawer(focusSearch = false) },
+                    onOpenSearch = { viewModel.openDrawer(focusSearch = true) },
+                    onOpenSettings = viewModel::openSettings,
+                    onOpenQuickNotes = viewModel::openQuickNotes,
+                    onOpenAppSwitcher = { viewModel.triggerGesture(GestureAction.APP_SWITCHER) },
+                    onToggleQuickNote = viewModel::toggleQuickNote,
+                    onTriggerGesture = viewModel::triggerGesture,
+                    onDragProgressChanged = { liveHomeDragProgress = it },
+                )
+            }
+
+            // Liquid Glass Weather Forecast Sheet Overlay (12h Hourly + 5-Day Outlook)
+            AnimatedVisibility(
+                visible = uiState.showWeatherSheet,
+                enter = fadeIn(animationSpec = overlayFadeSpec) +
+                    scaleIn(
+                        initialScale = 0.90f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium,
+                        ),
+                    ),
+                exit = fadeOut(animationSpec = overlayFadeSpec) +
+                    scaleOut(targetScale = 0.90f),
+            ) {
+                LiquidGlassWeatherSheet(
+                    weatherState = uiState.weatherState,
+                    weatherMode = uiState.settings.weatherBackdropMode,
+                    useFahrenheit = uiState.settings.useFahrenheit,
+                    liquidGlassEnabled = glassEnabled,
+                    onRefresh = { viewModel.refreshWeather(force = true) },
+                    onRequestLocationPermission = onRequestLocationPermission,
+                    onToggleUnit = viewModel::setUseFahrenheit,
+                    onDismiss = viewModel::closeWeatherSheet,
+                )
+            }
+
+            // Expanded Liquid Glass Folder Overlay
+            AnimatedVisibility(
+                visible = uiState.openFolder != null,
+                enter = fadeIn(animationSpec = overlayFadeSpec) +
+                    scaleIn(
+                        initialScale = 0.88f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium,
+                        ),
+                    ),
+                exit = fadeOut(animationSpec = overlayFadeSpec) +
+                    scaleOut(targetScale = 0.88f),
+            ) {
+                uiState.openFolder?.let { folder ->
+                    com.zenith.launcher.ui.home.LiquidGlassFolderOverlay(
+                        folder = folder,
+                        liquidGlassEnabled = glassEnabled,
+                        glassIconStyle = uiState.settings.glassIconStyle,
+                        loadAppIcon = viewModel::loadAppIcon,
+                        onAppClick = { app, bounds ->
+                            viewModel.closeFolder()
+                            viewModel.launchApp(app, bounds, hostView)
+                        },
+                        onAppLongClick = viewModel::showAppActions,
+                        onRenameFolder = { newName -> viewModel.renameFolder(folder.id, newName) },
+                        onEditApps = { viewModel.openEditFolderApps(folder) },
+                        onToggleHomePage = { onHome -> viewModel.setFolderOnHomePage(folder.id, onHome) },
+                        onDeleteFolder = { viewModel.deleteFolder(folder) },
+                        onDismiss = viewModel::closeFolder,
+                    )
+                }
+            }
+
+            // Spotlight Universal Search & App Drawer overlay
+            AnimatedVisibility(
+                visible = uiState.activeOverlay == ActiveOverlay.APP_DRAWER,
+                enter = slideInVertically(animationSpec = overlaySlideSpec, initialOffsetY = { it / 6 }) +
+                    fadeIn(animationSpec = overlayFadeSpec) +
+                    scaleIn(animationSpec = overlayFadeSpec, initialScale = 0.97f),
+                exit = slideOutVertically(animationSpec = overlaySlideSpec, targetOffsetY = { it / 6 }) +
+                    fadeOut(animationSpec = overlayFadeSpec) +
+                    scaleOut(animationSpec = overlayFadeSpec, targetScale = 0.97f),
+            ) {
+                AppDrawerScreen(
+                    uiState = uiState,
+                    hasWeatherBackdrop = showWeatherBackdrop,
+                    loadAppIcon = viewModel::loadAppIcon,
+                    onSearchQueryChange = viewModel::onSearchQueryChange,
+                    onLaunchTopMatch = viewModel::launchTopSearchMatch,
+                    onAppClick = { app, bounds -> viewModel.launchApp(app, bounds, hostView) },
+                    onAppLongClick = viewModel::showAppActions,
+                    onWebSearch = viewModel::openWebSearch,
+                    onPlayStoreSearch = viewModel::openPlayStoreSearch,
+                    onCopySpotlightAnswer = { value -> viewModel.showToastMessage("Copied $value") },
+                    onClearFocusMode = { viewModel.setActiveFocusMode(FocusMode.STANDARD) },
+                    onOpenSettings = viewModel::openSettings,
+                    onOpenAppSwitcher = { viewModel.triggerGesture(GestureAction.APP_SWITCHER) },
+                    onDismiss = viewModel::openHome,
+                )
+            }
+
+            // Quick Notes overlay
+            AnimatedVisibility(
+                visible = uiState.activeOverlay == ActiveOverlay.QUICK_NOTES,
+                enter = fadeIn(animationSpec = overlayFadeSpec) +
+                    slideInVertically(animationSpec = overlaySlideSpec, initialOffsetY = { it / 8 }) +
+                    scaleIn(animationSpec = overlayFadeSpec, initialScale = 0.98f),
+                exit = fadeOut(animationSpec = overlayFadeSpec) +
+                    slideOutVertically(animationSpec = overlaySlideSpec, targetOffsetY = { it / 8 }),
+            ) {
+                QuickNotesScreen(
+                    notes = uiState.settings.quickNotes,
+                    liquidGlassEnabled = glassEnabled,
+                    onAddNote = viewModel::addQuickNote,
+                    onToggleNote = viewModel::toggleQuickNote,
+                    onDeleteNote = viewModel::deleteQuickNote,
+                    onClearCompleted = viewModel::clearCompletedNotes,
+                    onBack = viewModel::openHome,
+                )
+            }
+
+            // Settings overlay
+            AnimatedVisibility(
+                visible = uiState.activeOverlay == ActiveOverlay.SETTINGS,
+                enter = fadeIn(animationSpec = overlayFadeSpec) +
+                    slideInVertically(animationSpec = overlaySlideSpec, initialOffsetY = { it / 10 }) +
+                    scaleIn(animationSpec = overlayFadeSpec, initialScale = 0.98f),
+                exit = fadeOut(animationSpec = overlayFadeSpec) +
+                    slideOutVertically(animationSpec = overlaySlideSpec, targetOffsetY = { it / 10 }),
+            ) {
+                SettingsScreen(
+                    uiState = uiState,
+                    viewModel = viewModel,
+                    onRequestLocationPermission = onRequestLocationPermission,
+                    onExportBackup = onExportBackup,
+                    onImportBackup = onImportBackup,
+                    onBack = viewModel::openHome,
+                )
+            }
+
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 16.dp),
+            )
+        }
+    }
+
+    // Long-press app actions sheet with native Android App Shortcuts & Notification preview
+    uiState.selectedAppForSheet?.let { selectedApp ->
+        val folderName = uiState.folders
+            .firstOrNull { f -> f.apps.any { it.componentKey == selectedApp.componentKey } }
+            ?.name
+        val preview = uiState.notificationPreviews[selectedApp.packageName]
+        AppActionsBottomSheet(
+            app = selectedApp,
+            favoriteCount = uiState.favoriteApps.size,
+            currentFolderName = folderName,
+            notificationPreview = preview,
+            loadAppIcon = viewModel::loadAppIcon,
+            loadAppShortcuts = viewModel::loadAppShortcuts,
+            onShortcutClick = viewModel::launchAppShortcut,
+            onDismiss = viewModel::dismissAppActions,
+            onToggleFavorite = { viewModel.toggleFavorite(selectedApp) },
+            onMoveToFolder = { viewModel.openFolderPickerForApp(selectedApp) },
+            onMoveFavoriteUp = { viewModel.moveFavoriteUp(selectedApp) },
+            onMoveFavoriteDown = { viewModel.moveFavoriteDown(selectedApp) },
+            onRename = { viewModel.openRenameDialog(selectedApp) },
+            onHide = { viewModel.hideApp(selectedApp) },
+            onAppInfo = { viewModel.openAppInfo(selectedApp) },
+            onUninstall = { viewModel.uninstallApp(selectedApp) },
+        )
+    }
+
+    // Move app to existing folder or create new folder
+    uiState.folderPickerApp?.let { app ->
+        com.zenith.launcher.ui.home.MoveToFolderDialog(
+            app = app,
+            folders = uiState.folders,
+            suggestedFolders = uiState.suggestedFolders,
+            onMoveToFolder = { folder -> viewModel.moveAppToFolder(app, folder) },
+            onRemoveFromFolder = { viewModel.removeAppFromFolder(app) },
+            onCreateNewFolder = { viewModel.openCreateFolderDialog(seedApp = app) },
+            onAcceptSuggestion = { suggestion ->
+                viewModel.dismissFolderPicker()
+                viewModel.createFolder(
+                    name = suggestion.name,
+                    appKeys = suggestion.apps.map { it.componentKey },
+                    onHomePage = true,
+                )
+            },
+            onDismiss = viewModel::dismissFolderPicker,
+        )
+    }
+
+    // Create new folder dialog (with optional seed app pre-checked)
+    if (uiState.showCreateFolderDialog) {
+        val seedKey = uiState.createFolderSeedApp?.componentKey
+        com.zenith.launcher.ui.home.FolderEditorDialog(
+            title = "Create Folder",
+            initialName = "",
+            initialSelectedKeys = if (seedKey != null) setOf(seedKey) else emptySet(),
+            initialOnHomePage = true,
+            showHomePageToggle = true,
+            allVisibleApps = uiState.visibleApps,
+            loadAppIcon = viewModel::loadAppIcon,
+            onSave = { name, keys, onHome -> viewModel.createFolder(name, keys, onHome) },
+            onDismiss = viewModel::dismissCreateFolderDialog,
+        )
+    }
+
+    // Edit existing folder apps & name dialog
+    uiState.editingFolder?.let { folder ->
+        com.zenith.launcher.ui.home.FolderEditorDialog(
+            title = "Edit \"${folder.name}\"",
+            initialName = folder.name,
+            initialSelectedKeys = folder.apps.map { it.componentKey }.toSet(),
+            initialOnHomePage = folder.onHomePage,
+            showHomePageToggle = true,
+            allVisibleApps = uiState.visibleApps,
+            loadAppIcon = viewModel::loadAppIcon,
+            onSave = { name, keys, onHome ->
+                if (name != folder.name) viewModel.renameFolder(folder.id, name)
+                if (onHome != folder.onHomePage) viewModel.setFolderOnHomePage(folder.id, onHome)
+                viewModel.updateFolderApps(folder.id, keys)
+            },
+            onDismiss = viewModel::dismissEditFolderApps,
+        )
+    }
+
+    // Rename dialog
+    uiState.renameDialogApp?.let { appToRename ->
+        RenameAppDialog(
+            app = appToRename,
+            onDismiss = viewModel::dismissRenameDialog,
+            onSave = { newName -> viewModel.renameApp(appToRename, newName) },
+        )
+    }
+
+    // Accessibility service enable prompt
+    if (showAccessibilityDialog) {
+        AlertDialog(
+            onDismissRequest = { showAccessibilityDialog = false },
+            title = { Text("Enable Zenith Gestures") },
+            text = {
+                Text(
+                    "To lock your screen, expand notifications, or trigger the App Switcher using gestures, enable \"Zenith Gestures\" in Android Accessibility Settings. Zenith never reads screen content."
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = { showAccessibilityDialog = false }) {
+                    Text("Not now")
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showAccessibilityDialog = false
+                        viewModel.openAccessibilitySettings()
+                    },
+                ) {
+                    Text("Open Settings")
+                }
+            },
+        )
+    }
+}

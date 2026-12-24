@@ -1,0 +1,118 @@
+# Zenith Launcher
+
+A minimalist, focus-first Android home screen launcher built with **Kotlin**, **Jetpack Compose**, and **Material 3** — featuring **Living Liquid Glass** optics, real-time animated weather skies, smart folders, pro drag-and-drop, Spotlight universal search, and Focus Modes.
+
+---
+
+## Highlights (v2.0.2)
+
+### Living Liquid Glass UI
+- **Dynamic Icon Contour Lenses**: Automatically inspects each app icon's real alpha silhouette (`CIRCLE`, exact measured `SQUIRCLE`, or `FREEFORM`) via [`IconShapeAnalyzer`](app/src/main/java/com/zenith/launcher/util/IconShapeAnalyzer.kt) so Crystal Glass and Frosted Glass rims hug each icon seamlessly with zero stray square boxes.
+- **Tilt-Reactive Specular Optics**: Battery-friendly, foreground-only [`TiltSensorMonitor`](app/src/main/java/com/zenith/launcher/data/TiltSensorMonitor.kt) gently shifts specular highlights across glass rims, icon domes, and weather layers as you tilt your phone.
+- **Spatial Depth & App Switcher Continuity**: Smooth spring animations, Android 12+ backdrop blur, and synchronized wallpaper parallax when opening overlays or switching apps.
+
+### Live Animated Weather & 5-Day Forecast
+- **Hybrid NOAA NWS + Open-Meteo Engine**: Combines official **NOAA National Weather Service (`api.weather.gov`)** hyper-local US grid conditions with **Open-Meteo** global data and trace-precipitation sanity checks so animated skies accurately reflect real weather (clear day, starry night with shooting stars, drifting clouds, rain, snow, fog, thunderstorms).
+- **Weather Behind Search**: Animated weather remains smoothly visible behind both the Home pages and the App Drawer / Spotlight Search screen.
+- **Liquid Glass Forecast Sheet**: Tap the Home Weather Pill to view your detected city, feels-like temperature, High/Low, humidity, wind speed, sunrise/sunset, next 12-hour forecast strip, and 5-day temperature outlook.
+
+### Multi-Page Home, Folders & Pro Drag-and-Drop
+- **Multi-Page Workspace**: Keep pinned favorites & folders on Page 1 and swipe seamlessly across Pages 2..N for all remaining apps (3, 4, or 5 columns, or Glass List mode).
+- **Pro Drag-and-Drop**:
+  - **Rearrange**: Long-press and drag any app or folder to smoothly reorder.
+  - **Drop into Folder**: Drag an app onto an existing folder's center to add it.
+  - **Dwell to Group**: Hold an app briefly over another app's center to create a smart-named folder (e.g., *Banking*, *Fitness*, *Social*, *Media*, *Mail & Work*, *Shopping*).
+  - **Cross-Page Move**: Drag to the glowing left/right edge rail to move items between Main Home and Secondary App Pages.
+- **1-Tap Smart Folder Suggestions**: Automatically groups banking, fitness, social, media, work, and shopping apps from Settings or the Folder Picker.
+
+### Native App Shortcuts, Unread Dots & Now Playing
+- **Android App Shortcuts**: Long-press any app to trigger its native dynamic/manifest/pinned shortcuts right inside the action sheet.
+- **Unread Dots & Notification Previews**: Optional 100% on-device [`ZenithNotificationListenerService`](app/src/main/java/com/zenith/launcher/service/ZenithNotificationListenerService.kt) shows subtle unread dots on icons/folders and the latest alert preview on long-press.
+- **Now Playing Glass Pill**: Floating media controller above the dock with Previous, Play/Pause, Next, and tap-to-open while audio is active.
+
+### Spotlight Universal Search & Fast Scroller
+- **Fuzzy App Search**: Acronym & subsequence matching (`yt` → `YouTube`, `gm` → `Google Maps`) with matched character highlighting and optional single-match auto-launch.
+- **Instant Calculator & Unit Converter**: Evaluate math (`185 * 1.15`, `(12 + 8) * 3`) and convert temperatures/units (`41f to c`, `10 km in mi`, `100 kg to lb`) with tap-to-copy.
+- **1-Tap Web & Play Store Search**: Search the web or Google Play directly from any query.
+- **Niagara-Style Wave A–Z Scroller**: Haptic Gaussian-magnified alphabet fast-scroller with Liquid Glass preview orb.
+
+### Focus Modes, Quick Notes, Gestures & Backup
+- **Focus Modes**: 1-tap *Standard*, *Work Focus*, *Fitness*, and *Wind Down* profiles mute distracting app categories from Home and default browsing while keeping them searchable on demand.
+- **Quick Notes Widget**: Built-in checklist card on Home plus full scratchpad overlay.
+- **Customizable Gestures**: Configure Swipe Up, Swipe Down, Swipe Left, Swipe Right, and Double Tap (including Lock Screen, App Switcher, Notification Shade, and Cycle Focus Mode).
+- **JSON Backup & Restore**: Export and restore your complete launcher layout, folders, custom icon ordering, renames, hidden apps, notes, and theme via Android Storage Access Framework.
+
+---
+
+## Project Structure
+
+```text
+zenith-launcher/
+├── app/
+│   ├── build.gradle.kts
+│   └── src/
+│       ├── main/
+│       │   ├── AndroidManifest.xml
+│       │   └── java/com/zenith/launcher/
+│       │       ├── MainActivity.kt               # Edge-to-edge root, SAF backup, tilt CompositionLocals
+│       │       ├── ZenithApplication.kt          # Lazy singleton container
+│       │       ├── data/                         # Repositories, codecs, sensors, hybrid weather
+│       │       ├── model/                        # Immutable domain & settings models
+│       │       ├── service/                      # Optional Accessibility & Notification Listener services
+│       │       ├── ui/
+│       │       │   ├── LauncherViewModel.kt      # Unidirectional StateFlow + SharedFlow effects
+│       │       │   ├── components/               # LiquidGlass, AppIconView, WeatherBackdrop, Motion
+│       │       │   ├── home/                     # HomeScreen, DraggableAppGrid, Clock, Folders, WeatherSheet, NowPlaying
+│       │       │   ├── drawer/                   # AppDrawerScreen (Spotlight + Wave Scroller), AppActionsSheet
+│       │       │   ├── notes/                    # QuickNotesScreen
+│       │       │   ├── settings/                 # SettingsScreen
+│       │       │   └── theme/                    # Material 3 + AMOLED + Dynamic Color theme
+│       │       └── util/                         # FuzzyMatcher, SpotlightEngine, IconShapeAnalyzer, Projector
+│       └── test/java/com/zenith/launcher/        # 33 JVM unit tests across 8 suites
+├── docs/
+│   └── ARCHITECTURE.md                           # Detailed architecture & design notes
+├── CHANGELOG.md
+└── README.md
+```
+
+---
+
+## Building & Testing
+
+### Prerequisites
+- **JDK 17+** (tested with OpenJDK 21)
+- **Android SDK** (`compileSdk = 35`, `minSdk = 26`, `targetSdk = 35`)
+
+### Commands
+
+```bash
+# Run all 33 JVM unit tests
+./gradlew :app:testDebugUnitTest
+
+# Assemble debug APK
+./gradlew :app:assembleDebug
+
+# Install onto a connected Android device via ADB
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+---
+
+## Privacy & Permissions
+
+Zenith Launcher is designed to stay strictly on-device with zero telemetry or analytics:
+
+| Permission / Service | Purpose | Required? |
+| --- | --- | --- |
+| `QUERY_ALL_PACKAGES` | Discover installed launchable apps via `LauncherApps` | Core launcher functionality |
+| `ACCESS_COARSE_LOCATION` | Approximate city-level coordinates for local weather (`api.weather.gov` / `api.open-meteo.com`) | Optional (only for Live Location weather) |
+| `INTERNET` | Fetch weather conditions & 5-day forecast | Optional (weather only) |
+| **Zenith Gestures** (`AccessibilityService`) | Lock screen, expand notification shade, open App Switcher (`canRetrieveWindowContent="false"`) | Optional |
+| **Zenith Unread Dots & Now Playing** (`NotificationListenerService`) | In-memory unread badge counts, long-press alert preview, and active media session controls | Optional |
+
+---
+
+## Additional Documentation
+
+- [Architecture & Technical Deep-Dive](docs/ARCHITECTURE.md)
+- [Changelog](CHANGELOG.md)

@@ -1,0 +1,53 @@
+# Changelog
+
+All notable changes to **Zenith Launcher** are documented in this file.
+
+## [2.0.2] - 2026-12-24
+### Fixed
+- Upgraded live weather engine to a hybrid **NOAA NWS (`api.weather.gov`) + Open-Meteo** pipeline for accurate hyper-local US conditions (eliminating false Snow/Drizzle animations under cold overcast skies).
+- Added precipitation/snowfall/cloud-cover sanity filtering in `OpenMeteoParser` for global fallback accuracy.
+- Improved location freshness using Android `FUSED_PROVIDER` and automatic fresh fixes when cached coordinates are stale.
+- Added detected city & state display (e.g., `Cumming, GA`) in the Liquid Glass Weather Forecast Sheet header.
+
+## [2.0.1] - 2026-12-24
+### Changed
+- Made the App Drawer / Search overlay translucent (`0.24f` atmospheric veil) when the animated weather backdrop is active so live weather animations shine cleanly behind Search.
+- Faded the Home grid to `0f` behind Search to prevent icon ghosting and added Liquid Glass icons + text drop shadows for sharp readability.
+
+## [2.0.0] - 2026-12-24
+### Added
+- **Living Liquid Glass**: Foreground-only `TiltSensorMonitor` powering tilt-reactive specular rims, icon meniscus reflections, weather-aware edge micro-glints, and subtle 3D weather parallax.
+- **5-Day Weather Forecast Sheet**: Tap the Home Weather Pill to open a Liquid Glass forecast overlay with feels-like, High/Low, humidity, wind, sunrise/sunset, next 12 hours, and 5-day outlook.
+- **Pro Drag-and-Drop**: Drop apps into existing folders, dwell-and-drop an app onto another app to create a smart-named folder, and drag across left/right screen edges to move items between Main Home and Secondary Pages.
+- **Native App Shortcuts, Unread Dots & Now Playing Pill**: `LauncherApps.getShortcuts` integration in the long-press sheet, optional on-device `ZenithNotificationListenerService` for unread icon/folder dots and alert previews, and a floating Now Playing Liquid Glass media controller above the dock.
+- **Spotlight Universal Search**: Instant calculator, temperature/unit converter with tap-to-copy, and 1-tap Web & Play Store search rows in the App Drawer.
+- **Focus Modes**: *Standard*, *Work Focus*, *Fitness*, and *Wind Down* profiles that mute distracting categories while keeping apps searchable.
+- **JSON Backup & Restore**: Full launcher layout, folders, ordering, renames, hidden apps, notes, and theme export/import via Storage Access Framework.
+
+## [1.5.0] - 2026-12-24
+### Added
+- Dynamic alpha-mask icon contour detection (`IconShapeAnalyzer`) so Liquid Glass lenses adapt to each icon's true silhouette (`CIRCLE`, exact `SQUIRCLE`, or `FREEFORM`).
+- Smooth long-press drag-and-drop icon & folder reordering on Home and Secondary Pages.
+
+## [1.4.0] - 2026-12-24
+### Added
+- Multi-page Home workspace (`HorizontalPager`) showing remaining apps across Pages 2..N with animated Liquid Glass page indicator dots.
+- App Folders with 2×2 glass previews, expanded Liquid Glass folder overlay, and 1-tap smart category suggestions (*Banking*, *Fitness*, *Social*, *Mail & Work*, *Media*, *Shopping*).
+- Crystal Glass, Frosted Glass, and Standard icon lens styles.
+
+## [1.3.0] - 2026-12-24
+### Changed
+- Compacted the Clock, Date, Weather, and Battery header into a wide full-width row and top-aligned the Home grid so 6+ rows render cleanly with zero clipping.
+
+## [1.2.0] - 2026-12-24
+### Added
+- Live location-based 60/120fps animated Canvas `WeatherBackdrop` (Clear Day, Starry Night, Partly Cloudy, Cloudy, Fog, Rain, Snow, Thunderstorm) powered by Open-Meteo.
+- 3/4/5-column Home Glass Grid mode without bulky tile enclosures.
+
+## [1.1.0] - 2026-12-24
+### Added
+- Liquid Glass visual system (`LiquidGlassSurface`, `LiquidGlassRowContainer`), tactile spring motion modifiers, App Switcher focus reactivity, and Niagara-style wave A–Z scroller.
+
+## [1.0.0] - 2026-12-24
+### Added
+- Initial Zenith Launcher release with minimalist Home screen, 4 clock styles, Quick Notes, fuzzy app search, configurable gestures, Accessibility Service support, and Material You / AMOLED themes.

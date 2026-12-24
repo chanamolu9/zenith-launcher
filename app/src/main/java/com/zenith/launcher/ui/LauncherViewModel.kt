@@ -1,0 +1,776 @@
+package com.zenith.launcher.ui
+
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.zenith.launcher.data.AppRepository
+import com.zenith.launcher.data.DeviceStatusMonitor
+import com.zenith.launcher.data.LauncherBackupCodec
+import com.zenith.launcher.data.SettingsRepository
+import com.zenith.launcher.data.WeatherRepository
+import com.zenith.launcher.model.AppInfo
+import com.zenith.launcher.model.ClockStyle
+import com.zenith.launcher.model.DeviceStatus
+import com.zenith.launcher.model.FocusMode
+import com.zenith.launcher.model.GestureAction
+import com.zenith.launcher.model.GlassIconStyle
+import com.zenith.launcher.model.HomeAlignment
+import com.zenith.launcher.model.HomeGridItem
+import com.zenith.launcher.model.HomeLayoutMode
+import com.zenith.launcher.model.LauncherSettings
+import com.zenith.launcher.model.ResolvedFolder
+import com.zenith.launcher.model.ThemeMode
+import com.zenith.launcher.model.WeatherBackdropMode
+import com.zenith.launcher.model.WeatherState
+import com.zenith.launcher.service.MediaPlaybackState
+import com.zenith.launcher.service.NotificationPreview
+import com.zenith.launcher.service.ZenithAccessibilityService
+import com.zenith.launcher.service.ZenithNotificationListenerService
+import com.zenith.launcher.util.AppCategorizer
+import com.zenith.launcher.util.FuzzyMatchResult
+import com.zenith.launcher.util.LauncherStateProjector
+import com.zenith.launcher.util.SpotlightAnswer
+import com.zenith.launcher.util.SpotlightEngine
+import com.zenith.launcher.util.SuggestedFolder
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+enum class ActiveOverlay {
+    HOME,
+    APP_DRAWER,
+    SETTINGS,
+    QUICK_NOTES,
+}
+
+@Immutable
+data class LauncherUiState(
+    val settings: LauncherSettings = LauncherSettings(),
+    val deviceStatus: DeviceStatus = DeviceStatus(),
+    val weatherState: WeatherState = WeatherState(),
+    val favoriteApps: List<AppInfo> = emptyList(),
+    val recentApps: List<AppInfo> = emptyList(),
+    val visibleApps: List<AppInfo> = emptyList(),
+    val hiddenApps: List<AppInfo> = emptyList(),
+    val renamedApps: List<AppInfo> = emptyList(),
+    val folders: List<ResolvedFolder> = emptyList(),
+    val homePageItems: List<HomeGridItem> = emptyList(),
+    val secondaryPages: List<List<HomeGridItem>> = emptyList(),
+    val suggestedFolders: List<SuggestedFolder> = emptyList(),
+    val drawerResults: List<FuzzyMatchResult> = emptyList(),
+    val spotlightAnswer: SpotlightAnswer? = null,
+    val alphabetSections: List<Char> = emptyList(),
+    val sectionStartIndex: Map<Char, Int> = emptyMap(),
+    val focusHiddenCount: Int = 0,
+    val unreadCounts: Map<String, Int> = emptyMap(),
+    val notificationPreviews: Map<String, NotificationPreview> = emptyMap(),
+    val nowPlaying: MediaPlaybackState? = null,
+    val isNotificationAccessGranted: Boolean = false,
+    val searchQuery: String = "",
+    val activeOverlay: ActiveOverlay = ActiveOverlay.HOME,
+    val showWeatherSheet: Boolean = false,
+    val focusSearchOnDrawerOpen: Boolean = false,
+    val selectedAppForSheet: AppInfo? = null,
+    val renameDialogApp: AppInfo? = null,
+    val openFolder: ResolvedFolder? = null,
+    val folderPickerApp: AppInfo? = null,
+    val editingFolder: ResolvedFolder? = null,
+    val createFolderSeedApp: AppInfo? = null,
+    val showCreateFolderDialog: Boolean = false,
+    val isLoadingApps: Boolean = true,
+)
+
+sealed interface LauncherEffect {
+    data class ShowMessage(val message: String) : LauncherEffect
+    data object PromptAccessibilityService : LauncherEffect
+}
+
+class LauncherViewModel(
+    private val appRepository: AppRepository,
+    private val settingsRepository: SettingsRepository,
+    private val weatherRepository: WeatherRepository,
+    deviceStatusMonitor: DeviceStatusMonitor,
+) : ViewModel() {
+
+    private val rawApps = MutableStateFlow<List<AppInfo>>(emptyList())
+    private val isLoadingApps = MutableStateFlow(true)
+    private val searchQuery = MutableStateFlow("")
+    private val activeOverlay = MutableStateFlow(ActiveOverlay.HOME)
+    private val showWeatherSheet = MutableStateFlow(false)
+    private val focusSearchOnDrawerOpen = MutableStateFlow(false)
+    private val selectedAppForSheet = MutableStateFlow<AppInfo?>(null)
+    private val renameDialogApp = MutableStateFlow<AppInfo?>(null)
+    private val openFolderId = MutableStateFlow<String?>(null)
+    private val folderPickerApp = MutableStateFlow<AppInfo?>(null)
+    private val editingFolderId = MutableStateFlow<String?>(null)
+    private val createFolderState = MutableStateFlow<Pair<Boolean, AppInfo?>>(false to null)
+
+    private val _effects = MutableSharedFlow<LauncherEffect>(extraBufferCapacity = 8)
+    val effects: SharedFlow<LauncherEffect> = _effects.asSharedFlow()
+
+    private val folderDialogState = combine(
+        openFolderId,
+        folderPickerApp,
+        editingFolderId,
+        createFolderState,
+        showWeatherSheet,
+    ) { openId, pickerApp, editId, createState, weatherSheet ->
+        FolderDialogSnapshot(openId, pickerApp, editId, createState.first, createState.second, weatherSheet)
+    }
+
+    private val navState = combine(
+        activeOverlay,
+        focusSearchOnDrawerOpen,
+        selectedAppForSheet,
+        renameDialogApp,
+        isLoadingApps,
+    ) { overlay, focusSearch, sheetApp, renameApp, loading ->
+        NavSnapshot(overlay, focusSearch, sheetApp, renameApp, loading)
+    }
+
+    private val liveSignalsState = combine(
+        ZenithNotificationListenerService.unreadCounts,
+        ZenithNotificationListenerService.latestPreviews,
+        ZenithNotificationListenerService.nowPlaying,
+        ZenithNotificationListenerService.isConnected,
+    ) { counts, previews, media, connected ->
+        LiveSignalsSnapshot(counts, previews, media, connected)
+    }
+
+    private val envState = combine(
+        deviceStatusMonitor.observeStatus(),
+        weatherRepository.weatherState,
+        folderDialogState,
+        liveSignalsState,
+    ) { status, weather, folderDlg, signals ->
+        EnvSnapshot(status, weather, folderDlg, signals)
+    }
+
+    val uiState: StateFlow<LauncherUiState> = combine(
+        rawApps,
+        settingsRepository.settingsFlow,
+        envState,
+        searchQuery,
+        navState,
+    ) { apps, settings, env, query, nav ->
+        val projected = LauncherStateProjector.project(apps, settings, query)
+        val spotlight = SpotlightEngine.evaluate(query)
+        val folderDlg = env.folderDlg
+
+        val refreshedSheetApp = nav.selectedAppForSheet?.let { current ->
+            projected.enrichedAllApps.firstOrNull { it.componentKey == current.componentKey }
+        }
+        val refreshedRenameApp = nav.renameDialogApp?.let { current ->
+            projected.enrichedAllApps.firstOrNull { it.componentKey == current.componentKey }
+        }
+        val refreshedPickerApp = folderDlg.folderPickerApp?.let { current ->
+            projected.enrichedAllApps.firstOrNull { it.componentKey == current.componentKey }
+        }
+        val resolvedOpenFolder = folderDlg.openFolderId?.let { id ->
+            projected.folders.firstOrNull { it.id == id }
+        }
+        val resolvedEditingFolder = folderDlg.editingFolderId?.let { id ->
+            projected.folders.firstOrNull { it.id == id }
+        }
+
+        LauncherUiState(
+            settings = settings,
+            deviceStatus = env.status,
+            weatherState = env.weather,
+            favoriteApps = projected.favoriteApps,
+            recentApps = projected.recentApps,
+            visibleApps = projected.visibleApps,
+            hiddenApps = projected.hiddenApps,
+            renamedApps = projected.renamedApps,
+            folders = projected.folders,
+            homePageItems = projected.homePageItems,
+            secondaryPages = projected.secondaryPages,
+            suggestedFolders = projected.suggestedFolders,
+            drawerResults = projected.drawerResults,
+            spotlightAnswer = spotlight,
+            alphabetSections = projected.alphabetSections,
+            sectionStartIndex = projected.sectionStartIndex,
+            focusHiddenCount = projected.focusHiddenCount,
+            unreadCounts = if (settings.showNotificationDots) env.signals.unreadCounts else emptyMap(),
+            notificationPreviews = env.signals.previews,
+            nowPlaying = if (settings.showNowPlayingPill) env.signals.nowPlaying else null,
+            isNotificationAccessGranted = env.signals.isConnected,
+            searchQuery = query,
+            activeOverlay = nav.activeOverlay,
+            showWeatherSheet = folderDlg.showWeatherSheet,
+            focusSearchOnDrawerOpen = nav.focusSearchOnDrawerOpen,
+            selectedAppForSheet = refreshedSheetApp,
+            renameDialogApp = refreshedRenameApp,
+            openFolder = resolvedOpenFolder,
+            folderPickerApp = refreshedPickerApp,
+            editingFolder = resolvedEditingFolder,
+            createFolderSeedApp = folderDlg.createFolderSeedApp,
+            showCreateFolderDialog = folderDlg.showCreateFolderDialog,
+            isLoadingApps = nav.isLoadingApps,
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = LauncherUiState(),
+    )
+
+    init {
+        viewModelScope.launch {
+            appRepository.packageChangesFlow().collect {
+                refreshApps()
+            }
+        }
+        refreshWeather(force = false)
+    }
+
+    fun refreshWeather(force: Boolean = false) {
+        viewModelScope.launch {
+            weatherRepository.refreshWeather(force = force)
+        }
+    }
+
+    fun openWeatherSheet() {
+        showWeatherSheet.value = true
+        refreshWeather(force = false)
+    }
+
+    fun closeWeatherSheet() {
+        showWeatherSheet.value = false
+    }
+
+    fun refreshApps() {
+        viewModelScope.launch {
+            val loaded = appRepository.loadInstalledApps()
+            rawApps.value = loaded
+            isLoadingApps.value = false
+        }
+    }
+
+    suspend fun loadAppIcon(app: AppInfo): com.zenith.launcher.util.LoadedAppIcon? =
+        appRepository.loadAppIcon(app)
+
+    suspend fun loadAppShortcuts(app: AppInfo): List<AppRepository.AppShortcutItem> =
+        appRepository.loadAppShortcuts(app)
+
+    fun launchAppShortcut(shortcut: AppRepository.AppShortcutItem) {
+        if (appRepository.launchAppShortcut(shortcut)) {
+            openHome()
+        } else {
+            _effects.tryEmit(LauncherEffect.ShowMessage("Unable to open shortcut"))
+        }
+    }
+
+    fun openHome() {
+        activeOverlay.value = ActiveOverlay.HOME
+        showWeatherSheet.value = false
+        searchQuery.value = ""
+        focusSearchOnDrawerOpen.value = false
+        selectedAppForSheet.value = null
+    }
+
+    fun openDrawer(focusSearch: Boolean? = null) {
+        val shouldFocus = focusSearch ?: uiState.value.settings.autoOpenKeyboardInDrawer
+        showWeatherSheet.value = false
+        searchQuery.value = ""
+        focusSearchOnDrawerOpen.value = shouldFocus
+        activeOverlay.value = ActiveOverlay.APP_DRAWER
+    }
+
+    fun openSettings() {
+        selectedAppForSheet.value = null
+        showWeatherSheet.value = false
+        activeOverlay.value = ActiveOverlay.SETTINGS
+    }
+
+    fun openQuickNotes() {
+        selectedAppForSheet.value = null
+        showWeatherSheet.value = false
+        activeOverlay.value = ActiveOverlay.QUICK_NOTES
+    }
+
+    fun onSearchQueryChange(newQuery: String) {
+        searchQuery.value = newQuery
+        val state = uiState.value
+        if (state.settings.autoLaunchSingleResult &&
+            newQuery.trim().length >= 2 &&
+            SpotlightEngine.evaluate(newQuery) == null
+        ) {
+            val projected = LauncherStateProjector.project(rawApps.value, state.settings, newQuery)
+            if (projected.drawerResults.size == 1) {
+                launchApp(projected.drawerResults.first().app)
+            }
+        }
+    }
+
+    fun launchTopSearchMatch() {
+        val top = uiState.value.drawerResults.firstOrNull()?.app
+        if (top != null) {
+            launchApp(top)
+        } else {
+            val q = uiState.value.searchQuery.trim()
+            if (q.isNotEmpty() && uiState.value.spotlightAnswer == null) {
+                openWebSearch(q)
+            }
+        }
+    }
+
+    fun openWebSearch(query: String) {
+        appRepository.openWebSearch(query)
+        openHome()
+    }
+
+    fun openPlayStoreSearch(query: String) {
+        appRepository.openPlayStoreSearch(query)
+        openHome()
+    }
+
+    fun showToastMessage(message: String) {
+        _effects.tryEmit(LauncherEffect.ShowMessage(message))
+    }
+
+    fun launchApp(
+        app: AppInfo,
+        sourceBounds: android.graphics.Rect? = null,
+        hostView: android.view.View? = null,
+    ) {
+        val launched = appRepository.launchApp(app, sourceBounds, hostView)
+        if (launched) {
+            viewModelScope.launch {
+                settingsRepository.recordAppLaunch(app.componentKey)
+            }
+            openHome()
+        } else {
+            _effects.tryEmit(LauncherEffect.ShowMessage("Unable to open ${app.displayLabel}"))
+        }
+    }
+
+    fun openMediaApp() {
+        val pkg = uiState.value.nowPlaying?.packageName ?: return
+        appRepository.launchPackage(pkg)
+    }
+
+    fun mediaTogglePlayPause() = ZenithNotificationListenerService.togglePlayPause()
+    fun mediaSkipNext() = ZenithNotificationListenerService.skipNext()
+    fun mediaSkipPrevious() = ZenithNotificationListenerService.skipPrevious()
+
+    fun showAppActions(app: AppInfo) {
+        selectedAppForSheet.value = app
+    }
+
+    fun dismissAppActions() {
+        selectedAppForSheet.value = null
+    }
+
+    fun openRenameDialog(app: AppInfo) {
+        selectedAppForSheet.value = null
+        renameDialogApp.value = app
+    }
+
+    fun dismissRenameDialog() {
+        renameDialogApp.value = null
+    }
+
+    fun toggleFavorite(app: AppInfo) {
+        viewModelScope.launch {
+            settingsRepository.toggleFavorite(app.componentKey)
+        }
+    }
+
+    fun moveFavoriteUp(app: AppInfo) {
+        viewModelScope.launch {
+            settingsRepository.moveFavorite(app.componentKey, -1)
+        }
+    }
+
+    fun moveFavoriteDown(app: AppInfo) {
+        viewModelScope.launch {
+            settingsRepository.moveFavorite(app.componentKey, +1)
+        }
+    }
+
+    fun hideApp(app: AppInfo) {
+        selectedAppForSheet.value = null
+        viewModelScope.launch {
+            settingsRepository.hideApp(app.componentKey)
+            _effects.tryEmit(LauncherEffect.ShowMessage("Hidden ${app.displayLabel}"))
+        }
+    }
+
+    fun unhideApp(app: AppInfo) {
+        viewModelScope.launch {
+            settingsRepository.unhideApp(app.componentKey)
+        }
+    }
+
+    fun renameApp(app: AppInfo, newName: String?) {
+        renameDialogApp.value = null
+        viewModelScope.launch {
+            settingsRepository.renameApp(app.componentKey, newName)
+        }
+    }
+
+    fun openAppInfo(app: AppInfo) {
+        selectedAppForSheet.value = null
+        appRepository.openAppInfo(app.packageName)
+    }
+
+    fun uninstallApp(app: AppInfo) {
+        selectedAppForSheet.value = null
+        appRepository.uninstallApp(app.packageName)
+    }
+
+    fun openClock() = appRepository.openClockApp()
+    fun openCalendar() = appRepository.openCalendarApp()
+    fun openDefaultLauncherSettings() = appRepository.openDefaultLauncherSettings()
+    fun openAccessibilitySettings() = appRepository.openAccessibilitySettings()
+    fun openNotificationListenerSettings() = appRepository.openNotificationListenerSettings()
+
+    fun triggerGesture(action: GestureAction) {
+        when (action) {
+            GestureAction.APP_DRAWER -> openDrawer(focusSearch = uiState.value.settings.autoOpenKeyboardInDrawer)
+            GestureAction.SEARCH -> openDrawer(focusSearch = true)
+            GestureAction.APP_SWITCHER -> {
+                if (!ZenithAccessibilityService.openRecents()) {
+                    _effects.tryEmit(LauncherEffect.PromptAccessibilityService)
+                }
+            }
+            GestureAction.QUICK_NOTES -> openQuickNotes()
+            GestureAction.FOCUS_MODE -> cycleFocusMode()
+            GestureAction.SETTINGS -> openSettings()
+            GestureAction.CAMERA -> appRepository.openCameraApp()
+            GestureAction.DIAL -> appRepository.openDialerApp()
+            GestureAction.LOCK_SCREEN -> {
+                if (!ZenithAccessibilityService.lockScreen()) {
+                    _effects.tryEmit(LauncherEffect.PromptAccessibilityService)
+                }
+            }
+            GestureAction.NOTIFICATIONS -> {
+                if (!ZenithAccessibilityService.expandNotifications()) {
+                    if (!appRepository.expandNotificationsFallback()) {
+                        _effects.tryEmit(LauncherEffect.PromptAccessibilityService)
+                    }
+                }
+            }
+            GestureAction.NONE -> Unit
+        }
+    }
+
+    fun cycleFocusMode() {
+        val entries = FocusMode.entries
+        val currentIdx = entries.indexOf(uiState.value.settings.activeFocusMode)
+        val next = entries[(currentIdx + 1) % entries.size]
+        setActiveFocusMode(next)
+        _effects.tryEmit(LauncherEffect.ShowMessage("Focus Mode: ${next.label}"))
+    }
+
+    // Quick Notes
+    fun addQuickNote(text: String) = viewModelScope.launch { settingsRepository.addQuickNote(text) }
+    fun toggleQuickNote(id: String) = viewModelScope.launch { settingsRepository.toggleQuickNote(id) }
+    fun deleteQuickNote(id: String) = viewModelScope.launch { settingsRepository.deleteQuickNote(id) }
+    fun clearCompletedNotes() = viewModelScope.launch { settingsRepository.clearCompletedNotes() }
+
+    // Folders & Pro Drag-and-Drop
+    fun openFolder(folder: ResolvedFolder) {
+        openFolderId.value = folder.id
+    }
+
+    fun closeFolder() {
+        openFolderId.value = null
+    }
+
+    fun openFolderPickerForApp(app: AppInfo) {
+        selectedAppForSheet.value = null
+        folderPickerApp.value = app
+    }
+
+    fun dismissFolderPicker() {
+        folderPickerApp.value = null
+    }
+
+    fun openCreateFolderDialog(seedApp: AppInfo? = null) {
+        selectedAppForSheet.value = null
+        folderPickerApp.value = null
+        createFolderState.value = true to seedApp
+    }
+
+    fun dismissCreateFolderDialog() {
+        createFolderState.value = false to null
+    }
+
+    fun openEditFolderApps(folder: ResolvedFolder) {
+        editingFolderId.value = folder.id
+    }
+
+    fun dismissEditFolderApps() {
+        editingFolderId.value = null
+    }
+
+    fun createFolder(name: String, appKeys: List<String>, onHomePage: Boolean = true) {
+        createFolderState.value = false to null
+        viewModelScope.launch {
+            settingsRepository.createFolder(name, appKeys, onHomePage)
+            _effects.tryEmit(LauncherEffect.ShowMessage("Created folder \"$name\""))
+        }
+    }
+
+    fun groupTwoAppsIntoFolder(draggedApp: AppInfo, targetApp: AppInfo, onHomePage: Boolean) {
+        val suggestedName = AppCategorizer.suggestNameForPair(targetApp, draggedApp)
+        viewModelScope.launch {
+            val newId = settingsRepository.createFolder(
+                name = suggestedName,
+                appKeys = listOf(targetApp.componentKey, draggedApp.componentKey),
+                onHomePage = onHomePage,
+            )
+            if (newId != null) {
+                openFolderId.value = newId
+                _effects.tryEmit(LauncherEffect.ShowMessage("Grouped into \"$suggestedName\""))
+            }
+        }
+    }
+
+    fun moveAppToFolder(app: AppInfo, folder: ResolvedFolder) {
+        folderPickerApp.value = null
+        viewModelScope.launch {
+            settingsRepository.moveAppToFolder(app.componentKey, folder.id)
+            _effects.tryEmit(LauncherEffect.ShowMessage("Moved ${app.displayLabel} to ${folder.name}"))
+        }
+    }
+
+    fun removeAppFromFolder(app: AppInfo) {
+        folderPickerApp.value = null
+        selectedAppForSheet.value = null
+        viewModelScope.launch {
+            settingsRepository.removeAppFromFolders(app.componentKey)
+            _effects.tryEmit(LauncherEffect.ShowMessage("Removed ${app.displayLabel} from folder"))
+        }
+    }
+
+    fun updateFolderApps(folderId: String, appKeys: List<String>) {
+        editingFolderId.value = null
+        viewModelScope.launch {
+            settingsRepository.updateFolderApps(folderId, appKeys)
+        }
+    }
+
+    fun renameFolder(folderId: String, newName: String) {
+        viewModelScope.launch {
+            settingsRepository.renameFolder(folderId, newName)
+        }
+    }
+
+    fun setFolderOnHomePage(folderId: String, onHomePage: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setFolderOnHomePage(folderId, onHomePage)
+        }
+    }
+
+    fun deleteFolder(folder: ResolvedFolder) {
+        if (openFolderId.value == folder.id) openFolderId.value = null
+        if (editingFolderId.value == folder.id) editingFolderId.value = null
+        viewModelScope.launch {
+            settingsRepository.deleteFolder(folder.id)
+            _effects.tryEmit(LauncherEffect.ShowMessage("Ungrouped \"${folder.name}\""))
+        }
+    }
+
+    fun reorderHomePageItems(orderedStableKeys: List<String>) {
+        viewModelScope.launch {
+            settingsRepository.setHomeOrderKeys(orderedStableKeys)
+        }
+    }
+
+    fun reorderSecondaryPageItems(pageIndex: Int, orderedPageStableKeys: List<String>) {
+        val pages = uiState.value.secondaryPages
+        if (pageIndex !in pages.indices) return
+        val combined = mutableListOf<String>()
+        pages.forEachIndexed { idx, items ->
+            if (idx == pageIndex) {
+                combined += orderedPageStableKeys
+            } else {
+                combined += items.map { it.stableKey }
+            }
+        }
+        viewModelScope.launch {
+            settingsRepository.setSecondaryOrderKeys(combined)
+        }
+    }
+
+    /**
+     * Moves a dragged app or folder across pages (Main Home <-> Secondary App Pages,
+     * or between adjacent Secondary Pages) and returns the destination page index.
+     */
+    fun transferItemAcrossPages(
+        item: HomeGridItem,
+        fromPageIndex: Int,
+        direction: Int,
+    ): Int {
+        val targetPage = fromPageIndex + direction
+        val totalPages = 1 + uiState.value.secondaryPages.size
+        if (targetPage !in 0 until totalPages) return fromPageIndex
+
+        viewModelScope.launch {
+            when {
+                // Main Home (0) -> Secondary Page 1
+                fromPageIndex == 0 && targetPage >= 1 -> {
+                    when (item) {
+                        is HomeGridItem.App -> {
+                            settingsRepository.setFavorite(item.app.componentKey, pinned = false)
+                            val existingSecondary = uiState.value.secondaryPages.flatten().map { it.stableKey }
+                            settingsRepository.setSecondaryOrderKeys(listOf(item.stableKey) + existingSecondary)
+                            _effects.tryEmit(LauncherEffect.ShowMessage("Moved ${item.app.displayLabel} to App Pages"))
+                        }
+                        is HomeGridItem.Folder -> {
+                            settingsRepository.setFolderOnHomePage(item.folder.id, onHomePage = false)
+                            val existingSecondary = uiState.value.secondaryPages.flatten().map { it.stableKey }
+                            settingsRepository.setSecondaryOrderKeys(listOf(item.stableKey) + existingSecondary)
+                            _effects.tryEmit(LauncherEffect.ShowMessage("Moved \"${item.folder.name}\" to App Pages"))
+                        }
+                    }
+                }
+                // Secondary Page (1) -> Main Home (0)
+                fromPageIndex == 1 && targetPage == 0 -> {
+                    when (item) {
+                        is HomeGridItem.App -> {
+                            settingsRepository.setFavorite(item.app.componentKey, pinned = true)
+                            val existingHome = uiState.value.homePageItems.map { it.stableKey }
+                            settingsRepository.setHomeOrderKeys(existingHome + item.stableKey)
+                            _effects.tryEmit(LauncherEffect.ShowMessage("Pinned ${item.app.displayLabel} to Main Home"))
+                        }
+                        is HomeGridItem.Folder -> {
+                            settingsRepository.setFolderOnHomePage(item.folder.id, onHomePage = true)
+                            val existingHome = uiState.value.homePageItems.map { it.stableKey }
+                            settingsRepository.setHomeOrderKeys(existingHome + item.stableKey)
+                            _effects.tryEmit(LauncherEffect.ShowMessage("Moved \"${item.folder.name}\" to Main Home"))
+                        }
+                    }
+                }
+                // Between Secondary Pages (e.g. Page 2 <-> Page 3)
+                fromPageIndex >= 1 && targetPage >= 1 -> {
+                    val pages = uiState.value.secondaryPages
+                    val fromSec = fromPageIndex - 1
+                    val toSec = targetPage - 1
+                    if (fromSec in pages.indices && toSec in pages.indices) {
+                        val mutablePages = pages.map { p -> p.map { it.stableKey }.toMutableList() }
+                        if (mutablePages[fromSec].remove(item.stableKey)) {
+                            if (direction > 0) {
+                                mutablePages[toSec].add(0, item.stableKey)
+                            } else {
+                                mutablePages[toSec].add(item.stableKey)
+                            }
+                            settingsRepository.setSecondaryOrderKeys(mutablePages.flatten())
+                        }
+                    }
+                }
+            }
+        }
+        return targetPage
+    }
+
+    // Backup & Restore
+    fun exportBackupJson(): String = LauncherBackupCodec.exportToJson(uiState.value.settings)
+
+    fun importBackupJson(json: String) {
+        val parsed = LauncherBackupCodec.importFromJson(json)
+        if (parsed == null) {
+            _effects.tryEmit(LauncherEffect.ShowMessage("Invalid Zenith backup file"))
+            return
+        }
+        viewModelScope.launch {
+            settingsRepository.restoreFromBackup(parsed)
+            _effects.tryEmit(LauncherEffect.ShowMessage("Restored Zenith layout & settings"))
+        }
+    }
+
+    // Settings updates
+    fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { settingsRepository.setThemeMode(mode) }
+    fun setUseDynamicColor(enabled: Boolean) = viewModelScope.launch { settingsRepository.setUseDynamicColor(enabled) }
+    fun setLiquidGlassEnabled(enabled: Boolean) = viewModelScope.launch { settingsRepository.setLiquidGlassEnabled(enabled) }
+    fun setGlassIconStyle(style: GlassIconStyle) = viewModelScope.launch { settingsRepository.setGlassIconStyle(style) }
+    fun setTiltEffectsEnabled(enabled: Boolean) = viewModelScope.launch { settingsRepository.setTiltEffectsEnabled(enabled) }
+    fun setMultiPageHomeEnabled(enabled: Boolean) = viewModelScope.launch { settingsRepository.setMultiPageHomeEnabled(enabled) }
+    fun setWeatherBackdropMode(mode: WeatherBackdropMode) = viewModelScope.launch {
+        settingsRepository.setWeatherBackdropMode(mode)
+        if (mode == WeatherBackdropMode.LIVE) {
+            weatherRepository.refreshWeather(force = false)
+        }
+    }
+    fun setUseFahrenheit(enabled: Boolean) = viewModelScope.launch { settingsRepository.setUseFahrenheit(enabled) }
+    fun setShowWallpaper(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowWallpaper(enabled) }
+    fun setWallpaperScrimAlpha(alpha: Float) = viewModelScope.launch { settingsRepository.setWallpaperScrimAlpha(alpha) }
+    fun setClockStyle(style: ClockStyle) = viewModelScope.launch { settingsRepository.setClockStyle(style) }
+    fun setUse24HourClock(enabled: Boolean) = viewModelScope.launch { settingsRepository.setUse24HourClock(enabled) }
+    fun setShowDate(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowDate(enabled) }
+    fun setShowBatteryWidget(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowBatteryWidget(enabled) }
+    fun setShowQuickNotesWidget(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowQuickNotesWidget(enabled) }
+    fun setShowNowPlayingPill(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowNowPlayingPill(enabled) }
+    fun setShowNotificationDots(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowNotificationDots(enabled) }
+    fun setShowRecentAppsInDrawer(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowRecentAppsInDrawer(enabled) }
+    fun setShowHomeIcons(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowHomeIcons(enabled) }
+    fun setHomeLayoutMode(mode: HomeLayoutMode) = viewModelScope.launch { settingsRepository.setHomeLayoutMode(mode) }
+    fun setHomeGridColumns(columns: Int) = viewModelScope.launch { settingsRepository.setHomeGridColumns(columns) }
+    fun setShowDrawerIcons(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowDrawerIcons(enabled) }
+    fun setHomeAlignment(alignment: HomeAlignment) = viewModelScope.launch { settingsRepository.setHomeAlignment(alignment) }
+    fun setAutoOpenKeyboard(enabled: Boolean) = viewModelScope.launch { settingsRepository.setAutoOpenKeyboard(enabled) }
+    fun setAutoLaunchSingleResult(enabled: Boolean) = viewModelScope.launch { settingsRepository.setAutoLaunchSingleResult(enabled) }
+    fun setActiveFocusMode(mode: FocusMode) = viewModelScope.launch { settingsRepository.setActiveFocusMode(mode) }
+    fun setSwipeUpAction(action: GestureAction) = viewModelScope.launch { settingsRepository.setSwipeUpAction(action) }
+    fun setSwipeDownAction(action: GestureAction) = viewModelScope.launch { settingsRepository.setSwipeDownAction(action) }
+    fun setSwipeLeftAction(action: GestureAction) = viewModelScope.launch { settingsRepository.setSwipeLeftAction(action) }
+    fun setSwipeRightAction(action: GestureAction) = viewModelScope.launch { settingsRepository.setSwipeRightAction(action) }
+    fun setDoubleTapAction(action: GestureAction) = viewModelScope.launch { settingsRepository.setDoubleTapAction(action) }
+
+    private data class FolderDialogSnapshot(
+        val openFolderId: String?,
+        val folderPickerApp: AppInfo?,
+        val editingFolderId: String?,
+        val showCreateFolderDialog: Boolean,
+        val createFolderSeedApp: AppInfo?,
+        val showWeatherSheet: Boolean,
+    )
+
+    private data class NavSnapshot(
+        val activeOverlay: ActiveOverlay,
+        val focusSearchOnDrawerOpen: Boolean,
+        val selectedAppForSheet: AppInfo?,
+        val renameDialogApp: AppInfo?,
+        val isLoadingApps: Boolean,
+    )
+
+    private data class LiveSignalsSnapshot(
+        val unreadCounts: Map<String, Int>,
+        val previews: Map<String, NotificationPreview>,
+        val nowPlaying: MediaPlaybackState?,
+        val isConnected: Boolean,
+    )
+
+    private data class EnvSnapshot(
+        val status: DeviceStatus,
+        val weather: WeatherState,
+        val folderDlg: FolderDialogSnapshot,
+        val signals: LiveSignalsSnapshot,
+    )
+
+    class Factory(
+        private val appRepository: AppRepository,
+        private val settingsRepository: SettingsRepository,
+        private val weatherRepository: WeatherRepository,
+        private val deviceStatusMonitor: DeviceStatusMonitor,
+    ) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            return LauncherViewModel(
+                appRepository = appRepository,
+                settingsRepository = settingsRepository,
+                weatherRepository = weatherRepository,
+                deviceStatusMonitor = deviceStatusMonitor,
+            ) as T
+        }
+    }
+}

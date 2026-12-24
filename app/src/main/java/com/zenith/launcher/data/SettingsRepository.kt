@@ -1,0 +1,406 @@
+package com.zenith.launcher.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.zenith.launcher.model.AppFolder
+import com.zenith.launcher.model.ClockStyle
+import com.zenith.launcher.model.FocusMode
+import com.zenith.launcher.model.GestureAction
+import com.zenith.launcher.model.GlassIconStyle
+import com.zenith.launcher.model.HomeAlignment
+import com.zenith.launcher.model.HomeLayoutMode
+import com.zenith.launcher.model.LauncherSettings
+import com.zenith.launcher.model.QuickNote
+import com.zenith.launcher.model.ThemeMode
+import com.zenith.launcher.model.WeatherBackdropMode
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+import java.io.IOException
+import java.util.UUID
+
+private val Context.launcherDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "zenith_launcher_prefs"
+)
+
+class SettingsRepository(private val dataStore: DataStore<Preferences>) {
+
+    constructor(context: Context) : this(context.applicationContext.launcherDataStore)
+
+    private object Keys {
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val USE_DYNAMIC_COLOR = booleanPreferencesKey("use_dynamic_color")
+        val LIQUID_GLASS_ENABLED = booleanPreferencesKey("liquid_glass_enabled")
+        val GLASS_ICON_STYLE = stringPreferencesKey("glass_icon_style")
+        val TILT_EFFECTS_ENABLED = booleanPreferencesKey("tilt_effects_enabled")
+        val MULTI_PAGE_HOME = booleanPreferencesKey("multi_page_home")
+        val WEATHER_BACKDROP_MODE = stringPreferencesKey("weather_backdrop_mode")
+        val USE_FAHRENHEIT = booleanPreferencesKey("use_fahrenheit")
+        val SHOW_WALLPAPER = booleanPreferencesKey("show_wallpaper")
+        val WALLPAPER_SCRIM_ALPHA = floatPreferencesKey("wallpaper_scrim_alpha")
+        val CLOCK_STYLE = stringPreferencesKey("clock_style")
+        val USE_24_HOUR_CLOCK = booleanPreferencesKey("use_24_hour_clock")
+        val SHOW_DATE = booleanPreferencesKey("show_date")
+        val SHOW_BATTERY_WIDGET = booleanPreferencesKey("show_battery_widget")
+        val SHOW_QUICK_NOTES_WIDGET = booleanPreferencesKey("show_quick_notes_widget")
+        val SHOW_NOW_PLAYING_PILL = booleanPreferencesKey("show_now_playing_pill")
+        val SHOW_NOTIFICATION_DOTS = booleanPreferencesKey("show_notification_dots")
+        val SHOW_RECENT_APPS_IN_DRAWER = booleanPreferencesKey("show_recent_apps_in_drawer")
+        val SHOW_HOME_ICONS = booleanPreferencesKey("show_home_icons")
+        val HOME_LAYOUT_MODE = stringPreferencesKey("home_layout_mode")
+        val HOME_GRID_COLUMNS = intPreferencesKey("home_grid_columns")
+        val SHOW_DRAWER_ICONS = booleanPreferencesKey("show_drawer_icons")
+        val HOME_ALIGNMENT = stringPreferencesKey("home_alignment")
+        val AUTO_OPEN_KEYBOARD = booleanPreferencesKey("auto_open_keyboard")
+        val AUTO_LAUNCH_SINGLE = booleanPreferencesKey("auto_launch_single")
+        val ACTIVE_FOCUS_MODE = stringPreferencesKey("active_focus_mode")
+        val SWIPE_UP_ACTION = stringPreferencesKey("swipe_up_action")
+        val SWIPE_DOWN_ACTION = stringPreferencesKey("swipe_down_action")
+        val SWIPE_LEFT_ACTION = stringPreferencesKey("swipe_left_action")
+        val SWIPE_RIGHT_ACTION = stringPreferencesKey("swipe_right_action")
+        val DOUBLE_TAP_ACTION = stringPreferencesKey("double_tap_action")
+        val FAVORITE_KEYS = stringPreferencesKey("favorite_keys")
+        val RECENT_KEYS = stringPreferencesKey("recent_keys")
+        val HIDDEN_KEYS = stringPreferencesKey("hidden_keys")
+        val CUSTOM_LABELS = stringPreferencesKey("custom_labels")
+        val QUICK_NOTES = stringPreferencesKey("quick_notes")
+        val FOLDERS = stringPreferencesKey("folders")
+        val HOME_ORDER_KEYS = stringPreferencesKey("home_order_keys")
+        val SECONDARY_ORDER_KEYS = stringPreferencesKey("secondary_order_keys")
+    }
+
+    val settingsFlow: Flow<LauncherSettings> = dataStore.data
+        .catch { ex ->
+            if (ex is IOException) emit(emptyPreferences()) else throw ex
+        }
+        .map { prefs ->
+            LauncherSettings(
+                themeMode = prefs[Keys.THEME_MODE].toEnumOrDefault(ThemeMode.AMOLED),
+                useDynamicColor = prefs[Keys.USE_DYNAMIC_COLOR] ?: true,
+                liquidGlassEnabled = prefs[Keys.LIQUID_GLASS_ENABLED] ?: true,
+                glassIconStyle = prefs[Keys.GLASS_ICON_STYLE].toEnumOrDefault(GlassIconStyle.CRYSTAL_LENS),
+                tiltEffectsEnabled = prefs[Keys.TILT_EFFECTS_ENABLED] ?: true,
+                multiPageHomeEnabled = prefs[Keys.MULTI_PAGE_HOME] ?: true,
+                weatherBackdropMode = prefs[Keys.WEATHER_BACKDROP_MODE].toEnumOrDefault(WeatherBackdropMode.LIVE),
+                useFahrenheit = prefs[Keys.USE_FAHRENHEIT] ?: true,
+                showWallpaper = prefs[Keys.SHOW_WALLPAPER] ?: false,
+                wallpaperScrimAlpha = prefs[Keys.WALLPAPER_SCRIM_ALPHA] ?: 0.50f,
+                clockStyle = prefs[Keys.CLOCK_STYLE].toEnumOrDefault(ClockStyle.MINIMAL),
+                use24HourClock = prefs[Keys.USE_24_HOUR_CLOCK] ?: false,
+                showDate = prefs[Keys.SHOW_DATE] ?: true,
+                showBatteryWidget = prefs[Keys.SHOW_BATTERY_WIDGET] ?: true,
+                showQuickNotesWidget = prefs[Keys.SHOW_QUICK_NOTES_WIDGET] ?: true,
+                showNowPlayingPill = prefs[Keys.SHOW_NOW_PLAYING_PILL] ?: true,
+                showNotificationDots = prefs[Keys.SHOW_NOTIFICATION_DOTS] ?: true,
+                showRecentAppsInDrawer = prefs[Keys.SHOW_RECENT_APPS_IN_DRAWER] ?: true,
+                showHomeIcons = prefs[Keys.SHOW_HOME_ICONS] ?: true,
+                homeLayoutMode = prefs[Keys.HOME_LAYOUT_MODE].toEnumOrDefault(HomeLayoutMode.GRID),
+                homeGridColumns = (prefs[Keys.HOME_GRID_COLUMNS] ?: 4).coerceIn(3, 5),
+                showDrawerIcons = prefs[Keys.SHOW_DRAWER_ICONS] ?: true,
+                homeAlignment = prefs[Keys.HOME_ALIGNMENT].toEnumOrDefault(HomeAlignment.START),
+                autoOpenKeyboardInDrawer = prefs[Keys.AUTO_OPEN_KEYBOARD] ?: true,
+                autoLaunchSingleResult = prefs[Keys.AUTO_LAUNCH_SINGLE] ?: false,
+                activeFocusMode = prefs[Keys.ACTIVE_FOCUS_MODE].toEnumOrDefault(FocusMode.STANDARD),
+                swipeUpAction = prefs[Keys.SWIPE_UP_ACTION].toEnumOrDefault(GestureAction.APP_DRAWER),
+                swipeDownAction = prefs[Keys.SWIPE_DOWN_ACTION].toEnumOrDefault(GestureAction.SEARCH),
+                swipeLeftAction = prefs[Keys.SWIPE_LEFT_ACTION].toEnumOrDefault(GestureAction.CAMERA),
+                swipeRightAction = prefs[Keys.SWIPE_RIGHT_ACTION].toEnumOrDefault(GestureAction.QUICK_NOTES),
+                doubleTapAction = prefs[Keys.DOUBLE_TAP_ACTION].toEnumOrDefault(GestureAction.LOCK_SCREEN),
+                favoriteKeys = SettingsCodec.decodeList(prefs[Keys.FAVORITE_KEYS]),
+                recentKeys = SettingsCodec.decodeList(prefs[Keys.RECENT_KEYS]),
+                hiddenKeys = SettingsCodec.decodeList(prefs[Keys.HIDDEN_KEYS]).toSet(),
+                customLabels = SettingsCodec.decodeMap(prefs[Keys.CUSTOM_LABELS]),
+                quickNotes = SettingsCodec.decodeNotes(prefs[Keys.QUICK_NOTES]),
+                folders = SettingsCodec.decodeFolders(prefs[Keys.FOLDERS]),
+                homeOrderKeys = SettingsCodec.decodeList(prefs[Keys.HOME_ORDER_KEYS]),
+                secondaryOrderKeys = SettingsCodec.decodeList(prefs[Keys.SECONDARY_ORDER_KEYS]),
+            )
+        }
+
+    suspend fun setThemeMode(mode: ThemeMode) = editPref { it[Keys.THEME_MODE] = mode.name }
+    suspend fun setUseDynamicColor(enabled: Boolean) = editPref { it[Keys.USE_DYNAMIC_COLOR] = enabled }
+    suspend fun setLiquidGlassEnabled(enabled: Boolean) = editPref { it[Keys.LIQUID_GLASS_ENABLED] = enabled }
+    suspend fun setGlassIconStyle(style: GlassIconStyle) = editPref { it[Keys.GLASS_ICON_STYLE] = style.name }
+    suspend fun setTiltEffectsEnabled(enabled: Boolean) = editPref { it[Keys.TILT_EFFECTS_ENABLED] = enabled }
+    suspend fun setMultiPageHomeEnabled(enabled: Boolean) = editPref { it[Keys.MULTI_PAGE_HOME] = enabled }
+    suspend fun setWeatherBackdropMode(mode: WeatherBackdropMode) = editPref { it[Keys.WEATHER_BACKDROP_MODE] = mode.name }
+    suspend fun setUseFahrenheit(enabled: Boolean) = editPref { it[Keys.USE_FAHRENHEIT] = enabled }
+    suspend fun setShowWallpaper(enabled: Boolean) = editPref { it[Keys.SHOW_WALLPAPER] = enabled }
+    suspend fun setWallpaperScrimAlpha(alpha: Float) = editPref {
+        it[Keys.WALLPAPER_SCRIM_ALPHA] = alpha.coerceIn(0.15f, 0.90f)
+    }
+    suspend fun setClockStyle(style: ClockStyle) = editPref { it[Keys.CLOCK_STYLE] = style.name }
+    suspend fun setUse24HourClock(enabled: Boolean) = editPref { it[Keys.USE_24_HOUR_CLOCK] = enabled }
+    suspend fun setShowDate(enabled: Boolean) = editPref { it[Keys.SHOW_DATE] = enabled }
+    suspend fun setShowBatteryWidget(enabled: Boolean) = editPref { it[Keys.SHOW_BATTERY_WIDGET] = enabled }
+    suspend fun setShowQuickNotesWidget(enabled: Boolean) = editPref { it[Keys.SHOW_QUICK_NOTES_WIDGET] = enabled }
+    suspend fun setShowNowPlayingPill(enabled: Boolean) = editPref { it[Keys.SHOW_NOW_PLAYING_PILL] = enabled }
+    suspend fun setShowNotificationDots(enabled: Boolean) = editPref { it[Keys.SHOW_NOTIFICATION_DOTS] = enabled }
+    suspend fun setShowRecentAppsInDrawer(enabled: Boolean) = editPref { it[Keys.SHOW_RECENT_APPS_IN_DRAWER] = enabled }
+    suspend fun setShowHomeIcons(enabled: Boolean) = editPref { it[Keys.SHOW_HOME_ICONS] = enabled }
+    suspend fun setHomeLayoutMode(mode: HomeLayoutMode) = editPref { it[Keys.HOME_LAYOUT_MODE] = mode.name }
+    suspend fun setHomeGridColumns(columns: Int) = editPref { it[Keys.HOME_GRID_COLUMNS] = columns.coerceIn(3, 5) }
+    suspend fun setShowDrawerIcons(enabled: Boolean) = editPref { it[Keys.SHOW_DRAWER_ICONS] = enabled }
+    suspend fun setHomeAlignment(alignment: HomeAlignment) = editPref { it[Keys.HOME_ALIGNMENT] = alignment.name }
+    suspend fun setAutoOpenKeyboard(enabled: Boolean) = editPref { it[Keys.AUTO_OPEN_KEYBOARD] = enabled }
+    suspend fun setAutoLaunchSingleResult(enabled: Boolean) = editPref { it[Keys.AUTO_LAUNCH_SINGLE] = enabled }
+    suspend fun setActiveFocusMode(mode: FocusMode) = editPref { it[Keys.ACTIVE_FOCUS_MODE] = mode.name }
+
+    suspend fun recordAppLaunch(componentKey: String, maxRecents: Int = 8) = editPref { prefs ->
+        val list = SettingsCodec.decodeList(prefs[Keys.RECENT_KEYS]).toMutableList()
+        list.remove(componentKey)
+        list.add(0, componentKey)
+        prefs[Keys.RECENT_KEYS] = SettingsCodec.encodeList(list.take(maxRecents))
+    }
+
+    suspend fun setSwipeUpAction(action: GestureAction) = editPref { it[Keys.SWIPE_UP_ACTION] = action.name }
+    suspend fun setSwipeDownAction(action: GestureAction) = editPref { it[Keys.SWIPE_DOWN_ACTION] = action.name }
+    suspend fun setSwipeLeftAction(action: GestureAction) = editPref { it[Keys.SWIPE_LEFT_ACTION] = action.name }
+    suspend fun setSwipeRightAction(action: GestureAction) = editPref { it[Keys.SWIPE_RIGHT_ACTION] = action.name }
+    suspend fun setDoubleTapAction(action: GestureAction) = editPref { it[Keys.DOUBLE_TAP_ACTION] = action.name }
+
+    suspend fun toggleFavorite(componentKey: String) = editPref { prefs ->
+        val list = SettingsCodec.decodeList(prefs[Keys.FAVORITE_KEYS]).toMutableList()
+        if (list.contains(componentKey)) {
+            list.remove(componentKey)
+        } else {
+            list.add(componentKey)
+            val hidden = SettingsCodec.decodeList(prefs[Keys.HIDDEN_KEYS]).toMutableList()
+            if (hidden.remove(componentKey)) {
+                prefs[Keys.HIDDEN_KEYS] = SettingsCodec.encodeList(hidden)
+            }
+        }
+        prefs[Keys.FAVORITE_KEYS] = SettingsCodec.encodeList(list)
+    }
+
+    suspend fun setFavorite(componentKey: String, pinned: Boolean) = editPref { prefs ->
+        val list = SettingsCodec.decodeList(prefs[Keys.FAVORITE_KEYS]).toMutableList()
+        if (pinned) {
+            if (!list.contains(componentKey)) list.add(componentKey)
+        } else {
+            list.remove(componentKey)
+        }
+        prefs[Keys.FAVORITE_KEYS] = SettingsCodec.encodeList(list)
+    }
+
+    suspend fun moveFavorite(componentKey: String, delta: Int) = editPref { prefs ->
+        val list = SettingsCodec.decodeList(prefs[Keys.FAVORITE_KEYS]).toMutableList()
+        val index = list.indexOf(componentKey)
+        if (index < 0) return@editPref
+        val target = (index + delta).coerceIn(0, list.lastIndex)
+        if (target != index) {
+            val item = list.removeAt(index)
+            list.add(target, item)
+            prefs[Keys.FAVORITE_KEYS] = SettingsCodec.encodeList(list)
+        }
+    }
+
+    suspend fun hideApp(componentKey: String) = editPref { prefs ->
+        val hidden = SettingsCodec.decodeList(prefs[Keys.HIDDEN_KEYS]).toMutableSet()
+        hidden.add(componentKey)
+        prefs[Keys.HIDDEN_KEYS] = SettingsCodec.encodeList(hidden.toList())
+
+        val favorites = SettingsCodec.decodeList(prefs[Keys.FAVORITE_KEYS]).toMutableList()
+        if (favorites.remove(componentKey)) {
+            prefs[Keys.FAVORITE_KEYS] = SettingsCodec.encodeList(favorites)
+        }
+    }
+
+    suspend fun unhideApp(componentKey: String) = editPref { prefs ->
+        val hidden = SettingsCodec.decodeList(prefs[Keys.HIDDEN_KEYS]).toMutableSet()
+        if (hidden.remove(componentKey)) {
+            prefs[Keys.HIDDEN_KEYS] = SettingsCodec.encodeList(hidden.toList())
+        }
+    }
+
+    suspend fun renameApp(componentKey: String, newLabel: String?) = editPref { prefs ->
+        val map = SettingsCodec.decodeMap(prefs[Keys.CUSTOM_LABELS]).toMutableMap()
+        val trimmed = newLabel?.trim()
+        if (trimmed.isNullOrEmpty()) {
+            map.remove(componentKey)
+        } else {
+            map[componentKey] = trimmed
+        }
+        prefs[Keys.CUSTOM_LABELS] = SettingsCodec.encodeMap(map)
+    }
+
+    suspend fun addQuickNote(text: String) = editPref { prefs ->
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return@editPref
+        val notes = SettingsCodec.decodeNotes(prefs[Keys.QUICK_NOTES]).toMutableList()
+        notes.add(
+            0,
+            QuickNote(
+                id = UUID.randomUUID().toString(),
+                text = trimmed,
+                completed = false,
+                createdAtMillis = System.currentTimeMillis(),
+            ),
+        )
+        prefs[Keys.QUICK_NOTES] = SettingsCodec.encodeNotes(notes)
+    }
+
+    suspend fun toggleQuickNote(noteId: String) = editPref { prefs ->
+        val notes = SettingsCodec.decodeNotes(prefs[Keys.QUICK_NOTES]).map { note ->
+            if (note.id == noteId) note.copy(completed = !note.completed) else note
+        }
+        prefs[Keys.QUICK_NOTES] = SettingsCodec.encodeNotes(notes)
+    }
+
+    suspend fun deleteQuickNote(noteId: String) = editPref { prefs ->
+        val notes = SettingsCodec.decodeNotes(prefs[Keys.QUICK_NOTES]).filterNot { it.id == noteId }
+        prefs[Keys.QUICK_NOTES] = SettingsCodec.encodeNotes(notes)
+    }
+
+    suspend fun clearCompletedNotes() = editPref { prefs ->
+        val notes = SettingsCodec.decodeNotes(prefs[Keys.QUICK_NOTES]).filterNot { it.completed }
+        prefs[Keys.QUICK_NOTES] = SettingsCodec.encodeNotes(notes)
+    }
+
+    // App Folders
+    suspend fun createFolder(
+        name: String,
+        appKeys: List<String>,
+        onHomePage: Boolean = true,
+    ): String? {
+        val trimmed = name.trim()
+        val distinctKeys = appKeys.distinct()
+        if (trimmed.isEmpty() || distinctKeys.isEmpty()) return null
+        val newId = UUID.randomUUID().toString()
+        editPref { prefs ->
+            val existing = SettingsCodec.decodeFolders(prefs[Keys.FOLDERS])
+                .map { folder -> folder.copy(appKeys = folder.appKeys.filterNot { it in distinctKeys }) }
+                .filter { it.appKeys.isNotEmpty() }
+                .toMutableList()
+            existing += AppFolder(
+                id = newId,
+                name = trimmed,
+                appKeys = distinctKeys,
+                onHomePage = onHomePage,
+            )
+            prefs[Keys.FOLDERS] = SettingsCodec.encodeFolders(existing)
+        }
+        return newId
+    }
+
+    suspend fun moveAppToFolder(appKey: String, folderId: String) = editPref { prefs ->
+        val folders = SettingsCodec.decodeFolders(prefs[Keys.FOLDERS]).map { folder ->
+            val cleaned = folder.appKeys.filterNot { it == appKey }
+            if (folder.id == folderId) {
+                folder.copy(appKeys = cleaned + appKey)
+            } else {
+                folder.copy(appKeys = cleaned)
+            }
+        }.filter { it.appKeys.isNotEmpty() }
+        prefs[Keys.FOLDERS] = SettingsCodec.encodeFolders(folders)
+    }
+
+    suspend fun removeAppFromFolders(appKey: String) = editPref { prefs ->
+        val folders = SettingsCodec.decodeFolders(prefs[Keys.FOLDERS])
+            .map { it.copy(appKeys = it.appKeys.filterNot { k -> k == appKey }) }
+            .filter { it.appKeys.isNotEmpty() }
+        prefs[Keys.FOLDERS] = SettingsCodec.encodeFolders(folders)
+    }
+
+    suspend fun updateFolderApps(folderId: String, appKeys: List<String>) = editPref { prefs ->
+        val distinctKeys = appKeys.distinct()
+        val folders = SettingsCodec.decodeFolders(prefs[Keys.FOLDERS]).mapNotNull { folder ->
+            if (folder.id == folderId) {
+                if (distinctKeys.isEmpty()) null else folder.copy(appKeys = distinctKeys)
+            } else {
+                val cleaned = folder.appKeys.filterNot { it in distinctKeys }
+                if (cleaned.isEmpty()) null else folder.copy(appKeys = cleaned)
+            }
+        }
+        prefs[Keys.FOLDERS] = SettingsCodec.encodeFolders(folders)
+    }
+
+    suspend fun renameFolder(folderId: String, newName: String) = editPref { prefs ->
+        val trimmed = newName.trim()
+        if (trimmed.isEmpty()) return@editPref
+        val folders = SettingsCodec.decodeFolders(prefs[Keys.FOLDERS]).map { folder ->
+            if (folder.id == folderId) folder.copy(name = trimmed) else folder
+        }
+        prefs[Keys.FOLDERS] = SettingsCodec.encodeFolders(folders)
+    }
+
+    suspend fun setFolderOnHomePage(folderId: String, onHomePage: Boolean) = editPref { prefs ->
+        val folders = SettingsCodec.decodeFolders(prefs[Keys.FOLDERS]).map { folder ->
+            if (folder.id == folderId) folder.copy(onHomePage = onHomePage) else folder
+        }
+        prefs[Keys.FOLDERS] = SettingsCodec.encodeFolders(folders)
+    }
+
+    suspend fun deleteFolder(folderId: String) = editPref { prefs ->
+        val folders = SettingsCodec.decodeFolders(prefs[Keys.FOLDERS]).filterNot { it.id == folderId }
+        prefs[Keys.FOLDERS] = SettingsCodec.encodeFolders(folders)
+    }
+
+    suspend fun setHomeOrderKeys(orderedStableKeys: List<String>) = editPref { prefs ->
+        prefs[Keys.HOME_ORDER_KEYS] = SettingsCodec.encodeList(orderedStableKeys.distinct())
+    }
+
+    suspend fun setSecondaryOrderKeys(orderedStableKeys: List<String>) = editPref { prefs ->
+        prefs[Keys.SECONDARY_ORDER_KEYS] = SettingsCodec.encodeList(orderedStableKeys.distinct())
+    }
+
+    suspend fun restoreFromBackup(backup: LauncherSettings) = editPref { prefs ->
+        prefs[Keys.THEME_MODE] = backup.themeMode.name
+        prefs[Keys.USE_DYNAMIC_COLOR] = backup.useDynamicColor
+        prefs[Keys.LIQUID_GLASS_ENABLED] = backup.liquidGlassEnabled
+        prefs[Keys.GLASS_ICON_STYLE] = backup.glassIconStyle.name
+        prefs[Keys.TILT_EFFECTS_ENABLED] = backup.tiltEffectsEnabled
+        prefs[Keys.MULTI_PAGE_HOME] = backup.multiPageHomeEnabled
+        prefs[Keys.WEATHER_BACKDROP_MODE] = backup.weatherBackdropMode.name
+        prefs[Keys.USE_FAHRENHEIT] = backup.useFahrenheit
+        prefs[Keys.SHOW_WALLPAPER] = backup.showWallpaper
+        prefs[Keys.WALLPAPER_SCRIM_ALPHA] = backup.wallpaperScrimAlpha.coerceIn(0.15f, 0.90f)
+        prefs[Keys.CLOCK_STYLE] = backup.clockStyle.name
+        prefs[Keys.USE_24_HOUR_CLOCK] = backup.use24HourClock
+        prefs[Keys.SHOW_DATE] = backup.showDate
+        prefs[Keys.SHOW_BATTERY_WIDGET] = backup.showBatteryWidget
+        prefs[Keys.SHOW_QUICK_NOTES_WIDGET] = backup.showQuickNotesWidget
+        prefs[Keys.SHOW_NOW_PLAYING_PILL] = backup.showNowPlayingPill
+        prefs[Keys.SHOW_NOTIFICATION_DOTS] = backup.showNotificationDots
+        prefs[Keys.SHOW_RECENT_APPS_IN_DRAWER] = backup.showRecentAppsInDrawer
+        prefs[Keys.SHOW_HOME_ICONS] = backup.showHomeIcons
+        prefs[Keys.HOME_LAYOUT_MODE] = backup.homeLayoutMode.name
+        prefs[Keys.HOME_GRID_COLUMNS] = backup.homeGridColumns.coerceIn(3, 5)
+        prefs[Keys.SHOW_DRAWER_ICONS] = backup.showDrawerIcons
+        prefs[Keys.HOME_ALIGNMENT] = backup.homeAlignment.name
+        prefs[Keys.AUTO_OPEN_KEYBOARD] = backup.autoOpenKeyboardInDrawer
+        prefs[Keys.AUTO_LAUNCH_SINGLE] = backup.autoLaunchSingleResult
+        prefs[Keys.ACTIVE_FOCUS_MODE] = backup.activeFocusMode.name
+        prefs[Keys.SWIPE_UP_ACTION] = backup.swipeUpAction.name
+        prefs[Keys.SWIPE_DOWN_ACTION] = backup.swipeDownAction.name
+        prefs[Keys.SWIPE_LEFT_ACTION] = backup.swipeLeftAction.name
+        prefs[Keys.SWIPE_RIGHT_ACTION] = backup.swipeRightAction.name
+        prefs[Keys.DOUBLE_TAP_ACTION] = backup.doubleTapAction.name
+        prefs[Keys.FAVORITE_KEYS] = SettingsCodec.encodeList(backup.favoriteKeys)
+        prefs[Keys.HIDDEN_KEYS] = SettingsCodec.encodeList(backup.hiddenKeys.toList())
+        prefs[Keys.CUSTOM_LABELS] = SettingsCodec.encodeMap(backup.customLabels)
+        prefs[Keys.QUICK_NOTES] = SettingsCodec.encodeNotes(backup.quickNotes)
+        prefs[Keys.FOLDERS] = SettingsCodec.encodeFolders(backup.folders)
+        prefs[Keys.HOME_ORDER_KEYS] = SettingsCodec.encodeList(backup.homeOrderKeys)
+        prefs[Keys.SECONDARY_ORDER_KEYS] = SettingsCodec.encodeList(backup.secondaryOrderKeys)
+    }
+
+    private suspend inline fun editPref(
+        crossinline block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit,
+    ) {
+        dataStore.edit { block(it) }
+    }
+
+    private inline fun <reified T : Enum<T>> String?.toEnumOrDefault(default: T): T {
+        if (this == null) return default
+        return runCatching { enumValueOf<T>(this) }.getOrDefault(default)
+    }
+}
