@@ -160,7 +160,7 @@ object LauncherStateProjector {
             items = secondaryFolders + overflowApps,
             orderKeys = settings.secondaryOrderKeys,
         )
-        val itemsPerSecondaryPage = cols * 5
+        val itemsPerSecondaryPage = cols * 7
         val secondaryPages = if (settings.multiPageHomeEnabled && allSecondaryItems.isNotEmpty()) {
             allSecondaryItems.chunked(itemsPerSecondaryPage)
         } else {

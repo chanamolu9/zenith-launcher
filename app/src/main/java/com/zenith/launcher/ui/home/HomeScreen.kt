@@ -693,7 +693,7 @@ private fun SecondaryAppsPage(
             }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         DraggableHomeGrid(
             items = items,
@@ -701,7 +701,7 @@ private fun SecondaryAppsPage(
             showIcons = showIcons,
             glassEnabled = glassEnabled,
             glassIconStyle = effectiveIconStyle,
-            verticalSpacingDp = 12,
+            verticalSpacingDp = 6,
             unreadCounts = unreadCounts,
             canMoveToPrevPage = canMoveToPrevPage,
             canMoveToNextPage = canMoveToNextPage,

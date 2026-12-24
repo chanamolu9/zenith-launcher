@@ -57,11 +57,11 @@ class FoldersAndMultiPageTest {
 
     @Test
     fun projectsHomeFoldersWithoutDuplicatingGroupedAppsAndPaginatesRemainingApps() {
-        val apps = (1..30).map { i ->
+        val apps = (1..35).map { i ->
             app("App %02d".format(i), "com.example.app$i")
         }
         val settings = LauncherSettings(
-            homeGridColumns = 4, // 24 items per secondary page
+            homeGridColumns = 4, // 28 items (7 rows) per secondary page
             multiPageHomeEnabled = true,
             favoriteKeys = listOf("com.example.app1/Main", "com.example.app2/Main", "com.example.app3/Main"),
             folders = listOf(
@@ -81,9 +81,9 @@ class FoldersAndMultiPageTest {
         assertTrue(projected.homePageItems[0] is HomeGridItem.Folder)
         assertEquals("App 03", (projected.homePageItems[1] as HomeGridItem.App).app.displayLabel)
 
-        // Remaining 27 apps (App 04..App 30) split across 2 secondary pages (20 + 7) to leave room for the Frequent Apps section
+        // Remaining 32 apps (App 04..App 35) split across 2 secondary pages (28 + 4)
         assertEquals(2, projected.secondaryPages.size)
-        assertEquals(20, projected.secondaryPages[0].size)
-        assertEquals(7, projected.secondaryPages[1].size)
+        assertEquals(28, projected.secondaryPages[0].size)
+        assertEquals(4, projected.secondaryPages[1].size)
     }
 }

@@ -2,6 +2,10 @@
 
 All notable changes to **Zenith Launcher** are documented in this file.
 
+## [2.1.1] - 2026-12-24
+### Changed
+- Expanded secondary (non-home) app pages from 5 rows to **7 rows per page** (28 apps per page on a 4-column grid) with tighter vertical rhythm so they fill the space cleanly above the **Frequently Used** Liquid Glass section and reduce total page count.
+
 ## [2.1.0] - 2026-12-24
 ### Added
 - **Most Frequently Used Apps Section**: Dedicated Liquid Glass tray pinned beneath the Home & Secondary page grids across all page layouts, dynamically ranking your top-used apps by launch frequency with recency tie-breaking, unread dots, Focus Mode awareness, and Settings toggle.
