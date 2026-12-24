@@ -146,4 +146,61 @@ class VoiceAndTimersTest {
             assertTrue("Frequent dock height $frequentHeight exceeded 57dp for ${tier.label}", frequentHeight <= 57.0f)
         }
     }
+
+    @Test
+    fun `adaptive grid metrics fit every row count and font size inside available viewport without clipping`() {
+        val fontSizes = com.zenith.launcher.model.AppLabelFontSize.entries
+        // Typical Home grid viewport (470dp) for 4..8 rows
+        for (rows in 4..8) {
+            for (font in fontSizes) {
+                val m = com.zenith.launcher.model.computeAdaptiveGridMetrics(
+                    availableHeightDp = 470f,
+                    targetRows = rows,
+                    compact = true,
+                    labelFontSize = font,
+                    preferredGapDp = 5f,
+                )
+                val totalHeight = rows * m.cellHeightDp + (rows - 1) * m.verticalGapDp
+                assertTrue(
+                    "Home $rows rows with ${font.label} overflowed 470dp (was $totalHeight)",
+                    totalHeight <= 466f,
+                )
+            }
+        }
+        // Typical Secondary page grid viewport (560dp) for 5..9 rows
+        for (rows in 5..9) {
+            for (font in fontSizes) {
+                val m = com.zenith.launcher.model.computeAdaptiveGridMetrics(
+                    availableHeightDp = 560f,
+                    targetRows = rows,
+                    compact = true,
+                    labelFontSize = font,
+                    preferredGapDp = 6f,
+                )
+                val totalHeight = rows * m.cellHeightDp + (rows - 1) * m.verticalGapDp
+                assertTrue(
+                    "Secondary $rows rows with ${font.label} overflowed 560dp (was $totalHeight)",
+                    totalHeight <= 556f,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `projector respects custom homeGridRows and secondaryGridRows page capacities`() {
+        val apps = (1..50).map { i -> AppInfo("com.app.$i", "Main", "App $i") }
+        val settings = com.zenith.launcher.model.LauncherSettings(
+            homeGridColumns = 4,
+            homeGridRows = 5, // max 20 items on Home
+            secondaryGridRows = 6, // 24 items per secondary page
+            favoriteKeys = apps.take(22).map { it.componentKey }, // 22 pinned -> 20 on Home, 2 spill to Page 2
+        )
+
+        val projected = LauncherStateProjector.project(apps, settings, searchQuery = "")
+        assertEquals(20, projected.homePageItems.size)
+        // Remaining 30 items (2 home overflow + 28 unpinned) chunked by 24 -> 24 and 6
+        assertEquals(2, projected.secondaryPages.size)
+        assertEquals(24, projected.secondaryPages[0].size)
+        assertEquals(6, projected.secondaryPages[1].size)
+    }
 }

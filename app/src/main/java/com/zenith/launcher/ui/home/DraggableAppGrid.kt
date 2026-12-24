@@ -97,6 +97,7 @@ fun DraggableHomeGrid(
     glassEnabled: Boolean,
     glassIconStyle: GlassIconStyle,
     labelFontSize: AppLabelFontSize = AppLabelFontSize.MEDIUM,
+    targetRows: Int = 6,
     verticalSpacingDp: Int = 10,
     unreadCounts: Map<String, Int> = emptyMap(),
     canMoveToPrevPage: Boolean = false,
@@ -158,18 +159,29 @@ fun DraggableHomeGrid(
         localItems.firstOrNull { it.stableKey == key }
     }
 
-    Box(
+    androidx.compose.foundation.layout.BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .onSizeChanged { gridWidthPx = it.width.coerceAtLeast(1) },
     ) {
+        val compact = columns >= 4
+        val metrics = remember(maxHeight, targetRows, compact, labelFontSize, verticalSpacingDp) {
+            com.zenith.launcher.model.computeAdaptiveGridMetrics(
+                availableHeightDp = maxHeight.value,
+                targetRows = targetRows,
+                compact = compact,
+                labelFontSize = labelFontSize,
+                preferredGapDp = verticalSpacingDp.toFloat(),
+            )
+        }
+
         LazyVerticalGrid(
             state = gridState,
             columns = GridCells.Fixed(columns.coerceIn(3, 5)),
             userScrollEnabled = draggingKey == null,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(verticalSpacingDp.dp),
-            contentPadding = PaddingValues(top = 2.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(metrics.verticalGapDp.dp),
+            contentPadding = PaddingValues(top = 2.dp, bottom = 4.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .pointerInput(Unit) {
@@ -422,8 +434,10 @@ fun DraggableHomeGrid(
                         app = item.app,
                         showIcon = showIcons,
                         glassIconStyle = glassIconStyle,
-                        compact = columns >= 4,
+                        compact = compact,
                         labelFontSize = labelFontSize,
+                        iconSizeDp = metrics.iconSizeDp,
+                        spacerDp = metrics.spacerDp,
                         unreadCount = unreadCounts[item.app.packageName] ?: 0,
                         loadAppIcon = loadAppIcon,
                         onClick = { bounds ->
@@ -438,8 +452,10 @@ fun DraggableHomeGrid(
                                 folder = item.folder,
                                 liquidGlassEnabled = glassEnabled,
                                 glassIconStyle = glassIconStyle,
-                                compact = columns >= 4,
+                                compact = compact,
                                 labelFontSize = labelFontSize,
+                                iconSizeOverrideDp = metrics.iconSizeDp,
+                                spacerOverrideDp = metrics.spacerDp,
                                 loadAppIcon = loadAppIcon,
                                 onClick = {
                                     if (draggingKey == null) onFolderClick(item.folder)
@@ -564,6 +580,8 @@ private fun DraggableGridAppCell(
     glassIconStyle: GlassIconStyle,
     compact: Boolean,
     labelFontSize: AppLabelFontSize,
+    iconSizeDp: Float,
+    spacerDp: Float,
     unreadCount: Int,
     loadAppIcon: suspend (AppInfo) -> LoadedAppIcon?,
     onClick: (Rect?) -> Unit,
@@ -571,7 +589,7 @@ private fun DraggableGridAppCell(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     var itemBounds by remember { mutableStateOf<Rect?>(null) }
-    val iconSize = labelFontSize.gridIconSizeDp(compact).dp
+    val iconSize = iconSizeDp.dp
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -604,7 +622,7 @@ private fun DraggableGridAppCell(
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(labelFontSize.spacerDp.dp))
+            Spacer(modifier = Modifier.height(spacerDp.dp))
         }
 
         Text(

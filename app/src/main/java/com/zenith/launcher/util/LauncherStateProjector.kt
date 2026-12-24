@@ -145,22 +145,37 @@ object LauncherStateProjector {
         val homeStandaloneFavorites = favorites
             .filterNot { it.componentKey in appKeysInFolders }
             .map { HomeGridItem.App(it) }
-        val homePageItems = applyCustomOrder(
+        val orderedHomeItems = applyCustomOrder(
             items = homeFolders + homeStandaloneFavorites,
             orderKeys = settings.homeOrderKeys,
         )
 
-        // Secondary pages (Pages 1..N): non-home folders + remaining focus-visible apps
+        val homeCapacity = cols * settings.homeGridRows.coerceIn(4, 8)
+        val shouldSplitHomeOverflow = settings.multiPageHomeEnabled &&
+            settings.homeLayoutMode == com.zenith.launcher.model.HomeLayoutMode.GRID &&
+            orderedHomeItems.size > homeCapacity
+        val homePageItems = if (shouldSplitHomeOverflow) {
+            orderedHomeItems.take(homeCapacity)
+        } else {
+            orderedHomeItems
+        }
+        val homeOverflowItems = if (shouldSplitHomeOverflow) {
+            orderedHomeItems.drop(homeCapacity)
+        } else {
+            emptyList()
+        }
+
+        // Secondary pages (Pages 1..N): any overflow from Main Home + non-home folders + remaining focus-visible apps
         val favoriteKeySet = favorites.map { it.componentKey }.toSet()
         val secondaryFolders = resolvedFolders.filterNot { it.onHomePage }.map { HomeGridItem.Folder(it) }
         val overflowApps = visibleFocused
             .filterNot { it.componentKey in favoriteKeySet || it.componentKey in appKeysInFolders }
             .map { HomeGridItem.App(it) }
-        val allSecondaryItems = applyCustomOrder(
+        val allSecondaryItems = homeOverflowItems + applyCustomOrder(
             items = secondaryFolders + overflowApps,
             orderKeys = settings.secondaryOrderKeys,
         )
-        val itemsPerSecondaryPage = cols * 7
+        val itemsPerSecondaryPage = cols * settings.secondaryGridRows.coerceIn(5, 9)
         val secondaryPages = if (settings.multiPageHomeEnabled && allSecondaryItems.isNotEmpty()) {
             allSecondaryItems.chunked(itemsPerSecondaryPage)
         } else {

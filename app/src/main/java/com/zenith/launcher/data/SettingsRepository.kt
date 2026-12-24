@@ -59,6 +59,8 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val SHOW_HOME_ICONS = booleanPreferencesKey("show_home_icons")
         val HOME_LAYOUT_MODE = stringPreferencesKey("home_layout_mode")
         val HOME_GRID_COLUMNS = intPreferencesKey("home_grid_columns")
+        val HOME_GRID_ROWS = intPreferencesKey("home_grid_rows")
+        val SECONDARY_GRID_ROWS = intPreferencesKey("secondary_grid_rows")
         val APP_LABEL_FONT_SIZE = stringPreferencesKey("app_label_font_size")
         val SHOW_DRAWER_ICONS = booleanPreferencesKey("show_drawer_icons")
         val HOME_ALIGNMENT = stringPreferencesKey("home_alignment")
@@ -115,6 +117,8 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
                 showHomeIcons = prefs[Keys.SHOW_HOME_ICONS] ?: true,
                 homeLayoutMode = prefs[Keys.HOME_LAYOUT_MODE].toEnumOrDefault(HomeLayoutMode.GRID),
                 homeGridColumns = (prefs[Keys.HOME_GRID_COLUMNS] ?: 4).coerceIn(3, 5),
+                homeGridRows = (prefs[Keys.HOME_GRID_ROWS] ?: 6).coerceIn(4, 8),
+                secondaryGridRows = (prefs[Keys.SECONDARY_GRID_ROWS] ?: 7).coerceIn(5, 9),
                 appLabelFontSize = prefs[Keys.APP_LABEL_FONT_SIZE].toEnumOrDefault(AppLabelFontSize.MEDIUM),
                 showDrawerIcons = prefs[Keys.SHOW_DRAWER_ICONS] ?: true,
                 homeAlignment = prefs[Keys.HOME_ALIGNMENT].toEnumOrDefault(HomeAlignment.START),
@@ -168,6 +172,8 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     suspend fun setShowHomeIcons(enabled: Boolean) = editPref { it[Keys.SHOW_HOME_ICONS] = enabled }
     suspend fun setHomeLayoutMode(mode: HomeLayoutMode) = editPref { it[Keys.HOME_LAYOUT_MODE] = mode.name }
     suspend fun setHomeGridColumns(columns: Int) = editPref { it[Keys.HOME_GRID_COLUMNS] = columns.coerceIn(3, 5) }
+    suspend fun setHomeGridRows(rows: Int) = editPref { it[Keys.HOME_GRID_ROWS] = rows.coerceIn(4, 8) }
+    suspend fun setSecondaryGridRows(rows: Int) = editPref { it[Keys.SECONDARY_GRID_ROWS] = rows.coerceIn(5, 9) }
     suspend fun setAppLabelFontSize(size: AppLabelFontSize) = editPref { it[Keys.APP_LABEL_FONT_SIZE] = size.name }
     suspend fun setShowDrawerIcons(enabled: Boolean) = editPref { it[Keys.SHOW_DRAWER_ICONS] = enabled }
     suspend fun setHomeAlignment(alignment: HomeAlignment) = editPref { it[Keys.HOME_ALIGNMENT] = alignment.name }
@@ -412,6 +418,8 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         prefs[Keys.SHOW_HOME_ICONS] = backup.showHomeIcons
         prefs[Keys.HOME_LAYOUT_MODE] = backup.homeLayoutMode.name
         prefs[Keys.HOME_GRID_COLUMNS] = backup.homeGridColumns.coerceIn(3, 5)
+        prefs[Keys.HOME_GRID_ROWS] = backup.homeGridRows.coerceIn(4, 8)
+        prefs[Keys.SECONDARY_GRID_ROWS] = backup.secondaryGridRows.coerceIn(5, 9)
         prefs[Keys.APP_LABEL_FONT_SIZE] = backup.appLabelFontSize.name
         prefs[Keys.SHOW_DRAWER_ICONS] = backup.showDrawerIcons
         prefs[Keys.HOME_ALIGNMENT] = backup.homeAlignment.name

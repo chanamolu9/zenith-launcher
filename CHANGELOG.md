@@ -2,6 +2,11 @@
 
 All notable changes to **Zenith Launcher** are documented in this file.
 
+## [2.5.0] - 2026-12-24
+### Added
+- **Customizable Grid Rows (Home & Additional App Pages)**: Select **4–8 rows** for your Main Home Screen and **5–9 rows** for Additional App Pages independently under **Settings → Appearance & Home Grid** (with live per-page app capacity readout and JSON Backup & Restore support).
+- **Viewport-Adaptive Zero-Clip Row Fitting**: `DraggableHomeGrid` dynamically measures the exact available screen height (`computeAdaptiveGridMetrics`) and scales icon size and vertical spacing so every row and its app name fit cleanly without clipping—even when combining high row counts with *Large* or *Extra Large* app label fonts.
+
 ## [2.4.0] - 2026-12-24
 ### Added
 - **App Name Font Size Selector (5 Presets)**: Choose **Extra Small**, **Small**, **Medium**, **Large**, or **Extra Large** in **Settings → Appearance & Home Grid** with an instant live preview.

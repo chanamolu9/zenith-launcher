@@ -48,6 +48,8 @@ object LauncherBackupCodec {
         sb.append("  \"showHomeIcons\": ").append(settings.showHomeIcons).append(",\n")
         sb.append("  \"homeLayoutMode\": ").append(q(settings.homeLayoutMode.name)).append(",\n")
         sb.append("  \"homeGridColumns\": ").append(settings.homeGridColumns).append(",\n")
+        sb.append("  \"homeGridRows\": ").append(settings.homeGridRows).append(",\n")
+        sb.append("  \"secondaryGridRows\": ").append(settings.secondaryGridRows).append(",\n")
         sb.append("  \"appLabelFontSize\": ").append(q(settings.appLabelFontSize.name)).append(",\n")
         sb.append("  \"showDrawerIcons\": ").append(settings.showDrawerIcons).append(",\n")
         sb.append("  \"homeAlignment\": ").append(q(settings.homeAlignment.name)).append(",\n")
@@ -107,6 +109,10 @@ object LauncherBackupCodec {
             homeLayoutMode = (root["homeLayoutMode"] as? String).enumOr(defaults.homeLayoutMode),
             homeGridColumns = ((root["homeGridColumns"] as? Number)?.toInt() ?: defaults.homeGridColumns)
                 .coerceIn(3, 5),
+            homeGridRows = ((root["homeGridRows"] as? Number)?.toInt() ?: defaults.homeGridRows)
+                .coerceIn(4, 8),
+            secondaryGridRows = ((root["secondaryGridRows"] as? Number)?.toInt() ?: defaults.secondaryGridRows)
+                .coerceIn(5, 9),
             appLabelFontSize = (root["appLabelFontSize"] as? String).enumOr(defaults.appLabelFontSize),
             showDrawerIcons = (root["showDrawerIcons"] as? Boolean) ?: defaults.showDrawerIcons,
             homeAlignment = (root["homeAlignment"] as? String).enumOr(defaults.homeAlignment),

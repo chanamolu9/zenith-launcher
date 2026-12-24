@@ -150,6 +150,73 @@ enum class AppLabelFontSize(
     fun frequentLineHeightSp(compact: Boolean): Float = frequentLabelSp(compact) + lineHeightExtraSp
 }
 
+/**
+ * Computed per-cell dimensions ensuring every requested grid row and its app label
+ * fits completely within the available viewport height without clipping.
+ */
+data class AdaptiveGridMetrics(
+    val iconSizeDp: Float,
+    val spacerDp: Float,
+    val verticalGapDp: Float,
+    val cellHeightDp: Float,
+)
+
+fun computeAdaptiveGridMetrics(
+    availableHeightDp: Float,
+    targetRows: Int,
+    compact: Boolean,
+    labelFontSize: AppLabelFontSize,
+    preferredGapDp: Float = 5f,
+): AdaptiveGridMetrics {
+    val safeRows = targetRows.coerceIn(1, 10)
+    val preferredIconDp = labelFontSize.gridIconSizeDp(compact).toFloat()
+    val labelHeightDp = labelFontSize.gridLineHeightSp(compact)
+    val spacerDp = labelFontSize.spacerDp
+    val cellPaddingDp = 2f
+
+    if (availableHeightDp <= 0f) {
+        return AdaptiveGridMetrics(
+            iconSizeDp = preferredIconDp,
+            spacerDp = spacerDp,
+            verticalGapDp = preferredGapDp,
+            cellHeightDp = preferredIconDp + spacerDp + labelHeightDp + cellPaddingDp,
+        )
+    }
+
+    val usableHeight = (availableHeightDp - 6f).coerceAtLeast(120f)
+    val minGapDp = if (safeRows >= 8) 2f else 3f
+    val maxTotalGaps = (safeRows - 1).coerceAtLeast(0) * preferredGapDp
+    val naturalCellHeight = preferredIconDp + spacerDp + labelHeightDp + cellPaddingDp
+    val naturalTotal = safeRows * naturalCellHeight + maxTotalGaps
+
+    return if (naturalTotal <= usableHeight) {
+        val extraSpace = usableHeight - (safeRows * naturalCellHeight)
+        val balancedGap = if (safeRows > 1) {
+            (extraSpace / (safeRows - 1)).coerceIn(preferredGapDp, 16f)
+        } else {
+            preferredGapDp
+        }
+        AdaptiveGridMetrics(
+            iconSizeDp = preferredIconDp,
+            spacerDp = spacerDp,
+            verticalGapDp = balancedGap,
+            cellHeightDp = naturalCellHeight,
+        )
+    } else {
+        val tightGaps = (safeRows - 1).coerceAtLeast(0) * minGapDp
+        val perRowBudget = (usableHeight - tightGaps) / safeRows
+        val tightSpacer = spacerDp.coerceAtMost(2f)
+        val fittingIcon = (perRowBudget - labelHeightDp - tightSpacer - cellPaddingDp)
+            .coerceIn(26f, preferredIconDp)
+        AdaptiveGridMetrics(
+            iconSizeDp = fittingIcon,
+            spacerDp = tightSpacer,
+            verticalGapDp = minGapDp,
+            cellHeightDp = fittingIcon + tightSpacer + labelHeightDp + cellPaddingDp,
+        )
+    }
+}
+
 enum class GestureAction(val label: String) {
     APP_DRAWER("Open App Drawer"),
     SEARCH("Instant App Search"),
@@ -188,6 +255,8 @@ data class LauncherSettings(
     val showHomeIcons: Boolean = true,
     val homeLayoutMode: HomeLayoutMode = HomeLayoutMode.GRID,
     val homeGridColumns: Int = 4,
+    val homeGridRows: Int = 6,
+    val secondaryGridRows: Int = 7,
     val appLabelFontSize: AppLabelFontSize = AppLabelFontSize.MEDIUM,
     val showDrawerIcons: Boolean = true,
     val homeAlignment: HomeAlignment = HomeAlignment.START,

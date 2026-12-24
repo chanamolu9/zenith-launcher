@@ -544,7 +544,8 @@ fun SettingsScreen(
                             Text(
                                 text = "Grid Columns",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onBackground,
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -553,6 +554,50 @@ fun SettingsScreen(
                                         selected = settings.homeGridColumns == cols,
                                         onClick = { viewModel.setHomeGridColumns(cols) },
                                         label = { Text("$cols Cols") },
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = "Home Screen Rows (up to ${settings.homeGridColumns * settings.homeGridRows} apps)",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                listOf(4, 5, 6, 7, 8).forEach { rows ->
+                                    FilterChip(
+                                        selected = settings.homeGridRows == rows,
+                                        onClick = { viewModel.setHomeGridRows(rows) },
+                                        label = { Text("$rows Rows") },
+                                    )
+                                }
+                            }
+                        }
+
+                        if (settings.multiPageHomeEnabled) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = "Additional Page Rows (${settings.homeGridColumns * settings.secondaryGridRows} apps / page)",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                listOf(5, 6, 7, 8, 9).forEach { rows ->
+                                    FilterChip(
+                                        selected = settings.secondaryGridRows == rows,
+                                        onClick = { viewModel.setSecondaryGridRows(rows) },
+                                        label = { Text("$rows Rows") },
                                     )
                                 }
                             }

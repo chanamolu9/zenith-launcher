@@ -120,6 +120,8 @@ class ZenithV2FeaturesTest {
             tiltEffectsEnabled = false,
             clockStyle = ClockStyle.EDITORIAL,
             homeGridColumns = 5,
+            homeGridRows = 5,
+            secondaryGridRows = 8,
             appLabelFontSize = com.zenith.launcher.model.AppLabelFontSize.EXTRA_LARGE,
             activeFocusMode = FocusMode.WORK,
             dailyRebootEnabled = true,

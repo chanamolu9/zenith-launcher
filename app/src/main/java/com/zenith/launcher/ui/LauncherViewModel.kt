@@ -763,6 +763,8 @@ class LauncherViewModel(
     fun setShowHomeIcons(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowHomeIcons(enabled) }
     fun setHomeLayoutMode(mode: HomeLayoutMode) = viewModelScope.launch { settingsRepository.setHomeLayoutMode(mode) }
     fun setHomeGridColumns(columns: Int) = viewModelScope.launch { settingsRepository.setHomeGridColumns(columns) }
+    fun setHomeGridRows(rows: Int) = viewModelScope.launch { settingsRepository.setHomeGridRows(rows) }
+    fun setSecondaryGridRows(rows: Int) = viewModelScope.launch { settingsRepository.setSecondaryGridRows(rows) }
     fun setAppLabelFontSize(size: AppLabelFontSize) = viewModelScope.launch { settingsRepository.setAppLabelFontSize(size) }
     fun setShowDrawerIcons(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowDrawerIcons(enabled) }
     fun setHomeAlignment(alignment: HomeAlignment) = viewModelScope.launch { settingsRepository.setHomeAlignment(alignment) }

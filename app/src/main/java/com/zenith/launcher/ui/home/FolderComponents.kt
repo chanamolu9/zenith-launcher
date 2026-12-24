@@ -100,11 +100,13 @@ fun HomeGridFolderItem(
     modifier: Modifier = Modifier,
     enableLongClick: Boolean = true,
     labelFontSize: AppLabelFontSize = AppLabelFontSize.MEDIUM,
+    iconSizeOverrideDp: Float? = null,
+    spacerOverrideDp: Float? = null,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val iconSizeDp = labelFontSize.gridIconSizeDp(compact)
+    val iconSizeDp = iconSizeOverrideDp ?: labelFontSize.gridIconSizeDp(compact).toFloat()
     val iconSize: Dp = iconSizeDp.dp
-    val miniIconSize: Dp = ((iconSizeDp - 14) / 2).coerceAtLeast(11).dp
+    val miniIconSize: Dp = ((iconSizeDp - 12f) / 2f).coerceAtLeast(9f).dp
     val shape = RoundedCornerShape(percent = 28)
 
     Column(
@@ -174,11 +176,11 @@ fun HomeGridFolderItem(
         ) {
             val preview = folder.apps.take(4)
             Column(
-                verticalArrangement = Arrangement.spacedBy(2.5.dp, Alignment.CenterVertically),
+                verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(4.dp),
+                modifier = Modifier.padding(3.5.dp),
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(2.5.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     preview.getOrNull(0)?.let {
                         AppIconView(app = it, loadIcon = loadAppIcon, size = miniIconSize, glassStyle = glassIconStyle)
                     } ?: Spacer(modifier = Modifier.size(miniIconSize))
@@ -186,7 +188,7 @@ fun HomeGridFolderItem(
                         AppIconView(app = it, loadIcon = loadAppIcon, size = miniIconSize, glassStyle = glassIconStyle)
                     } ?: Spacer(modifier = Modifier.size(miniIconSize))
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(2.5.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     preview.getOrNull(2)?.let {
                         AppIconView(app = it, loadIcon = loadAppIcon, size = miniIconSize, glassStyle = glassIconStyle)
                     } ?: Spacer(modifier = Modifier.size(miniIconSize))
@@ -197,7 +199,7 @@ fun HomeGridFolderItem(
             }
         }
 
-        Spacer(modifier = Modifier.height(labelFontSize.spacerDp.dp))
+        Spacer(modifier = Modifier.height((spacerOverrideDp ?: labelFontSize.spacerDp).dp))
 
         Text(
             text = folder.name,
