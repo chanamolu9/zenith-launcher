@@ -42,6 +42,15 @@ object SettingsCodec {
         return result
     }
 
+    fun encodeIntMap(map: Map<String, Int>): String =
+        encodeMap(map.mapValues { (_, v) -> v.toString() })
+
+    fun decodeIntMap(encoded: String?): Map<String, Int> =
+        decodeMap(encoded).mapNotNull { (k, v) ->
+            val count = v.toIntOrNull()
+            if (count != null && count > 0) k to count else null
+        }.toMap()
+
     fun encodeNotes(notes: List<QuickNote>): String =
         notes.joinToString(RECORD_SEP.toString()) { note ->
             listOf(

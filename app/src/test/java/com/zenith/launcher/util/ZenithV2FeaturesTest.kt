@@ -122,6 +122,7 @@ class ZenithV2FeaturesTest {
             homeGridColumns = 5,
             activeFocusMode = FocusMode.WORK,
             favoriteKeys = listOf("com.a/Main", "com.b/Main"),
+            launchCounts = mapOf("com.a/Main" to 12, "com.b/Main" to 5),
             hiddenKeys = setOf("com.hidden/Main"),
             customLabels = mapOf("com.a/Main" to "Work \"Mail\""),
             homeOrderKeys = listOf("folder:f1", "app:com.a/Main"),
@@ -141,5 +142,43 @@ class ZenithV2FeaturesTest {
 
         assertNull(LauncherBackupCodec.importFromJson("{ \"unrelated\": true }"))
         assertNull(LauncherBackupCodec.importFromJson("not valid json"))
+    }
+
+    @Test
+    fun `projects most frequently used apps ranked by launch count with recency tiebreak and backfill`() {
+        val apps = listOf(
+            AppInfo("com.maps", "Main", "Maps"),
+            AppInfo("com.chrome", "Main", "Chrome"),
+            AppInfo("com.whatsapp", "Main", "WhatsApp"),
+            AppInfo("com.gmail", "Main", "Gmail"),
+            AppInfo("com.spotify", "Main", "Spotify"),
+            AppInfo("com.phone", "Main", "Phone"),
+        )
+        val settings = LauncherSettings(
+            homeGridColumns = 4,
+            favoriteKeys = listOf("com.phone/Main", "com.maps/Main"),
+            recentKeys = listOf("com.chrome/Main", "com.gmail/Main"),
+            launchCounts = mapOf(
+                "com.whatsapp/Main" to 15,
+                "com.gmail/Main" to 6,
+                "com.chrome/Main" to 6,
+            ),
+        )
+
+        val projected = LauncherStateProjector.project(apps, settings, searchQuery = "")
+        // WhatsApp (15), Chrome (6, more recent than Gmail), Gmail (6), Phone (backfilled from favorites)
+        assertEquals(
+            listOf("WhatsApp", "Chrome", "Gmail", "Phone"),
+            projected.frequentApps.map { it.displayLabel },
+        )
+
+        // Under Work Focus, Social (WhatsApp) is muted from the frequent section too
+        val workProjected = LauncherStateProjector.project(
+            apps,
+            settings.copy(activeFocusMode = FocusMode.WORK),
+            searchQuery = "",
+        )
+        assertTrue("WhatsApp" !in workProjected.frequentApps.map { it.displayLabel })
+        assertEquals("Chrome", workProjected.frequentApps.first().displayLabel)
     }
 }

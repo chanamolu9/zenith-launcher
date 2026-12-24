@@ -57,6 +57,7 @@ data class LauncherUiState(
     val weatherState: WeatherState = WeatherState(),
     val favoriteApps: List<AppInfo> = emptyList(),
     val recentApps: List<AppInfo> = emptyList(),
+    val frequentApps: List<AppInfo> = emptyList(),
     val visibleApps: List<AppInfo> = emptyList(),
     val hiddenApps: List<AppInfo> = emptyList(),
     val renamedApps: List<AppInfo> = emptyList(),
@@ -186,6 +187,7 @@ class LauncherViewModel(
             weatherState = env.weather,
             favoriteApps = projected.favoriteApps,
             recentApps = projected.recentApps,
+            frequentApps = projected.frequentApps,
             visibleApps = projected.visibleApps,
             hiddenApps = projected.hiddenApps,
             renamedApps = projected.renamedApps,
@@ -709,6 +711,7 @@ class LauncherViewModel(
     fun setShowDate(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowDate(enabled) }
     fun setShowBatteryWidget(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowBatteryWidget(enabled) }
     fun setShowQuickNotesWidget(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowQuickNotesWidget(enabled) }
+    fun setShowFrequentAppsDock(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowFrequentAppsDock(enabled) }
     fun setShowNowPlayingPill(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowNowPlayingPill(enabled) }
     fun setShowNotificationDots(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowNotificationDots(enabled) }
     fun setShowRecentAppsInDrawer(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowRecentAppsInDrawer(enabled) }

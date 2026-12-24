@@ -4,12 +4,15 @@ A minimalist, focus-first Android home screen launcher built with **Kotlin**, **
 
 ---
 
-## Highlights (v2.0.2)
+## Highlights (v2.1.0)
 
 ### Living Liquid Glass UI
 - **Dynamic Icon Contour Lenses**: Automatically inspects each app icon's real alpha silhouette (`CIRCLE`, exact measured `SQUIRCLE`, or `FREEFORM`) via [`IconShapeAnalyzer`](app/src/main/java/com/zenith/launcher/util/IconShapeAnalyzer.kt) so Crystal Glass and Frosted Glass rims hug each icon seamlessly with zero stray square boxes.
 - **Tilt-Reactive Specular Optics**: Battery-friendly, foreground-only [`TiltSensorMonitor`](app/src/main/java/com/zenith/launcher/data/TiltSensorMonitor.kt) gently shifts specular highlights across glass rims, icon domes, and weather layers as you tilt your phone.
 - **Spatial Depth & App Switcher Continuity**: Smooth spring animations, Android 12+ backdrop blur, and synchronized wallpaper parallax when opening overlays or switching apps.
+
+### Persistent Most Frequently Used Apps Section
+- **Dedicated Cross-Page Dock**: A translucent Liquid Glass **Frequently Used** section sits right beneath your apps across **all page layouts** (Main Home and Secondary Pages, Grid and List modes), dynamically surfacing your most-launched apps with recency tie-breaking, unread badges, and Focus Mode awareness.
 
 ### Live Animated Weather & 5-Day Forecast
 - **Hybrid NOAA NWS + Open-Meteo Engine**: Combines official **NOAA National Weather Service (`api.weather.gov`)** hyper-local US grid conditions with **Open-Meteo** global data and trace-precipitation sanity checks so animated skies accurately reflect real weather (clear day, starry night with shooting stars, drifting clouds, rain, snow, fog, thunderstorms).

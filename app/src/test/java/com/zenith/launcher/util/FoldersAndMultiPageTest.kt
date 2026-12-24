@@ -81,9 +81,9 @@ class FoldersAndMultiPageTest {
         assertTrue(projected.homePageItems[0] is HomeGridItem.Folder)
         assertEquals("App 03", (projected.homePageItems[1] as HomeGridItem.App).app.displayLabel)
 
-        // Remaining 27 apps (App 04..App 30) split across 2 secondary pages (24 + 3)
+        // Remaining 27 apps (App 04..App 30) split across 2 secondary pages (20 + 7) to leave room for the Frequent Apps section
         assertEquals(2, projected.secondaryPages.size)
-        assertEquals(24, projected.secondaryPages[0].size)
-        assertEquals(3, projected.secondaryPages[1].size)
+        assertEquals(20, projected.secondaryPages[0].size)
+        assertEquals(7, projected.secondaryPages[1].size)
     }
 }

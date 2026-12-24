@@ -338,6 +338,21 @@ fun HomeScreen(
                 }
             }
 
+            // Dedicated Persistent Liquid Glass Section: Most Frequently Used Apps (shown across all pages)
+            if (settings.showFrequentAppsDock && uiState.frequentApps.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                FrequentAppsGlassSection(
+                    apps = uiState.frequentApps,
+                    showIcons = settings.showHomeIcons,
+                    liquidGlassEnabled = glassEnabled,
+                    glassIconStyle = effectiveIconStyle,
+                    unreadCounts = uiState.unreadCounts,
+                    loadAppIcon = loadAppIcon,
+                    onAppClick = onAppClick,
+                    onAppLongClick = onAppLongClick,
+                )
+            }
+
             // Live Now Playing Liquid Glass Pill (appears cleanly above dock when media is active)
             AnimatedVisibility(
                 visible = uiState.nowPlaying != null,
@@ -372,7 +387,7 @@ fun HomeScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             // Grouped Liquid Glass Bottom Dock (Search Pill + App Switcher Orb)
             LiquidGlassBottomDock(
@@ -492,7 +507,7 @@ private fun MainHomePage(
             }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
         // Pinned Favorites & Home Folders (drag-and-drop reorderable + drop-to-folder + cross-page!)
         Box(
@@ -522,7 +537,7 @@ private fun MainHomePage(
                     showIcons = settings.showHomeIcons,
                     glassEnabled = glassEnabled,
                     glassIconStyle = effectiveIconStyle,
-                    verticalSpacingDp = 10,
+                    verticalSpacingDp = 7,
                     unreadCounts = uiState.unreadCounts,
                     canMoveToPrevPage = false,
                     canMoveToNextPage = canMoveToNextPage,

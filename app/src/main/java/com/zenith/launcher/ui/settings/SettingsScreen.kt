@@ -600,6 +600,12 @@ fun SettingsScreen(
                             checked = settings.showQuickNotesWidget,
                             onCheckedChange = viewModel::setShowQuickNotesWidget,
                         )
+                        ToggleRow(
+                            title = "Most Frequently Used Section",
+                            subtitle = "Show a dedicated dock of your top-used apps across all pages",
+                            checked = settings.showFrequentAppsDock,
+                            onCheckedChange = viewModel::setShowFrequentAppsDock,
+                        )
                     }
                 }
 

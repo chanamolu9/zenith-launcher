@@ -14,6 +14,7 @@ data class ProjectedApps(
     val enrichedAllApps: List<AppInfo>,
     val favoriteApps: List<AppInfo>,
     val recentApps: List<AppInfo>,
+    val frequentApps: List<AppInfo>,
     val visibleApps: List<AppInfo>,
     val hiddenApps: List<AppInfo>,
     val renamedApps: List<AppInfo>,
@@ -77,6 +78,38 @@ object LauncherStateProjector {
 
         val visibleFocused = visibleAll.filterNot { it.componentKey in focusSuppressedKeys }
 
+        // Most Frequently Used apps: ranked by descending launch count, tie-broken by recency,
+        // with graceful cold-start backfill from recents -> favorites -> visible apps.
+        val cols = settings.homeGridColumns.coerceIn(3, 5)
+        val frequentLimit = cols.coerceIn(4, 5)
+        val recentRankMap = settings.recentKeys.withIndex().associate { (idx, k) -> k to idx }
+        val frequentApps = buildList {
+            val addedKeys = mutableSetOf<String>()
+            val rankedByUsage = visibleFocused
+                .filter { (settings.launchCounts[it.componentKey] ?: 0) > 0 }
+                .sortedWith(
+                    compareByDescending<AppInfo> { settings.launchCounts[it.componentKey] ?: 0 }
+                        .thenBy { recentRankMap[it.componentKey] ?: Int.MAX_VALUE }
+                        .thenBy { it.displayLabel.lowercase() }
+                )
+            for (app in rankedByUsage) {
+                if (size >= frequentLimit) break
+                if (addedKeys.add(app.componentKey)) add(app)
+            }
+            for (app in recents) {
+                if (size >= frequentLimit) break
+                if (addedKeys.add(app.componentKey)) add(app)
+            }
+            for (app in favorites) {
+                if (size >= frequentLimit) break
+                if (addedKeys.add(app.componentKey)) add(app)
+            }
+            for (app in visibleFocused) {
+                if (size >= frequentLimit) break
+                if (addedKeys.add(app.componentKey)) add(app)
+            }
+        }
+
         val hidden = enriched
             .filter { it.isHidden }
             .sortedBy { it.displayLabel.lowercase() }
@@ -127,8 +160,7 @@ object LauncherStateProjector {
             items = secondaryFolders + overflowApps,
             orderKeys = settings.secondaryOrderKeys,
         )
-        val cols = settings.homeGridColumns.coerceIn(3, 5)
-        val itemsPerSecondaryPage = cols * 6
+        val itemsPerSecondaryPage = cols * 5
         val secondaryPages = if (settings.multiPageHomeEnabled && allSecondaryItems.isNotEmpty()) {
             allSecondaryItems.chunked(itemsPerSecondaryPage)
         } else {
@@ -158,6 +190,7 @@ object LauncherStateProjector {
             enrichedAllApps = enriched,
             favoriteApps = favorites,
             recentApps = recents,
+            frequentApps = frequentApps,
             visibleApps = visibleAll,
             hiddenApps = hidden,
             renamedApps = renamed,

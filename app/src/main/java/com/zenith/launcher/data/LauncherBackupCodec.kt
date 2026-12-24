@@ -40,6 +40,7 @@ object LauncherBackupCodec {
         sb.append("  \"showDate\": ").append(settings.showDate).append(",\n")
         sb.append("  \"showBatteryWidget\": ").append(settings.showBatteryWidget).append(",\n")
         sb.append("  \"showQuickNotesWidget\": ").append(settings.showQuickNotesWidget).append(",\n")
+        sb.append("  \"showFrequentAppsDock\": ").append(settings.showFrequentAppsDock).append(",\n")
         sb.append("  \"showNowPlayingPill\": ").append(settings.showNowPlayingPill).append(",\n")
         sb.append("  \"showNotificationDots\": ").append(settings.showNotificationDots).append(",\n")
         sb.append("  \"showRecentAppsInDrawer\": ").append(settings.showRecentAppsInDrawer).append(",\n")
@@ -57,6 +58,7 @@ object LauncherBackupCodec {
         sb.append("  \"swipeRightAction\": ").append(q(settings.swipeRightAction.name)).append(",\n")
         sb.append("  \"doubleTapAction\": ").append(q(settings.doubleTapAction.name)).append(",\n")
         sb.append("  \"favoriteKeys\": ").append(strList(settings.favoriteKeys)).append(",\n")
+        sb.append("  \"launchCounts\": ").append(intMap(settings.launchCounts)).append(",\n")
         sb.append("  \"hiddenKeys\": ").append(strList(settings.hiddenKeys.toList())).append(",\n")
         sb.append("  \"homeOrderKeys\": ").append(strList(settings.homeOrderKeys)).append(",\n")
         sb.append("  \"secondaryOrderKeys\": ").append(strList(settings.secondaryOrderKeys)).append(",\n")
@@ -89,6 +91,7 @@ object LauncherBackupCodec {
             showDate = (root["showDate"] as? Boolean) ?: defaults.showDate,
             showBatteryWidget = (root["showBatteryWidget"] as? Boolean) ?: defaults.showBatteryWidget,
             showQuickNotesWidget = (root["showQuickNotesWidget"] as? Boolean) ?: defaults.showQuickNotesWidget,
+            showFrequentAppsDock = (root["showFrequentAppsDock"] as? Boolean) ?: defaults.showFrequentAppsDock,
             showNowPlayingPill = (root["showNowPlayingPill"] as? Boolean) ?: defaults.showNowPlayingPill,
             showNotificationDots = (root["showNotificationDots"] as? Boolean) ?: defaults.showNotificationDots,
             showRecentAppsInDrawer = (root["showRecentAppsInDrawer"] as? Boolean) ?: defaults.showRecentAppsInDrawer,
@@ -108,6 +111,12 @@ object LauncherBackupCodec {
             doubleTapAction = (root["doubleTapAction"] as? String).enumOr(defaults.doubleTapAction),
             favoriteKeys = (root["favoriteKeys"] as? List<*>)?.filterIsInstance<String>() ?: defaults.favoriteKeys,
             recentKeys = emptyList(),
+            launchCounts = (root["launchCounts"] as? Map<*, *>)
+                ?.mapNotNull { (k, v) ->
+                    val count = (v as? Number)?.toInt()
+                    if (k is String && count != null && count > 0) k to count else null
+                }
+                ?.toMap() ?: defaults.launchCounts,
             hiddenKeys = (root["hiddenKeys"] as? List<*>)?.filterIsInstance<String>()?.toSet() ?: defaults.hiddenKeys,
             customLabels = (root["customLabels"] as? Map<*, *>)
                 ?.mapNotNull { (k, v) -> if (k is String && v is String) k to v else null }
@@ -171,6 +180,11 @@ object LauncherBackupCodec {
     private fun strMap(map: Map<String, String>): String =
         map.entries.joinToString(prefix = "{", postfix = "}", separator = ", ") { (k, v) ->
             "${q(k)}: ${q(v)}"
+        }
+
+    private fun intMap(map: Map<String, Int>): String =
+        map.entries.joinToString(prefix = "{", postfix = "}", separator = ", ") { (k, v) ->
+            "${q(k)}: $v"
         }
 
     private fun foldersJson(folders: List<AppFolder>): String =

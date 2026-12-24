@@ -2,6 +2,11 @@
 
 All notable changes to **Zenith Launcher** are documented in this file.
 
+## [2.1.0] - 2026-12-24
+### Added
+- **Most Frequently Used Apps Section**: Dedicated Liquid Glass tray pinned beneath the Home & Secondary page grids across all page layouts, dynamically ranking your top-used apps by launch frequency with recency tie-breaking, unread dots, Focus Mode awareness, and Settings toggle.
+- Persisted per-app launch frequency tracking (`launchCounts`) with full JSON Backup & Restore support.
+
 ## [2.0.2] - 2026-12-24
 ### Fixed
 - Upgraded live weather engine to a hybrid **NOAA NWS (`api.weather.gov`) + Open-Meteo** pipeline for accurate hyper-local US conditions (eliminating false Snow/Drizzle animations under cold overcast skies).

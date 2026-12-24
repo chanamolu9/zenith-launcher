@@ -51,6 +51,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val SHOW_DATE = booleanPreferencesKey("show_date")
         val SHOW_BATTERY_WIDGET = booleanPreferencesKey("show_battery_widget")
         val SHOW_QUICK_NOTES_WIDGET = booleanPreferencesKey("show_quick_notes_widget")
+        val SHOW_FREQUENT_APPS_DOCK = booleanPreferencesKey("show_frequent_apps_dock")
         val SHOW_NOW_PLAYING_PILL = booleanPreferencesKey("show_now_playing_pill")
         val SHOW_NOTIFICATION_DOTS = booleanPreferencesKey("show_notification_dots")
         val SHOW_RECENT_APPS_IN_DRAWER = booleanPreferencesKey("show_recent_apps_in_drawer")
@@ -69,6 +70,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val DOUBLE_TAP_ACTION = stringPreferencesKey("double_tap_action")
         val FAVORITE_KEYS = stringPreferencesKey("favorite_keys")
         val RECENT_KEYS = stringPreferencesKey("recent_keys")
+        val LAUNCH_COUNTS = stringPreferencesKey("launch_counts")
         val HIDDEN_KEYS = stringPreferencesKey("hidden_keys")
         val CUSTOM_LABELS = stringPreferencesKey("custom_labels")
         val QUICK_NOTES = stringPreferencesKey("quick_notes")
@@ -98,6 +100,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
                 showDate = prefs[Keys.SHOW_DATE] ?: true,
                 showBatteryWidget = prefs[Keys.SHOW_BATTERY_WIDGET] ?: true,
                 showQuickNotesWidget = prefs[Keys.SHOW_QUICK_NOTES_WIDGET] ?: true,
+                showFrequentAppsDock = prefs[Keys.SHOW_FREQUENT_APPS_DOCK] ?: true,
                 showNowPlayingPill = prefs[Keys.SHOW_NOW_PLAYING_PILL] ?: true,
                 showNotificationDots = prefs[Keys.SHOW_NOTIFICATION_DOTS] ?: true,
                 showRecentAppsInDrawer = prefs[Keys.SHOW_RECENT_APPS_IN_DRAWER] ?: true,
@@ -116,6 +119,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
                 doubleTapAction = prefs[Keys.DOUBLE_TAP_ACTION].toEnumOrDefault(GestureAction.LOCK_SCREEN),
                 favoriteKeys = SettingsCodec.decodeList(prefs[Keys.FAVORITE_KEYS]),
                 recentKeys = SettingsCodec.decodeList(prefs[Keys.RECENT_KEYS]),
+                launchCounts = SettingsCodec.decodeIntMap(prefs[Keys.LAUNCH_COUNTS]),
                 hiddenKeys = SettingsCodec.decodeList(prefs[Keys.HIDDEN_KEYS]).toSet(),
                 customLabels = SettingsCodec.decodeMap(prefs[Keys.CUSTOM_LABELS]),
                 quickNotes = SettingsCodec.decodeNotes(prefs[Keys.QUICK_NOTES]),
@@ -142,6 +146,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     suspend fun setShowDate(enabled: Boolean) = editPref { it[Keys.SHOW_DATE] = enabled }
     suspend fun setShowBatteryWidget(enabled: Boolean) = editPref { it[Keys.SHOW_BATTERY_WIDGET] = enabled }
     suspend fun setShowQuickNotesWidget(enabled: Boolean) = editPref { it[Keys.SHOW_QUICK_NOTES_WIDGET] = enabled }
+    suspend fun setShowFrequentAppsDock(enabled: Boolean) = editPref { it[Keys.SHOW_FREQUENT_APPS_DOCK] = enabled }
     suspend fun setShowNowPlayingPill(enabled: Boolean) = editPref { it[Keys.SHOW_NOW_PLAYING_PILL] = enabled }
     suspend fun setShowNotificationDots(enabled: Boolean) = editPref { it[Keys.SHOW_NOTIFICATION_DOTS] = enabled }
     suspend fun setShowRecentAppsInDrawer(enabled: Boolean) = editPref { it[Keys.SHOW_RECENT_APPS_IN_DRAWER] = enabled }
@@ -154,11 +159,15 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     suspend fun setAutoLaunchSingleResult(enabled: Boolean) = editPref { it[Keys.AUTO_LAUNCH_SINGLE] = enabled }
     suspend fun setActiveFocusMode(mode: FocusMode) = editPref { it[Keys.ACTIVE_FOCUS_MODE] = mode.name }
 
-    suspend fun recordAppLaunch(componentKey: String, maxRecents: Int = 8) = editPref { prefs ->
+    suspend fun recordAppLaunch(componentKey: String, maxRecents: Int = 12) = editPref { prefs ->
         val list = SettingsCodec.decodeList(prefs[Keys.RECENT_KEYS]).toMutableList()
         list.remove(componentKey)
         list.add(0, componentKey)
         prefs[Keys.RECENT_KEYS] = SettingsCodec.encodeList(list.take(maxRecents))
+
+        val counts = SettingsCodec.decodeIntMap(prefs[Keys.LAUNCH_COUNTS]).toMutableMap()
+        counts[componentKey] = (counts[componentKey] ?: 0) + 1
+        prefs[Keys.LAUNCH_COUNTS] = SettingsCodec.encodeIntMap(counts)
     }
 
     suspend fun setSwipeUpAction(action: GestureAction) = editPref { it[Keys.SWIPE_UP_ACTION] = action.name }
@@ -368,6 +377,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         prefs[Keys.SHOW_DATE] = backup.showDate
         prefs[Keys.SHOW_BATTERY_WIDGET] = backup.showBatteryWidget
         prefs[Keys.SHOW_QUICK_NOTES_WIDGET] = backup.showQuickNotesWidget
+        prefs[Keys.SHOW_FREQUENT_APPS_DOCK] = backup.showFrequentAppsDock
         prefs[Keys.SHOW_NOW_PLAYING_PILL] = backup.showNowPlayingPill
         prefs[Keys.SHOW_NOTIFICATION_DOTS] = backup.showNotificationDots
         prefs[Keys.SHOW_RECENT_APPS_IN_DRAWER] = backup.showRecentAppsInDrawer
@@ -385,6 +395,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         prefs[Keys.SWIPE_RIGHT_ACTION] = backup.swipeRightAction.name
         prefs[Keys.DOUBLE_TAP_ACTION] = backup.doubleTapAction.name
         prefs[Keys.FAVORITE_KEYS] = SettingsCodec.encodeList(backup.favoriteKeys)
+        prefs[Keys.LAUNCH_COUNTS] = SettingsCodec.encodeIntMap(backup.launchCounts)
         prefs[Keys.HIDDEN_KEYS] = SettingsCodec.encodeList(backup.hiddenKeys.toList())
         prefs[Keys.CUSTOM_LABELS] = SettingsCodec.encodeMap(backup.customLabels)
         prefs[Keys.QUICK_NOTES] = SettingsCodec.encodeNotes(backup.quickNotes)
