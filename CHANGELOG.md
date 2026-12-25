@@ -2,6 +2,11 @@
 
 All notable changes to **Zenith Launcher** are documented in this file.
 
+## [3.0.3] - 2026-12-25
+### Fixed & Polished
+- **Smooth Animations & Reactive Touch**: Added `animateItem()` placement transitions and `reactiveGlassTouch` feedback across App Drawer notification pill, Reply Assistant tile, Work Profile filter row, and Focus banner; added smooth `AnimatedVisibility` enter/exit transitions on the Weather sheet location prompt and App Actions inline notification preview card.
+- **CI Node 24 Upgrade**: Upgraded `.github/workflows/release-apk.yml` from `actions/checkout@v4` & `actions/setup-java@v4` to `actions/checkout@v6` & `actions/setup-java@v5` to eliminate Node 20 deprecation warnings.
+
 ## [3.0.2] - 2026-12-25
 ### Removed
 - **Custom Control Center & App Switcher Overlays**: Deleted unused `ControlCenterOverlay.kt` and `AppSwitcherOverlay.kt` (~2,041 lines), removed the `CC` dock orb, removed the dead *"Zenith Control Center"* and *"Custom App Switcher"* toggles from Settings (DataStore keys kept intact for backup compatibility), and removed the unused `controlCenterNowPlaying` state field from `LauncherViewModel`.

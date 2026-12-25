@@ -346,6 +346,7 @@ fun AppDrawerScreen(
                                         tint = MaterialTheme.colorScheme.primary,
                                         enabled = uiState.settings.liquidGlassEnabled,
                                         modifier = Modifier
+                                            .animateItem()
                                             .fillMaxWidth()
                                             .padding(bottom = 10.dp)
                                             .clip(com.zenith.launcher.ui.theme.ZenithShapes.Pill)
@@ -397,9 +398,11 @@ fun AppDrawerScreen(
                                         prominence = LiquidGlassProminence.SUBTLE,
                                         enabled = uiState.settings.liquidGlassEnabled,
                                         modifier = Modifier
+                                            .animateItem()
                                             .fillMaxWidth()
                                             .padding(bottom = 8.dp)
                                             .clip(RoundedCornerShape(16.dp))
+                                            .reactiveGlassTouch(pressedScale = 0.97f, glowColor = MaterialTheme.colorScheme.primary)
                                             .clickable {
                                                 keyboardController?.hide()
                                                 onOpenReplyAssistant()
@@ -444,6 +447,7 @@ fun AppDrawerScreen(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier
+                                            .animateItem()
                                             .fillMaxWidth()
                                             .padding(bottom = 8.dp),
                                     ) {
@@ -475,8 +479,11 @@ fun AppDrawerScreen(
                                         tint = MaterialTheme.colorScheme.primary,
                                         enabled = uiState.settings.liquidGlassEnabled,
                                         modifier = Modifier
+                                            .animateItem()
                                             .fillMaxWidth()
                                             .padding(bottom = 10.dp)
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .reactiveGlassTouch(pressedScale = 0.97f, glowColor = MaterialTheme.colorScheme.primary)
                                             .clickable(onClick = onClearFocusMode),
                                     ) {
                                         Row(
