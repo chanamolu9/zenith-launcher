@@ -1,14 +1,12 @@
 {
   "versionCode": 27,
   "versionName": "2.10.3",
-  "apkUrl": "https://drive.usercontent.google.com/download?id=1TLMJyhR2v2HEVBH736cy0jNRdI89c-6b&export=download&confirm=t",
-  "fallbackWebUrl": "https://drive.google.com/file/d/1TLMJyhR2v2HEVBH736cy0jNRdI89c-6b/view",
-  "sha256": "3daea12c01135db44396c9618ddd0af19c750e55eca05e6cdf077ca6cb6817cb",
+  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v2.10.3/ZenithLauncher-v2.10.3.apk",
+  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v2.10.3",
+  "sha256": "87194f6a372afda871a5730bc9477fac807a35ea2854a9c18ffaff0b6a9b1cc7",
   "fileSizeBytes": 18329452,
-  "publishedAt": "2026-12-25T13:43:23Z",
+  "publishedAt": "2026-12-25T13:47:17Z",
   "changelog": [
-    "Silky 120Hz Home-to-App-Pages swipe: eliminated 50+ per-frame Rect allocations and Compose state invalidations inside onGloballyPositioned",
-    "Zero-interference touch & gesture locking: reactiveGlassTouch releases immediately past drag slop, horizontal swipes never fight vertical Home gestures, and pagerState.currentPage is isolated so crossing the 50% page boundary never recomposes HomeScreen",
-    "Responsive 0.25f spring fling on HorizontalPager, zero per-frame Brush allocations in AppIconView, and Frame-0 synchronous icon memory cache (320 icons) with background pre-warming"
+    "v2.10.3: Silky 120Hz horizontal page swipes, zero per-frame icon allocations & Frame-0 icon cache"
   ]
 }
