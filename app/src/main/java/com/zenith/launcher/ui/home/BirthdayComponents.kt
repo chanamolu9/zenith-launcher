@@ -623,6 +623,14 @@ fun SendBirthdayWishDialog(
     onDismiss: () -> Unit,
     todaysBirthdays: List<ContactBirthday> = emptyList(),
     onSelectBirthdayContact: (ContactBirthday) -> Unit = {},
+    availableMessagingApps: List<com.zenith.launcher.data.BirthdayMessagingApp> = emptyList(),
+    defaultChannel: String = BirthdayEngine.CHANNEL_SMS_AUTO,
+    onSelectChannel: (String) -> Unit = {},
+    onSendViaChannel: (message: String, channelId: String) -> Unit = { msg, ch ->
+        if (ch == BirthdayEngine.CHANNEL_SMS_AUTO) onSendSms(msg)
+        else if (ch == "com.whatsapp") onSendWhatsApp(msg)
+        else onShareWish(msg)
+    },
     autoSendSms: Boolean = true,
     hasSmsPermission: Boolean = false,
     canScheduleExactAlarms: Boolean = true,
@@ -639,6 +647,34 @@ fun SendBirthdayWishDialog(
         mutableStateOf(initialMessage)
     }
     var showTimePicker by remember { mutableStateOf(false) }
+
+    val messagingOptions = remember(availableMessagingApps) {
+        if (availableMessagingApps.isNotEmpty()) {
+            availableMessagingApps
+        } else {
+            listOf(
+                com.zenith.launcher.data.BirthdayMessagingApp(
+                    id = BirthdayEngine.CHANNEL_SMS_AUTO,
+                    label = "SMS (Auto)",
+                    packageName = null,
+                    supportsAutoSend = true,
+                ),
+                com.zenith.launcher.data.BirthdayMessagingApp(
+                    id = "com.whatsapp",
+                    label = "WhatsApp",
+                    packageName = "com.whatsapp",
+                    supportsAutoSend = false,
+                ),
+            )
+        }
+    }
+    val initialChannel = (contact.preferredChannel ?: defaultChannel).ifBlank { BirthdayEngine.CHANNEL_SMS_AUTO }
+    var selectedChannel by remember(contact.contactId, contact.preferredChannel, defaultChannel) {
+        mutableStateOf(initialChannel)
+    }
+    val selectedApp = messagingOptions.firstOrNull { it.id == selectedChannel }
+        ?: messagingOptions.first()
+    val isSmsAutoSelected = selectedApp.id == BirthdayEngine.CHANNEL_SMS_AUTO
 
     val effectiveHour = contact.customWishHour ?: defaultWishHour
     val effectiveMinute = contact.customWishMinute ?: defaultWishMinute
@@ -714,7 +750,7 @@ fun SendBirthdayWishDialog(
                     val isDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Birthday SMS sent to $firstName this year",
+                        text = "Birthday wish sent to $firstName this year",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = if (isDarkSurface) Color(0xFF6EE7B7) else Color(0xFF047857),
@@ -752,95 +788,139 @@ fun SendBirthdayWishDialog(
                 )
             }
 
-            // Auto-Send SMS Switch & Permission Guidance
+            // Selectable Messaging App Picker (dynamically populated from installed apps)
             Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
                     .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.07f))
                     .padding(horizontal = 12.dp, vertical = 10.dp),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth(),
+                Text(
+                    text = "Messaging App",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.AutoAwesome,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(19.dp),
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Auto-Send SMS Automatically",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
-                        Text(
-                            text = when {
-                                !hasPhone -> "No phone number saved for $firstName"
-                                !autoSendSms -> "Off — reminder notification only"
-                                !hasSmsPermission -> "Tap below to allow automatic SMS"
-                                else -> "Texts $firstName automatically at $formattedTime"
+                    messagingOptions.forEach { app ->
+                        val isSelected = app.id == selectedApp.id
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = {
+                                selectedChannel = app.id
+                                onSelectChannel(app.id)
                             },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            label = { Text(app.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         )
                     }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Switch(
-                        checked = autoSendSms,
-                        onCheckedChange = { enabled ->
-                            onToggleAutoSendSms(enabled)
-                            if (enabled && !hasSmsPermission) {
-                                onRequestSmsPermission()
-                            }
-                        },
-                    )
                 }
+                Text(
+                    text = if (isSmsAutoSelected) {
+                        "SMS (Auto) sends automatically at $formattedTime without popups."
+                    } else {
+                        "Opens ${selectedApp.label} pre-filled with your wish (and reminds you at $formattedTime)."
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
 
-                if (autoSendSms && hasPhone && !hasSmsPermission) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.22f))
-                            .clickable(onClick = onRequestSmsPermission)
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
+            // Auto-Send SMS Switch & Permission Guidance (shown when SMS Auto is selected)
+            if (isSmsAutoSelected) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.07f))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(
-                            text = "Grant SMS Permission to Auto-Send",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(19.dp),
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Auto-Send SMS Automatically",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
+                            Text(
+                                text = when {
+                                    !hasPhone -> "No phone number saved for $firstName"
+                                    !autoSendSms -> "Off — reminder notification only"
+                                    !hasSmsPermission -> "Tap below to allow automatic SMS"
+                                    else -> "Texts $firstName automatically at $formattedTime"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Switch(
+                            checked = autoSendSms,
+                            onCheckedChange = { enabled ->
+                                onToggleAutoSendSms(enabled)
+                                if (enabled && !hasSmsPermission) {
+                                    onRequestSmsPermission()
+                                }
+                            },
                         )
                     }
-                } else if (autoSendSms && hasPhone && hasSmsPermission && !canScheduleExactAlarms) {
-                    val isDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFFF59E0B).copy(alpha = if (isDarkSurface) 0.18f else 0.14f))
-                            .clickable(onClick = onOpenExactAlarmSettings)
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                    ) {
-                        Text(
-                            text = "Allow Exact Alarms so $formattedTime sends on the dot",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (isDarkSurface) Color(0xFFFBBF24) else Color(0xFFB45309),
-                        )
+
+                    if (autoSendSms && hasPhone && !hasSmsPermission) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.22f))
+                                .clickable(onClick = onRequestSmsPermission)
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                        ) {
+                            Text(
+                                text = "Grant SMS Permission to Auto-Send",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    } else if (autoSendSms && hasPhone && hasSmsPermission && !canScheduleExactAlarms) {
+                        val isDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFFF59E0B).copy(alpha = if (isDarkSurface) 0.18f else 0.14f))
+                                .clickable(onClick = onOpenExactAlarmSettings)
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                        ) {
+                            Text(
+                                text = "Allow Exact Alarms so $formattedTime sends on the dot",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isDarkSurface) Color(0xFFFBBF24) else Color(0xFFB45309),
+                            )
+                        }
                     }
                 }
             }
 
-            // Selectable Time to Auto-Send Birthday Wishes (with clean spacing before time badge)
+            // Selectable Time to Auto-Send / Remind Birthday Wishes
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -859,7 +939,7 @@ fun SendBirthdayWishDialog(
                 Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (autoSendSms && hasPhone) "Auto-Send Time" else "Wish Reminder Time",
+                        text = if (isSmsAutoSelected && autoSendSms && hasPhone) "Auto-Send Time" else "Wish Reminder Time",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onBackground,
@@ -881,9 +961,9 @@ fun SendBirthdayWishDialog(
                 )
             }
 
-            // Balanced 2x2 Instant Action Grid (no orphan buttons!)
+            // Primary Send button using the selected messaging app + quick Call & Other Apps
             Text(
-                text = if (hasSmsPermission && hasPhone) "Send Instant Wish" else "Send Wish Now",
+                text = "Send Wish Now",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
             )
@@ -891,34 +971,22 @@ fun SendBirthdayWishDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    if (hasPhone) {
-                        BirthdayActionTile(
-                            label = if (hasSmsPermission) {
-                                if (sentThisYear) "Resend SMS" else "Send SMS Now"
-                            } else {
-                                "Text / SMS"
-                            },
-                            icon = if (hasSmsPermission) Icons.AutoMirrored.Rounded.Send else Icons.Rounded.Sms,
-                            primary = true,
-                            onClick = {
-                                if (messageModified) onSaveCustomMessage(message.trim())
-                                onSendSms(message.trim())
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    BirthdayActionTile(
-                        label = "WhatsApp",
-                        icon = Icons.AutoMirrored.Rounded.Chat,
-                        primary = !hasPhone,
-                        onClick = { onSendWhatsApp(message.trim()) },
-                        modifier = Modifier.weight(1f),
-                    )
+                val primaryLabel = when {
+                    isSmsAutoSelected && hasPhone && hasSmsPermission ->
+                        if (sentThisYear) "Resend SMS" else "Send SMS Now"
+                    isSmsAutoSelected -> "Send via SMS"
+                    else -> "Send via ${selectedApp.label}"
                 }
+                BirthdayActionTile(
+                    label = primaryLabel,
+                    icon = if (isSmsAutoSelected) Icons.AutoMirrored.Rounded.Send else Icons.AutoMirrored.Rounded.Chat,
+                    primary = true,
+                    onClick = {
+                        if (messageModified) onSaveCustomMessage(message.trim())
+                        onSendViaChannel(message.trim(), selectedApp.id)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth(),
@@ -933,10 +1001,13 @@ fun SendBirthdayWishDialog(
                         )
                     }
                     BirthdayActionTile(
-                        label = "Share",
+                        label = "Other Apps…",
                         icon = Icons.Rounded.Share,
                         primary = false,
-                        onClick = { onShareWish(message.trim()) },
+                        onClick = {
+                            if (messageModified) onSaveCustomMessage(message.trim())
+                            onShareWish(message.trim())
+                        },
                         modifier = Modifier.weight(1f),
                     )
                 }

@@ -2,6 +2,11 @@
 
 All notable changes to **Zenith Launcher** are documented in this file.
 
+## [3.0.1] - 2026-12-25
+### Added
+- **Selectable Messaging App for Birthday Wishes**: Dynamically detects installed messaging apps on your phone (`SMS (Auto)`, WhatsApp, WhatsApp Business, Google Messages, Samsung Messages, Telegram, Signal, Messenger, Instagram, Viber, Snapchat, Discord, Microsoft Teams, Slack, Gmail, Outlook, plus any installed SMS app). Choose a **Default Messaging App** in **Settings → Birthdays & Wishes** or override per contact right inside the **Send Birthday Wish** dialog — tapping Send launches that exact app pre-filled with the contact and wish message, and scheduled alarms display `"Send via <App>"` for third-party chat apps while preserving silent background auto-sending for contacts set to `SMS (Auto)`.
+- **Android 13–16 Restricted SMS Settings Guide**: When Android silently auto-denies `SEND_SMS` on sideloaded APKs, Zenith now opens a helpful Liquid Glass guide dialog with a 1-tap **Open App Info** button walking through `⋮ → Allow restricted settings → Permissions → SMS → Allow`.
+
 ## [3.0.0] - 2026-12-25
 ### Flagship New Features
 - **Context-Aware Conversation Assistant & Grammar Polisher**: Opt-in `AccessibilityService` reader for allow-listed messaging apps + `ACTION_SEND` Share-to-Launcher support (text & screenshots), pluggable `MessageAssistantEngine` (`MockMessageAssistantEngine` offline + Keystore AES-256-GCM encrypted Gemini API provider), draggable `SYSTEM_ALERT_WINDOW` floating bubble & compact Assistant Card (`Replace Text`, `Copy`, `Regenerate`, tone selector chips, inline word diff), strict password-field & banking/auth exclusion, zero persistent chat logging, and a 1-tap *Polish / Draft from Screenshot* quick tile in the App Drawer.

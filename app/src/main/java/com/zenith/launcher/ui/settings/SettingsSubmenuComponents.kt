@@ -1409,6 +1409,7 @@ internal fun NotifsMediaSearchSubmenu(
 // =========================================================================
 // SUBMENU — BIRTHDAYS & WISHES (Preserves all v2.6.0 features in Figma style)
 // =========================================================================
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BirthdaysSubmenu(
     uiState: LauncherUiState,
@@ -1440,7 +1441,7 @@ internal fun BirthdaysSubmenu(
         SettingsInlineSwitchRow(
             title = "Auto-Send Birthday SMS",
             subtitle = if (uiState.hasSmsPermission) {
-                "Automatically sends SMS at each contact's scheduled time"
+                "Automatically sends SMS when a contact's app is set to SMS (Auto)"
             } else {
                 "Grant SMS permission below to auto-send without popups"
             },
@@ -1452,6 +1453,28 @@ internal fun BirthdaysSubmenu(
                 }
             },
         )
+
+        if (uiState.birthdayMessagingApps.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(2.dp))
+            SettingsMicroHeader("Default Messaging App")
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                uiState.birthdayMessagingApps.forEach { app ->
+                    SettingsPillChip(
+                        label = app.label,
+                        selected = settings.birthdayDefaultChannel == app.id,
+                        onClick = { viewModel.setBirthdayDefaultChannel(app.id) },
+                    )
+                }
+            }
+            Text(
+                text = "You can also pick a different messaging app per contact when tapping Wish.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
 
         if (!uiState.hasContactsPermission) {
             SettingsPillChip(
@@ -1524,6 +1547,11 @@ internal fun BirthdaysSubmenu(
                         use24Hour = settings.use24HourClock,
                     )
                     val sentThisYear = contact.isSentInYear()
+                    val effectiveChannel = (contact.preferredChannel ?: settings.birthdayDefaultChannel)
+                        .ifBlank { BirthdayEngine.CHANNEL_SMS_AUTO }
+                    val channelLabel = uiState.birthdayMessagingApps
+                        .firstOrNull { it.id == effectiveChannel }?.label
+                        ?: if (effectiveChannel == BirthdayEngine.CHANNEL_SMS_AUTO) "SMS" else "App"
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
@@ -1560,10 +1588,10 @@ internal fun BirthdaysSubmenu(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            val scheduleLabel = if (settings.birthdayAutoSendSms && !contact.phoneNumber.isNullOrBlank()) {
-                                "Auto-SMS at $wishTime"
-                            } else {
-                                "Wish at $wishTime"
+                            val scheduleLabel = when {
+                                effectiveChannel != BirthdayEngine.CHANNEL_SMS_AUTO -> "$channelLabel at $wishTime"
+                                settings.birthdayAutoSendSms && !contact.phoneNumber.isNullOrBlank() -> "Auto-SMS at $wishTime"
+                                else -> "Wish at $wishTime"
                             }
                             Text(
                                 text = "${BirthdayEngine.formatMonthDay(contact.month, contact.day)} · ${

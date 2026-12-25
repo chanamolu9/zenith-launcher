@@ -158,12 +158,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val showRestrictedSmsGuideFlow = MutableStateFlow(false)
+
     private val smsPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
         viewModel.refreshBirthdays()
         if (granted) {
+            showRestrictedSmsGuideFlow.value = false
             viewModel.showToastMessage("Auto-Send Birthday SMS enabled!")
+        } else if (!shouldShowRequestPermissionRationale(Manifest.permission.SEND_SMS)) {
+            showRestrictedSmsGuideFlow.value = true
         } else {
             viewModel.showToastMessage("SMS permission denied — Birthday reminders will still notify you")
         }
@@ -300,6 +305,8 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
+            val showRestrictedSmsGuide by showRestrictedSmsGuideFlow.collectAsStateWithLifecycle()
+
             LaunchedEffect(
                 uiState.settings.contactBirthdaysEnabled,
                 uiState.settings.birthdayAutoSendSms,
@@ -307,6 +314,8 @@ class MainActivity : ComponentActivity() {
                 uiState.settings.birthdayWishMinute,
                 uiState.settings.contactBirthdayWishTimes,
                 uiState.settings.contactBirthdayMessages,
+                uiState.settings.birthdayDefaultChannel,
+                uiState.settings.contactBirthdayChannels,
                 uiState.settings.birthdayWishSentYears,
                 uiState.hasSmsPermission,
                 uiState.contactBirthdays,
@@ -319,6 +328,8 @@ class MainActivity : ComponentActivity() {
                     defaultMinute = uiState.settings.birthdayWishMinute,
                     customWishTimes = uiState.settings.contactBirthdayWishTimes,
                     customWishMessages = uiState.settings.contactBirthdayMessages,
+                    defaultChannel = uiState.settings.birthdayDefaultChannel,
+                    customWishChannels = uiState.settings.contactBirthdayChannels,
                     sentYearsFromSettings = uiState.settings.birthdayWishSentYears,
                     contacts = uiState.contactBirthdays,
                 )
@@ -330,6 +341,8 @@ class MainActivity : ComponentActivity() {
                     defaultHour = uiState.settings.birthdayWishHour,
                     defaultMinute = uiState.settings.birthdayWishMinute,
                     customWishMessages = uiState.settings.contactBirthdayMessages,
+                    defaultChannel = uiState.settings.birthdayDefaultChannel,
+                    customWishChannels = uiState.settings.contactBirthdayChannels,
                     sentYearsFromSettings = uiState.settings.birthdayWishSentYears,
                 )
                 val thisYear = com.zenith.launcher.util.BirthdayEngine.currentYear()
@@ -363,6 +376,8 @@ class MainActivity : ComponentActivity() {
                     isWindowFocused = isWindowFocused,
                     tiltState = tiltState,
                     homeResetSignal = homeResetSignal,
+                    showRestrictedSmsGuide = showRestrictedSmsGuide,
+                    onDismissRestrictedSmsGuide = { showRestrictedSmsGuideFlow.value = false },
                     onWallpaperZoomChanged = ::updateWallpaperZoom,
                     onWindowBlurChanged = ::updateWindowBackdropBlur,
                     onRequestLocationPermission = {
@@ -666,6 +681,8 @@ private fun ZenithLauncherRoot(
     isWindowFocused: Boolean,
     tiltState: androidx.compose.runtime.State<Offset>,
     homeResetSignal: Int,
+    showRestrictedSmsGuide: Boolean,
+    onDismissRestrictedSmsGuide: () -> Unit,
     onWallpaperZoomChanged: (Float) -> Unit,
     onWindowBlurChanged: (Int) -> Unit,
     onRequestLocationPermission: () -> Unit,
@@ -1387,7 +1404,7 @@ private fun ZenithLauncherRoot(
         )
     }
 
-    // Contact Birthday Wish submenu (auto-send SMS + custom message + selectable time + WhatsApp/Call/Share)
+    // Contact Birthday Wish submenu (selectable messaging app + auto-send SMS + custom message + time)
     uiState.selectedBirthdayForWish?.let { birthdayContact ->
         com.zenith.launcher.ui.home.SendBirthdayWishDialog(
             contact = birthdayContact,
@@ -1397,6 +1414,14 @@ private fun ZenithLauncherRoot(
             liquidGlassEnabled = glassEnabled,
             todaysBirthdays = uiState.todaysBirthdays,
             onSelectBirthdayContact = viewModel::openBirthdayWishDialog,
+            availableMessagingApps = uiState.birthdayMessagingApps,
+            defaultChannel = uiState.settings.birthdayDefaultChannel,
+            onSelectChannel = { channelId ->
+                viewModel.setContactBirthdayChannel(birthdayContact.contactId, channelId)
+            },
+            onSendViaChannel = { msg, channelId ->
+                viewModel.sendBirthdayViaChannel(birthdayContact, msg, channelId)
+            },
             autoSendSms = uiState.settings.birthdayAutoSendSms,
             hasSmsPermission = uiState.hasSmsPermission,
             canScheduleExactAlarms = uiState.canScheduleExactAlarms,
@@ -1419,6 +1444,40 @@ private fun ZenithLauncherRoot(
             },
             onDismiss = viewModel::dismissBirthdayWishDialog,
         )
+    }
+
+    // Android 13–16 Restricted Settings Guide when SEND_SMS is silently auto-denied on sideloaded APKs
+    if (showRestrictedSmsGuide && !uiState.hasSmsPermission) {
+        com.zenith.launcher.ui.components.LiquidGlassDialog(
+            title = "Allow Restricted SMS Permission",
+            subtitle = "Required once on Android 13–16 for sideloaded APKs",
+            liquidGlassEnabled = glassEnabled,
+            onDismissRequest = onDismissRestrictedSmsGuide,
+            actions = {
+                com.zenith.launcher.ui.components.LiquidGlassDialogButton(
+                    label = "Not Now",
+                    onClick = onDismissRestrictedSmsGuide,
+                )
+                com.zenith.launcher.ui.components.LiquidGlassDialogButton(
+                    label = "Open App Info",
+                    primary = true,
+                    onClick = {
+                        onDismissRestrictedSmsGuide()
+                        viewModel.openZenithAppInfoSettings()
+                    },
+                )
+            },
+        ) {
+            Text(
+                text = "Android automatically blocks the SMS prompt for apps installed outside the Play Store:\n\n" +
+                    "1. Tap \"Open App Info\" below.\n" +
+                    "2. Tap the three dots (⋮) in the top-right corner → \"Allow restricted settings\".\n" +
+                    "3. Tap \"Permissions\" → \"SMS\" → \"Allow\".\n\n" +
+                    "Tip: You can also pick WhatsApp, Telegram, or any other installed messaging app directly inside the Birthday Wish dialog without needing SMS permission.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.92f),
+            )
+        }
     }
 
     // In-app OTA Update dialog (auto-refreshes unknown-sources permission when returning from Android Settings)

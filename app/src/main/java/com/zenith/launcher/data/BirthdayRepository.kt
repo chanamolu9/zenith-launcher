@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.ContactsContract
+import androidx.compose.runtime.Immutable
 import androidx.core.content.ContextCompat
 import com.zenith.launcher.util.BirthdayEngine
 import com.zenith.launcher.util.BirthdayMonthDay
@@ -13,6 +14,14 @@ import com.zenith.launcher.util.ContactBirthday
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+@Immutable
+data class BirthdayMessagingApp(
+    val id: String,
+    val label: String,
+    val packageName: String? = null,
+    val supportsAutoSend: Boolean = false,
+)
 
 /**
  * 100% on-device Contacts birthday reader and wish-sending intent launcher.
@@ -49,9 +58,102 @@ class BirthdayRepository(
         }
     }
 
+    /**
+     * Dynamically discovers installed messaging apps on the user's phone so they can
+     * send Birthday wishes via SMS (Auto-Send), WhatsApp, Telegram, Signal, Messages,
+     * Messenger, Viber, Instagram, Teams, Slack, Discord, Gmail, Outlook, or any other SMS app.
+     */
+    suspend fun loadAvailableMessagingApps(): List<BirthdayMessagingApp> = withContext(ioDispatcher) {
+        val pm = context.packageManager
+        val found = linkedMapOf<String, BirthdayMessagingApp>()
+        found[BirthdayEngine.CHANNEL_SMS_AUTO] = BirthdayMessagingApp(
+            id = BirthdayEngine.CHANNEL_SMS_AUTO,
+            label = "SMS (Auto)",
+            packageName = null,
+            supportsAutoSend = true,
+        )
+
+        val curatedApps = listOf(
+            "com.whatsapp" to "WhatsApp",
+            "com.whatsapp.w4b" to "WhatsApp Biz",
+            "com.google.android.apps.messaging" to "Google Messages",
+            "com.samsung.android.messaging" to "Samsung Messages",
+            "org.telegram.messenger" to "Telegram",
+            "org.telegram.messenger.web" to "Telegram",
+            "org.thoughtcrime.securesms" to "Signal",
+            "com.facebook.orca" to "Messenger",
+            "com.instagram.android" to "Instagram",
+            "com.viber.voip" to "Viber",
+            "com.snapchat.android" to "Snapchat",
+            "com.discord" to "Discord",
+            "com.microsoft.teams" to "Teams",
+            "com.Slack" to "Slack",
+            "com.google.android.gm" to "Gmail",
+            "com.microsoft.office.outlook" to "Outlook",
+        )
+
+        curatedApps.forEach { (pkg, fallbackLabel) ->
+            if (found.values.any { it.label == fallbackLabel }) return@forEach
+            val installed = runCatching {
+                pm.getApplicationInfo(pkg, 0)
+            }.getOrNull() ?: return@forEach
+            val label = runCatching { pm.getApplicationLabel(installed).toString().trim() }
+                .getOrNull()
+                ?.takeIf { it.isNotEmpty() && it.length <= 18 }
+                ?: fallbackLabel
+            found[pkg] = BirthdayMessagingApp(
+                id = pkg,
+                label = label,
+                packageName = pkg,
+                supportsAutoSend = false,
+            )
+        }
+
+        // Also include any other installed SMS/MMS app (e.g., Textra, Pulse, QKSMS)
+        runCatching {
+            val smsIntent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:"))
+            val handlers = pm.queryIntentActivities(smsIntent, PackageManager.MATCH_DEFAULT_ONLY)
+            handlers.forEach { info ->
+                val pkg = info.activityInfo?.packageName?.takeIf { it.isNotBlank() && it != context.packageName }
+                    ?: return@forEach
+                if (pkg !in found) {
+                    val label = info.loadLabel(pm)?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: "Messages"
+                    found[pkg] = BirthdayMessagingApp(
+                        id = pkg,
+                        label = label,
+                        packageName = pkg,
+                        supportsAutoSend = false,
+                    )
+                }
+            }
+        }
+
+        found.values.toList()
+    }
+
+    fun resolveChannelLabel(channelId: String?, apps: List<BirthdayMessagingApp>): String {
+        val effective = channelId?.takeIf { it.isNotBlank() } ?: BirthdayEngine.CHANNEL_SMS_AUTO
+        if (effective == BirthdayEngine.CHANNEL_SMS_AUTO) return "SMS"
+        apps.firstOrNull { it.id == effective }?.let { return it.label }
+        return runCatching {
+            val info = context.packageManager.getApplicationInfo(effective, 0)
+            context.packageManager.getApplicationLabel(info).toString().trim()
+        }.getOrNull()?.takeIf { it.isNotEmpty() } ?: when {
+            effective.contains("whatsapp") -> "WhatsApp"
+            effective.contains("telegram") -> "Telegram"
+            effective.contains("securesms") -> "Signal"
+            effective.contains("orca") -> "Messenger"
+            effective.contains("messaging") -> "Messages"
+            effective.contains("teams") -> "Teams"
+            effective.contains("gm") -> "Gmail"
+            else -> "Messaging App"
+        }
+    }
+
     suspend fun loadContactBirthdays(
         customWishTimes: Map<String, String> = emptyMap(),
         customWishMessages: Map<String, String> = emptyMap(),
+        customWishChannels: Map<String, String> = emptyMap(),
         sentYearsByContact: Map<String, Int> = emptyMap(),
     ): List<ContactBirthday> = withContext(ioDispatcher) {
         if (!hasContactsPermission()) return@withContext emptyList()
@@ -118,6 +220,7 @@ class BirthdayRepository(
                     customWishHour = customPair?.first,
                     customWishMinute = customPair?.second,
                     customWishMessage = customWishMessages[contactId]?.takeIf { it.isNotBlank() },
+                    preferredChannel = customWishChannels[contactId]?.takeIf { it.isNotBlank() },
                     lastSentYear = sentYearsByContact[contactId] ?: 0,
                 )
             }.sortedWith(
@@ -180,33 +283,38 @@ class BirthdayRepository(
     fun readMirrorSentYears(): Map<String, Int> =
         com.zenith.launcher.service.BirthdayReminderManager.readMirrorSentYears(context)
 
-    fun sendSmsWish(phoneNumber: String, message: String): Boolean {
+    fun sendSmsWish(phoneNumber: String, message: String, targetPackage: String? = null): Boolean {
         val cleaned = phoneNumber.trim()
-        if (cleaned.isEmpty()) return shareWish(message)
+        if (cleaned.isEmpty()) return shareWish(message, targetPackage)
         val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${Uri.encode(cleaned)}")).apply {
             putExtra("sms_body", message)
+            if (!targetPackage.isNullOrBlank()) setPackage(targetPackage)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         return runCatching {
             context.startActivity(intent)
             true
-        }.getOrElse { shareWish(message) }
+        }.getOrElse { shareWish(message, targetPackage) }
     }
 
-    fun sendWhatsAppWish(phoneNumber: String?, message: String): Boolean {
+    fun sendWhatsAppWish(
+        phoneNumber: String?,
+        message: String,
+        packageName: String = "com.whatsapp",
+    ): Boolean {
         val digits = phoneNumber.orEmpty().filter { it.isDigit() }
         val waIntent = if (digits.length >= 7) {
             Intent(
                 Intent.ACTION_VIEW,
                 Uri.parse("https://api.whatsapp.com/send?phone=$digits&text=${Uri.encode(message)}"),
             ).apply {
-                setPackage("com.whatsapp")
+                setPackage(packageName)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
         } else {
             Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
-                setPackage("com.whatsapp")
+                setPackage(packageName)
                 putExtra(Intent.EXTRA_TEXT, message)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
@@ -214,10 +322,73 @@ class BirthdayRepository(
         return runCatching {
             context.startActivity(waIntent)
             true
-        }.getOrElse { shareWish(message) }
+        }.getOrElse { shareWish(message, packageName) }
     }
 
-    fun shareWish(message: String): Boolean {
+    /**
+     * Dispatches a Birthday wish through the exact messaging app chosen by the user.
+     */
+    fun sendWishViaApp(
+        contact: ContactBirthday,
+        message: String,
+        channelId: String,
+    ): Boolean {
+        val trimmed = message.trim()
+        if (trimmed.isEmpty()) return false
+        return when {
+            channelId == BirthdayEngine.CHANNEL_SMS_AUTO -> {
+                val phone = contact.phoneNumber.orEmpty()
+                if (phone.isNotBlank()) sendSmsWish(phone, trimmed) else shareWish(trimmed)
+            }
+            channelId == "com.whatsapp" || channelId == "com.whatsapp.w4b" -> {
+                sendWhatsAppWish(contact.phoneNumber, trimmed, packageName = channelId)
+            }
+            isSmsAppPackage(channelId) -> {
+                val phone = contact.phoneNumber.orEmpty()
+                if (phone.isNotBlank()) sendSmsWish(phone, trimmed, targetPackage = channelId)
+                else shareWish(trimmed, targetPackage = channelId)
+            }
+            isEmailAppPackage(channelId) && !contact.email.isNullOrBlank() -> {
+                val firstName = contact.displayName.substringBefore(' ').ifBlank { contact.displayName }
+                val mailIntent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${Uri.encode(contact.email)}")).apply {
+                    putExtra(Intent.EXTRA_SUBJECT, "Happy Birthday, $firstName! \uD83C\uDF82")
+                    putExtra(Intent.EXTRA_TEXT, trimmed)
+                    setPackage(channelId)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                runCatching {
+                    context.startActivity(mailIntent)
+                    true
+                }.getOrElse { shareWish(trimmed, targetPackage = channelId) }
+            }
+            else -> shareWish(trimmed, targetPackage = channelId)
+        }
+    }
+
+    private fun isSmsAppPackage(pkg: String): Boolean {
+        val lower = pkg.lowercase()
+        if (lower.contains("messaging") || lower.contains("mms") || lower.contains("sms")) return true
+        val probe = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:")).setPackage(pkg)
+        return runCatching {
+            context.packageManager.resolveActivity(probe, PackageManager.MATCH_DEFAULT_ONLY) != null
+        }.getOrDefault(false)
+    }
+
+    private fun isEmailAppPackage(pkg: String): Boolean =
+        pkg == "com.google.android.gm" || pkg == "com.microsoft.office.outlook" || pkg.contains("mail")
+
+    fun shareWish(message: String, targetPackage: String? = null): Boolean {
+        if (!targetPackage.isNullOrBlank()) {
+            val direct = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                setPackage(targetPackage)
+                putExtra(Intent.EXTRA_TEXT, message)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (runCatching { context.startActivity(direct); true }.getOrDefault(false)) {
+                return true
+            }
+        }
         val sendIntent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, message)

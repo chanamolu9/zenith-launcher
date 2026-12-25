@@ -24,6 +24,7 @@ data class ContactBirthday(
     val customWishHour: Int? = null,
     val customWishMinute: Int? = null,
     val customWishMessage: String? = null,
+    val preferredChannel: String? = null,
     val lastSentYear: Int = 0,
 ) {
     val isToday: Boolean get() = daysUntil == 0
@@ -35,6 +36,8 @@ data class ContactBirthday(
  * wish-time scheduling logic (100% JVM unit-testable).
  */
 object BirthdayEngine {
+
+    const val CHANNEL_SMS_AUTO = "sms_auto"
 
     private val shortMonths = listOf(
         "Jan", "Feb", "Mar", "Apr", "May", "Jun",

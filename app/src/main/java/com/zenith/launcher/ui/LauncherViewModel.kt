@@ -122,6 +122,7 @@ data class LauncherUiState(
     val isDefaultLauncher: Boolean = false,
     val contactBirthdays: List<com.zenith.launcher.util.ContactBirthday> = emptyList(),
     val todaysBirthdays: List<com.zenith.launcher.util.ContactBirthday> = emptyList(),
+    val birthdayMessagingApps: List<com.zenith.launcher.data.BirthdayMessagingApp> = emptyList(),
     val hasContactsPermission: Boolean = false,
     val hasSmsPermission: Boolean = false,
     val canScheduleExactAlarms: Boolean = true,
@@ -183,6 +184,7 @@ class LauncherViewModel(
     private val createFolderState = MutableStateFlow<Pair<Boolean, AppInfo?>>(false to null)
 
     private val contactBirthdaysFlow = MutableStateFlow<List<com.zenith.launcher.util.ContactBirthday>>(emptyList())
+    private val birthdayMessagingAppsFlow = MutableStateFlow<List<com.zenith.launcher.data.BirthdayMessagingApp>>(emptyList())
     private val hasContactsPermissionFlow = MutableStateFlow(birthdayRepository.hasContactsPermission())
     private val hasSmsPermissionFlow = MutableStateFlow(birthdayRepository.hasSmsPermission())
     private val canScheduleExactAlarmsFlow = MutableStateFlow(birthdayRepository.canScheduleExactAlarms())
@@ -261,11 +263,12 @@ class LauncherViewModel(
 
     private val birthdayState = combine(
         contactBirthdaysFlow,
+        birthdayMessagingAppsFlow,
         birthdayPermsFlow,
         selectedBirthdayForWishFlow,
         showOwnerBirthdayCelebrationFlow,
-    ) { contacts, (hasContacts, hasSms, exactAlarms), selectedWish, showCelebration ->
-        BirthdaySnapshot(contacts, hasContacts, hasSms, exactAlarms, selectedWish, showCelebration)
+    ) { contacts, messagingApps, (hasContacts, hasSms, exactAlarms), selectedWish, showCelebration ->
+        BirthdaySnapshot(contacts, messagingApps, hasContacts, hasSms, exactAlarms, selectedWish, showCelebration)
     }
 
     private val smartCardsSnapshotFlow = combine(
@@ -369,11 +372,13 @@ class LauncherViewModel(
                 settings.contactBirthdayWishTimes[c.contactId]
             )
             val customMsg = settings.contactBirthdayMessages[c.contactId]?.takeIf { it.isNotBlank() }
+            val customChan = settings.contactBirthdayChannels[c.contactId]?.takeIf { it.isNotBlank() }
             val sentYear = maxOf(c.lastSentYear, settings.birthdayWishSentYears[c.contactId] ?: 0)
             c.copy(
                 customWishHour = customPair?.first,
                 customWishMinute = customPair?.second,
                 customWishMessage = customMsg,
+                preferredChannel = customChan,
                 lastSentYear = sentYear,
             )
         }
@@ -421,6 +426,7 @@ class LauncherViewModel(
             } else {
                 emptyList()
             },
+            birthdayMessagingApps = env.birthdays.messagingApps,
             hasContactsPermission = env.birthdays.hasContactsPermission,
             hasSmsPermission = env.birthdays.hasSmsPermission,
             canScheduleExactAlarms = env.birthdays.canScheduleExactAlarms,
@@ -1334,6 +1340,7 @@ class LauncherViewModel(
     // Birthdays: Contact Wishes, Automatic SMS & Owner First-Unlock Celebration
     fun refreshBirthdays() {
         viewModelScope.launch {
+            birthdayMessagingAppsFlow.value = birthdayRepository.loadAvailableMessagingApps()
             val contactsGranted = birthdayRepository.hasContactsPermission()
             hasContactsPermissionFlow.value = contactsGranted
             hasSmsPermissionFlow.value = birthdayRepository.hasSmsPermission()
@@ -1359,6 +1366,7 @@ class LauncherViewModel(
             val contacts = birthdayRepository.loadContactBirthdays(
                 customWishTimes = currentSettings.contactBirthdayWishTimes,
                 customWishMessages = currentSettings.contactBirthdayMessages,
+                customWishChannels = currentSettings.contactBirthdayChannels,
                 sentYearsByContact = mergedSentYears,
             )
             contactBirthdaysFlow.value = contacts
@@ -1381,6 +1389,16 @@ class LauncherViewModel(
     }
 
     fun openExactAlarmSettings() = birthdayRepository.openExactAlarmSettings()
+
+    fun openZenithAppInfoSettings() {
+        val intent = android.content.Intent(
+            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            android.net.Uri.parse("package:${appContext.packageName}"),
+        ).apply {
+            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { appContext.startActivity(intent) }
+    }
 
     fun checkOwnerBirthdayOnUnlock() {
         viewModelScope.launch {
@@ -1409,17 +1427,26 @@ class LauncherViewModel(
 
     fun openBirthdayWishDialog(contact: com.zenith.launcher.util.ContactBirthday) {
         refreshBirthdayPermissions()
+        if (birthdayMessagingAppsFlow.value.isEmpty()) {
+            viewModelScope.launch {
+                birthdayMessagingAppsFlow.value = birthdayRepository.loadAvailableMessagingApps()
+            }
+        }
         selectedBirthdayForWishFlow.value = contact
     }
 
     fun openBirthdayWishById(contactId: String, fallbackName: String) {
         viewModelScope.launch {
             refreshBirthdayPermissions()
+            if (birthdayMessagingAppsFlow.value.isEmpty()) {
+                birthdayMessagingAppsFlow.value = birthdayRepository.loadAvailableMessagingApps()
+            }
             if (contactBirthdaysFlow.value.isEmpty() && birthdayRepository.hasContactsPermission()) {
                 val s = uiState.value.settings
                 contactBirthdaysFlow.value = birthdayRepository.loadContactBirthdays(
                     customWishTimes = s.contactBirthdayWishTimes,
                     customWishMessages = s.contactBirthdayMessages,
+                    customWishChannels = s.contactBirthdayChannels,
                     sentYearsByContact = s.birthdayWishSentYears,
                 )
             }
@@ -1437,6 +1464,32 @@ class LauncherViewModel(
     }
 
     fun dismissBirthdayWishDialog() { selectedBirthdayForWishFlow.value = null }
+
+    fun sendBirthdayViaChannel(
+        contact: com.zenith.launcher.util.ContactBirthday,
+        message: String,
+        channelId: String,
+    ) {
+        val trimmed = message.trim()
+        if (trimmed.isEmpty()) return
+        val effective = channelId.ifBlank { com.zenith.launcher.util.BirthdayEngine.CHANNEL_SMS_AUTO }
+        if (effective == com.zenith.launcher.util.BirthdayEngine.CHANNEL_SMS_AUTO) {
+            sendBirthdaySms(contact, trimmed)
+            return
+        }
+        selectedBirthdayForWishFlow.value = null
+        val ok = birthdayRepository.sendWishViaApp(contact, trimmed, effective)
+        if (ok) {
+            viewModelScope.launch {
+                settingsRepository.markBirthdayWishSentYear(
+                    contact.contactId,
+                    com.zenith.launcher.util.BirthdayEngine.currentYear(),
+                )
+            }
+        } else {
+            _effects.tryEmit(LauncherEffect.ShowMessage("Unable to open selected messaging app"))
+        }
+    }
 
     fun sendBirthdaySms(contact: com.zenith.launcher.util.ContactBirthday, message: String) {
         val trimmed = message.trim()
@@ -1532,6 +1585,16 @@ class LauncherViewModel(
                 if (enabled) "Automatic Birthday SMS enabled" else "Switched to Birthday reminders only"
             )
         )
+    }
+
+    fun setBirthdayDefaultChannel(channelId: String) = viewModelScope.launch {
+        settingsRepository.setBirthdayDefaultChannel(channelId)
+        val label = birthdayRepository.resolveChannelLabel(channelId, uiState.value.birthdayMessagingApps)
+        _effects.tryEmit(LauncherEffect.ShowMessage("Default Birthday app set to $label"))
+    }
+
+    fun setContactBirthdayChannel(contactId: String, channelId: String?) = viewModelScope.launch {
+        settingsRepository.setContactBirthdayChannel(contactId, channelId)
     }
 
     fun setContactCustomWishMessage(contactId: String, message: String) = viewModelScope.launch {
@@ -1660,6 +1723,7 @@ class LauncherViewModel(
 
     private data class BirthdaySnapshot(
         val contacts: List<com.zenith.launcher.util.ContactBirthday>,
+        val messagingApps: List<com.zenith.launcher.data.BirthdayMessagingApp>,
         val hasContactsPermission: Boolean,
         val hasSmsPermission: Boolean,
         val canScheduleExactAlarms: Boolean,

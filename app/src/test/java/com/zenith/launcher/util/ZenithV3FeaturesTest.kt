@@ -160,6 +160,8 @@ class ZenithV3FeaturesTest {
             socialTimerDailyCapMinutes = 90,
             socialTimerBreathPauseEnabled = true,
             socialTimerExplicitlyEmpty = true,
+            birthdayDefaultChannel = "com.whatsapp",
+            contactBirthdayChannels = mapOf("c42" to "org.telegram.messenger"),
             quickNotes = listOf(
                 QuickNote(id = "n1", text = "Ship v3.0.0", completed = false, createdAtMillis = 123456L, pinned = true)
             ),
@@ -184,6 +186,8 @@ class ZenithV3FeaturesTest {
         assertEquals(90, restored.socialTimerDailyCapMinutes)
         assertTrue(restored.socialTimerBreathPauseEnabled)
         assertTrue(restored.socialTimerExplicitlyEmpty)
+        assertEquals("com.whatsapp", restored.birthdayDefaultChannel)
+        assertEquals(mapOf("c42" to "org.telegram.messenger"), restored.contactBirthdayChannels)
         assertTrue(restored.quickNotes.first().pinned)
     }
 }
