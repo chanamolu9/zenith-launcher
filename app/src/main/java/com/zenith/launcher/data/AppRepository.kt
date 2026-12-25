@@ -41,7 +41,8 @@ class AppRepository(
     private val userManager = context.getSystemService(Context.USER_SERVICE) as UserManager
     private val packageManager: PackageManager = context.packageManager
 
-    private val iconCache = object : LruCache<String, com.zenith.launcher.util.LoadedAppIcon>(180) {}
+    private val iconCache: LruCache<String, com.zenith.launcher.util.LoadedAppIcon>
+        get() = ZenithIconMemoryCache.cache
 
     /**
      * Emits Unit immediately and whenever packages are added, removed, or changed on the device.
@@ -508,4 +509,10 @@ class AppRepository(
         drawable.draw(canvas)
         return bitmap
     }
+}
+
+internal object ZenithIconMemoryCache {
+    val cache = object : LruCache<String, com.zenith.launcher.util.LoadedAppIcon>(320) {}
+
+    fun get(componentKey: String): com.zenith.launcher.util.LoadedAppIcon? = cache.get(componentKey)
 }

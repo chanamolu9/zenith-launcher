@@ -362,6 +362,12 @@ class LauncherViewModel(
             val loaded = appRepository.loadInstalledApps()
             rawApps.value = loaded
             isLoadingApps.value = false
+            // Pre-warm icons for Home + initial App Pages in background so horizontal swipes render on Frame 0
+            launch(kotlinx.coroutines.Dispatchers.IO) {
+                loaded.take(56).forEach { app ->
+                    appRepository.loadAppIcon(app)
+                }
+            }
         }
     }
 

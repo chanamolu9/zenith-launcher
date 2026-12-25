@@ -26,10 +26,12 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.zenith.launcher.data.ZenithIconMemoryCache
 import com.zenith.launcher.model.AppInfo
 import com.zenith.launcher.model.GlassIconStyle
 import com.zenith.launcher.util.IconContour
@@ -44,8 +46,9 @@ private val CachedFrostedColorFilter: ColorFilter = ColorFilter.colorMatrix(
  * Renders an app icon whose Liquid Glass lens dynamically adapts its exact shape
  * (Circle, exact measured Squircle corner radius, or unboxed Freeform) to each app's
  * own silhouette — engineered for zero-jank 120Hz scrolling:
+ * - Reads cached icons synchronously on Frame 0 via [ZenithIconMemoryCache] (zero placeholder flash!)
  * - Reads tilt strictly in the draw phase via [LocalGlassTiltState] (zero recompositions!)
- * - Caches outlines, strokes, brushes & ColorFilter (zero per-frame allocations)
+ * - Caches ALL outlines, strokes, brushes & ColorFilter (zero per-frame allocations!)
  * - Replaces heavy hardware `Modifier.shadow` layers with a lightweight optical edge ring
  */
 @Composable
@@ -56,8 +59,11 @@ fun AppIconView(
     size: Dp = 32.dp,
     glassStyle: GlassIconStyle = GlassIconStyle.STANDARD,
 ) {
-    val loaded by produceState<LoadedAppIcon?>(initialValue = null, key1 = app.componentKey) {
-        value = loadIcon(app)
+    val cachedInitial = remember(app.componentKey) { ZenithIconMemoryCache.get(app.componentKey) }
+    val loaded by produceState<LoadedAppIcon?>(initialValue = cachedInitial, key1 = app.componentKey) {
+        if (value == null) {
+            value = loadIcon(app)
+        }
     }
 
     val contour = loaded?.contour ?: IconContour.CIRCLE
@@ -123,11 +129,17 @@ fun AppIconView(
                                 ),
                             )
                         }
-                        val meniscusColors = listOf(
-                            Color.White.copy(alpha = if (isFrosted) 0.54f else 0.44f),
-                            Color.White.copy(alpha = if (isFrosted) 0.14f else 0.08f),
-                            Color.Transparent,
+                        val cachedMeniscusBrush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = if (isFrosted) 0.54f else 0.44f),
+                                Color.White.copy(alpha = if (isFrosted) 0.14f else 0.08f),
+                                Color.Transparent,
+                            ),
+                            startY = 0f,
+                            endY = this.size.height * 0.52f,
                         )
+                        val meniscusTopLeft = Offset(this.size.width * 0.08f, -this.size.height * 0.10f)
+                        val meniscusSize = Size(this.size.width * 0.84f, this.size.height * 0.52f)
                         val staticRimBrush = Brush.linearGradient(
                             colorStops = arrayOf(
                                 0.0f to Color.White.copy(alpha = 0.88f),
@@ -147,39 +159,23 @@ fun AppIconView(
                             val tilt = tiltState.value
                             val meniscusShiftX = tilt.x * this.size.width * 0.14f
                             val meniscusShiftY = tilt.y * this.size.height * 0.08f
-                            drawOval(
-                                brush = Brush.verticalGradient(
-                                    colors = meniscusColors,
-                                    startY = meniscusShiftY,
-                                    endY = this.size.height * 0.52f + meniscusShiftY,
-                                ),
-                                topLeft = Offset(
-                                    this.size.width * 0.08f + meniscusShiftX,
-                                    -this.size.height * 0.10f + meniscusShiftY,
-                                ),
-                                size = Size(this.size.width * 0.84f, this.size.height * 0.52f),
-                            )
-
-                            if (tilt.x == 0f && tilt.y == 0f) {
-                                drawOutline(outline = outline, brush = staticRimBrush, style = strokeWidth)
-                            } else {
-                                val rimShiftX = tilt.x * this.size.width * 0.42f
-                                val rimShiftY = tilt.y * this.size.height * 0.36f
-                                drawOutline(
-                                    outline = outline,
-                                    brush = Brush.linearGradient(
-                                        colorStops = arrayOf(
-                                            0.0f to Color.White.copy(alpha = 0.88f),
-                                            0.32f to Color.White.copy(alpha = 0.34f),
-                                            0.66f to Color.Black.copy(alpha = 0.16f),
-                                            1.0f to Color.White.copy(alpha = 0.50f),
-                                        ),
-                                        start = Offset(rimShiftX, rimShiftY),
-                                        end = Offset(this.size.width + rimShiftX * 0.5f, this.size.height + rimShiftY * 0.5f),
-                                    ),
-                                    style = strokeWidth,
+                            if (meniscusShiftX == 0f && meniscusShiftY == 0f) {
+                                drawOval(
+                                    brush = cachedMeniscusBrush,
+                                    topLeft = meniscusTopLeft,
+                                    size = meniscusSize,
                                 )
+                            } else {
+                                translate(left = meniscusShiftX, top = meniscusShiftY) {
+                                    drawOval(
+                                        brush = cachedMeniscusBrush,
+                                        topLeft = meniscusTopLeft,
+                                        size = meniscusSize,
+                                    )
+                                }
                             }
+
+                            drawOutline(outline = outline, brush = staticRimBrush, style = strokeWidth)
                         }
                     }
             } else if (contour != IconContour.FREEFORM) {

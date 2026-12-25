@@ -1,12 +1,14 @@
 {
-  "versionCode": 26,
-  "versionName": "2.10.2",
-  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v2.10.2/ZenithLauncher-v2.10.2.apk",
-  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v2.10.2",
-  "sha256": "0ff762978522cea53a60c68da8eb1decb663084702e0c2350020e4b7a23f936f",
-  "fileSizeBytes": 18329448,
-  "publishedAt": "2026-12-25T13:36:57Z",
+  "versionCode": 27,
+  "versionName": "2.10.3",
+  "apkUrl": "https://drive.usercontent.google.com/download?id=1TLMJyhR2v2HEVBH736cy0jNRdI89c-6b&export=download&confirm=t",
+  "fallbackWebUrl": "https://drive.google.com/file/d/1TLMJyhR2v2HEVBH736cy0jNRdI89c-6b/view",
+  "sha256": "3daea12c01135db44396c9618ddd0af19c750e55eca05e6cdf077ca6cb6817cb",
+  "fileSizeBytes": 18329452,
+  "publishedAt": "2026-12-25T13:43:23Z",
   "changelog": [
-    "v2.10.2: Auto-hide sent Birthday banner, 1-tap dismiss button & one-time SMS permission prompt"
+    "Silky 120Hz Home-to-App-Pages swipe: eliminated 50+ per-frame Rect allocations and Compose state invalidations inside onGloballyPositioned",
+    "Zero-interference touch & gesture locking: reactiveGlassTouch releases immediately past drag slop, horizontal swipes never fight vertical Home gestures, and pagerState.currentPage is isolated so crossing the 50% page boundary never recomposes HomeScreen",
+    "Responsive 0.25f spring fling on HorizontalPager, zero per-frame Brush allocations in AppIconView, and Frame-0 synchronous icon memory cache (320 icons) with background pre-warming"
   ]
 }

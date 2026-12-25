@@ -2,6 +2,12 @@
 
 All notable changes to **Zenith Launcher** are documented in this file.
 
+## [2.10.3] - 2026-12-25
+### Performance & Smoothness
+- **Silky 120Hz Home ↔ App Pages Swipe**: Eliminated per-frame `Rect` allocations and 50+ `mutableStateOf` writes inside `onGloballyPositioned` during horizontal page swipes (`DraggableAppGrid`).
+- **Zero-Interference Touch & Gesture Locking**: Updated `reactiveGlassTouch` to release immediately past touch slop without per-move state writes, locked `homeOverscrollConnection` and `detectVerticalDragGestures` against diagonal interference while `HorizontalPager` is scrolling, and isolated `pagerState.currentPage` reads into `HomePageIndicatorRow` so crossing the 50% swipe midpoint never recomposes the entire `HomeScreen`.
+- **Responsive Pager Spring Fling & Frame-0 Icon Cache**: Tuned `HorizontalPager` with a `0.25f` snap threshold spring fling, eliminated per-frame `Brush` allocations inside `AppIconView.onDrawWithContent`, expanded the shared `ZenithIconMemoryCache` to 320 icons with synchronous Frame-0 lookup, and pre-warmed initial page icons in the background.
+
 ## [2.10.2] - 2026-12-25
 ### Fixed
 - **Auto-Hide Sent Birthday Banner + 1-Tap Dismiss**: The Home screen Birthday banner now disappears automatically as soon as a Birthday wish is sent (whether automatically via SMS or manually via SMS, WhatsApp, Call, or Share) and includes a `✕` button to dismiss it in 1 tap anytime.

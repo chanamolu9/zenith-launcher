@@ -39,6 +39,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -357,6 +359,9 @@ fun HomeScreen(
                 var consumedX = 0f
                 var consumedY = 0f
 
+                val isHorizontalSwipeActive = pagerState.isScrollInProgress ||
+                    kotlin.math.abs(consumed.x) > 0.5f
+
                 if (available.x != 0f) {
                     val prevH = horizontalSnap
                     val updatedH = HomeGestureEngine.updateHorizontalOverscroll(
@@ -378,7 +383,7 @@ fun HomeScreen(
                     if (updatedH.rawX != 0f) consumedX = available.x
                 }
 
-                if (available.y != 0f) {
+                if (available.y != 0f && !isHorizontalSwipeActive) {
                     val prevV = verticalSnap
                     val updatedV = HomeGestureEngine.updateVertical(
                         previous = prevV,
@@ -420,7 +425,9 @@ fun HomeScreen(
                 val hadV = verticalSnap.rawY != 0f
                 horizontalSnap = HorizontalOverscrollSnapshot()
                 verticalSnap = VerticalGestureSnapshot()
-                latestOnDragProgressChanged(0f)
+                if (hadH || hadV) {
+                    latestOnDragProgressChanged(0f)
+                }
 
                 animateOffsetXToZero()
                 animateOffsetYToZero()
@@ -442,6 +449,15 @@ fun HomeScreen(
         HomeAlignment.START -> Alignment.Start
         HomeAlignment.CENTER -> Alignment.CenterHorizontally
     }
+
+    val pagerFlingBehavior = PagerDefaults.flingBehavior(
+        state = pagerState,
+        snapPositionalThreshold = 0.25f,
+        snapAnimationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+    )
 
     Box(
         modifier = modifier
@@ -478,6 +494,7 @@ fun HomeScreen(
                         latestOnDragProgressChanged(0f)
                     },
                     onVerticalDrag = { _, dragAmount ->
+                        if (pagerState.isScrollInProgress) return@detectVerticalDragGestures
                         val prev = verticalSnap
                         val updated = HomeGestureEngine.updateVertical(
                             previous = prev,
@@ -532,6 +549,8 @@ fun HomeScreen(
             // Multi-Page Home Workspace (Page 0 = Main Home, Pages 1..N = Remaining Apps & Folders)
             HorizontalPager(
                 state = pagerState,
+                key = { it },
+                flingBehavior = pagerFlingBehavior,
                 userScrollEnabled = !isDraggingGridItem,
                 beyondViewportPageCount = 1,
                 modifier = Modifier
@@ -629,78 +648,20 @@ fun HomeScreen(
                 }
             }
 
-            // Aligned Row: Page Dots bar (center-aligned) + Quick Note pill (right-aligned) on the same row
-            val showInlineQuickNotePill = settings.showQuickNotesWidget &&
-                (settings.quickNotes.isEmpty() || pagerState.currentPage > 0)
-            val showPageDots = totalPages > 1
-            if (showInlineQuickNotePill || showPageDots) {
-                Spacer(modifier = Modifier.height(6.dp))
-                BoxWithConstraints(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 2.dp),
-                ) {
-                    val compactDots = totalPages >= 7
-                    val activeDotW = if (compactDots) 14.dp else 18.dp
-                    val inactiveDotW = if (compactDots) 5.dp else 6.dp
-                    val dotGap = if (compactDots) 4.5.dp else 6.dp
-                    val pillHorizPad = if (compactDots) 18.dp else 24.dp
-                    val estimatedDotsWidth = activeDotW +
-                        inactiveDotW * (totalPages - 1).coerceAtLeast(0) +
-                        dotGap * (totalPages - 1).coerceAtLeast(0) +
-                        pillHorizPad
-                    val reservedQuickNoteWidth = 96.dp
-                    val canTrueCenterWithRightPill =
-                        (maxWidth / 2f) - (estimatedDotsWidth / 2f) >= reservedQuickNoteWidth
-
-                    if (showPageDots && showInlineQuickNotePill && !canTrueCenterWithRightPill) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                LiquidGlassPageIndicator(
-                                    pageCount = totalPages,
-                                    currentPage = pagerState.currentPage,
-                                    liquidGlassEnabled = glassEnabled,
-                                    onSelectPage = { idx ->
-                                        scope.launch { pagerState.animateScrollToPage(idx) }
-                                    },
-                                )
-                            }
-                            QuickNoteCompactPill(
-                                openCount = settings.quickNotes.count { !it.completed },
-                                liquidGlassEnabled = glassEnabled,
-                                onOpenNotes = onOpenQuickNotes,
-                            )
-                        }
-                    } else {
-                        if (showPageDots) {
-                            LiquidGlassPageIndicator(
-                                pageCount = totalPages,
-                                currentPage = pagerState.currentPage,
-                                liquidGlassEnabled = glassEnabled,
-                                onSelectPage = { idx ->
-                                    scope.launch { pagerState.animateScrollToPage(idx) }
-                                },
-                                modifier = Modifier.align(Alignment.Center),
-                            )
-                        }
-                        if (showInlineQuickNotePill) {
-                            QuickNoteCompactPill(
-                                openCount = settings.quickNotes.count { !it.completed },
-                                liquidGlassEnabled = glassEnabled,
-                                onOpenNotes = onOpenQuickNotes,
-                                modifier = Modifier.align(Alignment.CenterEnd),
-                            )
-                        }
-                    }
-                }
-            }
+            // Aligned Row isolated in its own recomposition scope so pagerState.currentPage
+            // changes NEVER recompose HomeScreen, HorizontalPager, or FrequentAppsGlassSection mid-swipe!
+            HomePageIndicatorRow(
+                pagerState = pagerState,
+                totalPages = totalPages,
+                showQuickNotesWidget = settings.showQuickNotesWidget,
+                hasQuickNotes = settings.quickNotes.isNotEmpty(),
+                openQuickNoteCount = settings.quickNotes.count { !it.completed },
+                glassEnabled = glassEnabled,
+                onSelectPage = { idx ->
+                    scope.launch { pagerState.animateScrollToPage(idx) }
+                },
+                onOpenQuickNotes = onOpenQuickNotes,
+            )
 
             // Dedicated Frequently Used Apps glass card lifted cleanly above the Search bar row
             if (settings.showFrequentAppsDock && uiState.frequentApps.isNotEmpty()) {
@@ -1085,6 +1046,86 @@ private fun SecondaryAppsPage(
                 .weight(1f)
                 .fillMaxWidth(),
         )
+    }
+}
+
+@Composable
+private fun HomePageIndicatorRow(
+    pagerState: PagerState,
+    totalPages: Int,
+    showQuickNotesWidget: Boolean,
+    hasQuickNotes: Boolean,
+    openQuickNoteCount: Int,
+    glassEnabled: Boolean,
+    onSelectPage: (Int) -> Unit,
+    onOpenQuickNotes: () -> Unit,
+) {
+    val currentPage = pagerState.currentPage
+    val showInlineQuickNotePill = showQuickNotesWidget && (!hasQuickNotes || currentPage > 0)
+    val showPageDots = totalPages > 1
+    if (!showInlineQuickNotePill && !showPageDots) return
+
+    Spacer(modifier = Modifier.height(6.dp))
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 2.dp),
+    ) {
+        val compactDots = totalPages >= 7
+        val activeDotW = if (compactDots) 14.dp else 18.dp
+        val inactiveDotW = if (compactDots) 5.dp else 6.dp
+        val dotGap = if (compactDots) 4.5.dp else 6.dp
+        val pillHorizPad = if (compactDots) 18.dp else 24.dp
+        val estimatedDotsWidth = activeDotW +
+            inactiveDotW * (totalPages - 1).coerceAtLeast(0) +
+            dotGap * (totalPages - 1).coerceAtLeast(0) +
+            pillHorizPad
+        val reservedQuickNoteWidth = 96.dp
+        val canTrueCenterWithRightPill =
+            (maxWidth / 2f) - (estimatedDotsWidth / 2f) >= reservedQuickNoteWidth
+
+        if (showPageDots && showInlineQuickNotePill && !canTrueCenterWithRightPill) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    LiquidGlassPageIndicator(
+                        pageCount = totalPages,
+                        currentPage = currentPage,
+                        liquidGlassEnabled = glassEnabled,
+                        onSelectPage = onSelectPage,
+                    )
+                }
+                QuickNoteCompactPill(
+                    openCount = openQuickNoteCount,
+                    liquidGlassEnabled = glassEnabled,
+                    onOpenNotes = onOpenQuickNotes,
+                )
+            }
+        } else {
+            if (showPageDots) {
+                LiquidGlassPageIndicator(
+                    pageCount = totalPages,
+                    currentPage = currentPage,
+                    liquidGlassEnabled = glassEnabled,
+                    onSelectPage = onSelectPage,
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            }
+            if (showInlineQuickNotePill) {
+                QuickNoteCompactPill(
+                    openCount = openQuickNoteCount,
+                    liquidGlassEnabled = glassEnabled,
+                    onOpenNotes = onOpenQuickNotes,
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                )
+            }
+        }
     }
 }
 

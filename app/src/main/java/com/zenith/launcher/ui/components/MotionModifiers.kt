@@ -63,9 +63,9 @@ fun Modifier.reactiveGlassTouch(
     if (!enabled) return@composed this
 
     var isPressed by remember { mutableStateOf(false) }
-    var touchPoint by remember { mutableStateOf<Offset?>(null) }
+    val touchOriginRef = remember { arrayOfNulls<Offset>(1) }
 
-    val scale by animateFloatAsState(
+    val scaleState = animateFloatAsState(
         targetValue = if (isPressed) pressedScale else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
@@ -73,7 +73,7 @@ fun Modifier.reactiveGlassTouch(
         ),
         label = "reactiveTouchScale",
     )
-    val bloom by animateFloatAsState(
+    val bloomState = animateFloatAsState(
         targetValue = if (isPressed) 1f else 0f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
@@ -84,14 +84,17 @@ fun Modifier.reactiveGlassTouch(
 
     this
         .pointerInput(Unit) {
+            val slopSq = viewConfiguration.touchSlop * viewConfiguration.touchSlop
             awaitEachGesture {
                 val down = awaitFirstDown(
                     requireUnconsumed = false,
                     pass = PointerEventPass.Initial,
                 )
-                touchPoint = down.position
+                val startPos = down.position
+                touchOriginRef[0] = startPos
                 isPressed = true
-                // Track gentle finger drift until release or cancellation without consuming events
+                // Immediately release press state once finger travels past touch slop (e.g., pager swipe / scroll)
+                // so icons never stay shrunk or allocate gradients while swiping across pages!
                 try {
                     while (true) {
                         val event = awaitPointerEvent(pass = PointerEventPass.Initial)
@@ -99,7 +102,11 @@ fun Modifier.reactiveGlassTouch(
                         if (active == null || !active.pressed) {
                             break
                         }
-                        touchPoint = active.position
+                        val dx = active.position.x - startPos.x
+                        val dy = active.position.y - startPos.y
+                        if (dx * dx + dy * dy > slopSq) {
+                            break
+                        }
                     }
                 } finally {
                     isPressed = false
@@ -107,12 +114,14 @@ fun Modifier.reactiveGlassTouch(
             }
         }
         .graphicsLayer {
-            scaleX = scale
-            scaleY = scale
+            val s = scaleState.value
+            scaleX = s
+            scaleY = s
         }
         .drawWithContent {
             drawContent()
-            val origin = touchPoint
+            val bloom = bloomState.value
+            val origin = touchOriginRef[0]
             if (bloom > 0.01f && origin != null) {
                 val radius = (size.maxDimension * (0.45f + bloom * 0.45f)).coerceAtLeast(36f)
                 drawRect(

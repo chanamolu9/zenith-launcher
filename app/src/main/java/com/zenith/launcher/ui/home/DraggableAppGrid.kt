@@ -612,7 +612,7 @@ private fun DraggableGridAppCell(
     modifier: Modifier = Modifier,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    var itemBounds by remember { mutableStateOf<Rect?>(null) }
+    val latestCoords = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
     val iconSize = iconSizeDp.dp
 
     Column(
@@ -620,7 +620,7 @@ private fun DraggableGridAppCell(
         verticalArrangement = Arrangement.Center,
         modifier = modifier
             .fillMaxWidth()
-            .onGloballyPositioned { coords -> itemBounds = coords.toAndroidRect() }
+            .onGloballyPositioned { coords -> latestCoords[0] = coords }
             .clip(RoundedCornerShape(14.dp))
             .reactiveGlassTouch(
                 pressedScale = 0.92f,
@@ -630,7 +630,7 @@ private fun DraggableGridAppCell(
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
-                onClick = { onClick(itemBounds) },
+                onClick = { onClick(latestCoords[0]?.takeIf { it.isAttached }?.toAndroidRect()) },
             )
             .padding(horizontal = 1.dp, vertical = 1.dp),
     ) {
