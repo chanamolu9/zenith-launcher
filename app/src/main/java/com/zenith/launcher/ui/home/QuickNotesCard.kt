@@ -38,6 +38,51 @@ import com.zenith.launcher.model.QuickNote
 import com.zenith.launcher.ui.components.LiquidGlassProminence
 import com.zenith.launcher.ui.components.LiquidGlassSurface
 
+/**
+ * Compact Quick Note pill designed to align cleanly in the same horizontal row
+ * as the multi-page dots indicator on the Home screen.
+ */
+@Composable
+fun QuickNoteCompactPill(
+    openCount: Int,
+    liquidGlassEnabled: Boolean,
+    onOpenNotes: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val pillInteraction = remember { MutableInteractionSource() }
+    LiquidGlassSurface(
+        shape = RoundedCornerShape(999.dp),
+        prominence = LiquidGlassProminence.SUBTLE,
+        enabled = liquidGlassEnabled,
+        interactive = true,
+        interactionSource = pillInteraction,
+        modifier = modifier.clickable(
+            interactionSource = pillInteraction,
+            indication = null,
+            onClick = onOpenNotes,
+        ),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Add,
+                contentDescription = "Quick note",
+                tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.72f),
+                modifier = Modifier.size(14.dp),
+            )
+            Spacer(modifier = Modifier.width(5.dp))
+            Text(
+                text = if (openCount > 0) "Notes · $openCount" else "Quick note",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.78f),
+                maxLines = 1,
+            )
+        }
+    }
+}
+
 @Composable
 fun QuickNotesHomeCard(
     notes: List<QuickNote>,
@@ -52,36 +97,12 @@ fun QuickNotesHomeCard(
     val cardInteraction = remember { MutableInteractionSource() }
 
     if (previewNotes.isEmpty()) {
-        LiquidGlassSurface(
-            shape = RoundedCornerShape(999.dp),
-            prominence = LiquidGlassProminence.SUBTLE,
-            enabled = liquidGlassEnabled,
-            interactive = true,
-            interactionSource = cardInteraction,
-            modifier = modifier.clickable(
-                interactionSource = cardInteraction,
-                indication = null,
-                onClick = onOpenNotes,
-            ),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 15.dp, vertical = 8.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = "Add quick note",
-                    tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
-                    modifier = Modifier.size(15.dp),
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "Quick note",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
-                )
-            }
-        }
+        QuickNoteCompactPill(
+            openCount = 0,
+            liquidGlassEnabled = liquidGlassEnabled,
+            onOpenNotes = onOpenNotes,
+            modifier = modifier,
+        )
         return
     }
 

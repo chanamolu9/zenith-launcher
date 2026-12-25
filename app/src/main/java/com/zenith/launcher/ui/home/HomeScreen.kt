@@ -625,34 +625,65 @@ fun HomeScreen(
                 }
             }
 
-            // Animated Liquid Glass Page Dots Indicator when multiple pages exist
-            if (totalPages > 1) {
-                Spacer(modifier = Modifier.height(4.dp))
-                LiquidGlassPageIndicator(
-                    pageCount = totalPages,
-                    currentPage = pagerState.currentPage,
-                    liquidGlassEnabled = glassEnabled,
-                    onSelectPage = { idx ->
-                        scope.launch { pagerState.animateScrollToPage(idx) }
+            // Aligned Row: Quick Note pill (left) + App Pages Dots bar (right) on the same row
+            val showInlineQuickNotePill = settings.showQuickNotesWidget &&
+                (settings.quickNotes.isEmpty() || pagerState.currentPage > 0)
+            val showPageDots = totalPages > 1
+            if (showInlineQuickNotePill || showPageDots) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = when {
+                        showInlineQuickNotePill && showPageDots -> Arrangement.SpaceBetween
+                        showInlineQuickNotePill -> Arrangement.Start
+                        else -> Arrangement.Center
                     },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp),
+                ) {
+                    if (showInlineQuickNotePill) {
+                        QuickNoteCompactPill(
+                            openCount = settings.quickNotes.count { !it.completed },
+                            liquidGlassEnabled = glassEnabled,
+                            onOpenNotes = onOpenQuickNotes,
+                        )
+                    }
+                    if (showPageDots) {
+                        LiquidGlassPageIndicator(
+                            pageCount = totalPages,
+                            currentPage = pagerState.currentPage,
+                            liquidGlassEnabled = glassEnabled,
+                            onSelectPage = { idx ->
+                                scope.launch { pagerState.animateScrollToPage(idx) }
+                            },
+                        )
+                    }
+                }
+            }
+
+            // Dedicated Frequently Used Apps glass card lifted cleanly above the Search bar row
+            if (settings.showFrequentAppsDock && uiState.frequentApps.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                FrequentAppsGlassSection(
+                    apps = uiState.frequentApps,
+                    showIcons = settings.showHomeIcons,
+                    liquidGlassEnabled = glassEnabled,
+                    glassIconStyle = effectiveIconStyle,
+                    labelFontSize = settings.appLabelFontSize,
+                    unreadCounts = uiState.unreadCounts,
+                    loadAppIcon = loadAppIcon,
+                    onAppClick = onAppClick,
+                    onAppLongClick = onAppLongClick,
                 )
             }
 
-            Spacer(modifier = Modifier.height(5.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
-            // Space-maximized Unified Liquid Glass Bottom Dock (FREQUENTLY USED + Search + Mic + CC + Drawer)
-            UnifiedHomeGlassDock(
-                frequentApps = uiState.frequentApps,
-                showFrequentApps = settings.showFrequentAppsDock,
-                showIcons = settings.showHomeIcons,
+            // Separate Bottom Search + Voice Mic + Control Center (CC) + App Drawer Bar (zero overlap)
+            HomeSearchActionBar(
                 showVoiceMic = settings.showVoiceMicOnDock,
                 liquidGlassEnabled = glassEnabled,
-                glassIconStyle = effectiveIconStyle,
-                labelFontSize = settings.appLabelFontSize,
-                unreadCounts = uiState.unreadCounts,
-                loadAppIcon = loadAppIcon,
-                onAppClick = onAppClick,
-                onAppLongClick = onAppLongClick,
                 onOpenSearch = onOpenSearch,
                 onVoiceSearchClick = onVoiceSearchClick,
                 onOpenControlCenter = onOpenControlCenter,
@@ -878,9 +909,10 @@ private fun MainHomePage(
             }
         }
 
-        // Optional Quick Notes Liquid Glass widget
-        if (settings.showQuickNotesWidget) {
-            Spacer(modifier = Modifier.height(10.dp))
+        // Expanded Quick Notes checklist card shown only when user has saved notes
+        // (empty "+ Quick note" pill lives inline alongside the Page Dots bar below)
+        if (settings.showQuickNotesWidget && settings.quickNotes.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(6.dp))
             QuickNotesHomeCard(
                 notes = settings.quickNotes,
                 liquidGlassEnabled = glassEnabled,

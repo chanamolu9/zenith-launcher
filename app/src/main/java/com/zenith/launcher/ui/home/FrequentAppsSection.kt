@@ -321,7 +321,156 @@ fun UnifiedHomeGlassDock(
 }
 
 /**
- * Legacy standalone Frequent Apps tray preserved for compatibility.
+ * Standalone Bottom Search & Action Bar Row matching Figma Frame 1:
+ * Search pill (`Search apps, math…`) + inline Voice Mic + `CC` (Control Center) + App Drawer grid orb,
+ * cleanly separated beneath the Frequently Used section with zero overlap.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun HomeSearchActionBar(
+    showVoiceMic: Boolean,
+    liquidGlassEnabled: Boolean,
+    onOpenSearch: () -> Unit,
+    onVoiceSearchClick: () -> Unit,
+    onOpenControlCenter: () -> Unit,
+    onOpenAppSwitcher: () -> Unit,
+    onOpenDrawer: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptics = LocalHapticFeedback.current
+    val searchInteraction = remember { MutableInteractionSource() }
+    val micInteraction = remember { MutableInteractionSource() }
+    val ccInteraction = remember { MutableInteractionSource() }
+    val drawerInteraction = remember { MutableInteractionSource() }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        LiquidGlassSurface(
+            shape = RoundedCornerShape(999.dp),
+            prominence = LiquidGlassProminence.SUBTLE,
+            enabled = liquidGlassEnabled,
+            interactive = true,
+            interactionSource = searchInteraction,
+            contentAlignment = Alignment.CenterStart,
+            modifier = Modifier
+                .weight(1f)
+                .height(42.dp)
+                .clickable(
+                    interactionSource = searchInteraction,
+                    indication = null,
+                    onClick = onOpenSearch,
+                ),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 15.dp, end = 6.dp),
+            ) {
+                androidx.compose.material3.Icon(
+                    imageVector = Icons.Rounded.Search,
+                    contentDescription = "Search apps",
+                    tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.72f),
+                    modifier = Modifier.size(17.dp),
+                )
+                Spacer(modifier = Modifier.width(9.dp))
+                Text(
+                    text = "Search apps, math…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.66f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (showVoiceMic) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(androidx.compose.foundation.shape.CircleShape)
+                            .springPressScale(micInteraction, pressedScale = 0.88f)
+                            .clickable(
+                                interactionSource = micInteraction,
+                                indication = null,
+                                onClick = onVoiceSearchClick,
+                            ),
+                    ) {
+                        androidx.compose.material3.Icon(
+                            imageVector = Icons.Rounded.Mic,
+                            contentDescription = "Voice search",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        // CC (Control Center) orb — tap for Control Center, long-press for App Switcher
+        LiquidGlassSurface(
+            shape = androidx.compose.foundation.shape.CircleShape,
+            prominence = LiquidGlassProminence.SUBTLE,
+            enabled = liquidGlassEnabled,
+            interactive = true,
+            interactionSource = ccInteraction,
+            modifier = Modifier
+                .size(42.dp)
+                .combinedClickable(
+                    interactionSource = ccInteraction,
+                    indication = null,
+                    onClick = onOpenControlCenter,
+                    onLongClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onOpenAppSwitcher()
+                    },
+                ),
+        ) {
+            Text(
+                text = "CC",
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.2.sp,
+                ),
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.92f),
+            )
+        }
+
+        // 4-square App Drawer Grid orb — tap for App Drawer, long-press for App Switcher
+        LiquidGlassSurface(
+            shape = androidx.compose.foundation.shape.CircleShape,
+            prominence = LiquidGlassProminence.SUBTLE,
+            enabled = liquidGlassEnabled,
+            interactive = true,
+            interactionSource = drawerInteraction,
+            modifier = Modifier
+                .size(42.dp)
+                .combinedClickable(
+                    interactionSource = drawerInteraction,
+                    indication = null,
+                    onClick = onOpenDrawer,
+                    onLongClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onOpenAppSwitcher()
+                    },
+                ),
+        ) {
+            androidx.compose.material3.Icon(
+                imageVector = Icons.Rounded.Apps,
+                contentDescription = "Open App Drawer",
+                tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.90f),
+                modifier = Modifier.size(19.dp),
+            )
+        }
+    }
+}
+
+/**
+ * Dedicated Liquid Glass section positioned cleanly above the Search bar row across all pages,
+ * displaying the user's most frequently used apps with zero overlap onto the dock bar below.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -339,7 +488,8 @@ fun FrequentAppsGlassSection(
 ) {
     if (apps.isEmpty()) return
     val haptics = LocalHapticFeedback.current
-    val compact = apps.size >= 5
+    val displayed = remember(apps) { apps.take(5) }
+    val compact = displayed.size >= 5
 
     LiquidGlassSurface(
         shape = RoundedCornerShape(24.dp),
@@ -348,16 +498,15 @@ fun FrequentAppsGlassSection(
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 10.dp, vertical = 8.dp),
         ) {
             Text(
                 text = "FREQUENTLY USED",
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 9.5.sp,
-                    lineHeight = 11.sp,
+                    fontSize = 9.sp,
+                    lineHeight = 10.sp,
                     letterSpacing = 1.2.sp,
                     fontWeight = FontWeight.SemiBold,
                     shadow = Shadow(
@@ -366,17 +515,16 @@ fun FrequentAppsGlassSection(
                         blurRadius = 4f,
                     ),
                 ),
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.78f),
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.72f),
+                modifier = Modifier.padding(start = 4.dp, bottom = 5.dp),
             )
-
-            Spacer(modifier = Modifier.height(8.dp))
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                apps.forEach { app ->
+                displayed.forEach { app ->
                     val interactionSource = remember(app.componentKey) { MutableInteractionSource() }
                     var bounds by remember(app.componentKey) { mutableStateOf<Rect?>(null) }
                     val unread = unreadCounts[app.packageName] ?: 0

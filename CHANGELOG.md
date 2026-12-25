@@ -2,6 +2,11 @@
 
 All notable changes to **Zenith Launcher** are documented in this file.
 
+## [2.9.1] - 2026-12-25
+### Changed
+- **Aligned Quick Note & Page Dots Bar**: Placed the compact `+ Quick note` pill and the multi-page dots indicator side-by-side on the same horizontal row, freeing extra grid space.
+- **Lifted & Separated Frequently Used Dock**: Moved the `FREQUENTLY USED` Liquid Glass card cleanly above the Search / Voice Mic / `CC` / Drawer bar as its own separated section with crisp breathing room and zero overlap onto the search bar row.
+
 ## [2.9.0] - 2026-12-25
 ### Added & Redesigned (Figma UX Redesign + Merged v2.8.0 Features)
 - **Space-Maximized Home Screen & Unified Bottom Glass Dock**: Compacted the Home Clock header (inline `Date · Focus Mode` + Tier 1 `CLEAR` glass Weather & Battery pills) and merged the `FREQUENTLY USED` 5-app strip with the Search, Voice Mic, Control Center (`CC`), and App Drawer grid bar into a single unified Liquid Glass dock — freeing ~60dp of extra vertical space for app rows while preserving `HomeGestureEngine` smooth overscroll gestures.
