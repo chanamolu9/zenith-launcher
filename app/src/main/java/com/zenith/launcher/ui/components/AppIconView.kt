@@ -59,26 +59,35 @@ fun AppIconView(
     size: Dp = 32.dp,
     glassStyle: GlassIconStyle = GlassIconStyle.STANDARD,
 ) {
-    val cachedInitial = remember(app.componentKey) { ZenithIconMemoryCache.get(app.componentKey) }
-    val loaded by produceState<LoadedAppIcon?>(initialValue = cachedInitial, key1 = app.componentKey) {
-        if (value == null) {
-            value = loadIcon(app)
-        }
+    val iconPackKey = LocalIconPackKey.current
+    val shapeOverride = LocalAppIconShape.current
+    val cachedInitial = remember(app.componentKey, iconPackKey) { ZenithIconMemoryCache.get(app.componentKey) }
+    val loaded by produceState<LoadedAppIcon?>(
+        initialValue = cachedInitial,
+        key1 = app.componentKey,
+        key2 = iconPackKey,
+    ) {
+        val currentCached = ZenithIconMemoryCache.get(app.componentKey)
+        value = currentCached ?: loadIcon(app)
     }
 
     val contour = loaded?.contour ?: IconContour.CIRCLE
     val measuredRadiusPct = ((loaded?.cornerRadiusFraction ?: 0.5f) * 100f).roundToInt().coerceIn(14, 50)
 
-    val dynamicShape = remember(contour, measuredRadiusPct) {
-        when (contour) {
-            IconContour.CIRCLE -> CircleShape
-            IconContour.SQUIRCLE -> RoundedCornerShape(percent = measuredRadiusPct)
-            IconContour.FREEFORM -> CircleShape
+    val dynamicShape = remember(contour, measuredRadiusPct, shapeOverride) {
+        val forcedPct = shapeOverride.cornerPercent
+        when {
+            forcedPct == 50 -> CircleShape
+            forcedPct != null -> RoundedCornerShape(percent = forcedPct)
+            contour == IconContour.CIRCLE -> CircleShape
+            contour == IconContour.SQUIRCLE -> RoundedCornerShape(percent = measuredRadiusPct)
+            else -> CircleShape
         }
     }
 
-    val applyGlassPlate = glassStyle != GlassIconStyle.STANDARD && contour != IconContour.FREEFORM
-    val primaryTint = MaterialTheme.colorScheme.primary
+    val applyGlassPlate = glassStyle != GlassIconStyle.STANDARD &&
+        (shapeOverride.cornerPercent != null || contour != IconContour.FREEFORM)
+    val primaryTint = LocalDynamicSkyAccent.current ?: MaterialTheme.colorScheme.primary
     val tiltState = LocalGlassTiltState.current
 
     val containerModifier = modifier

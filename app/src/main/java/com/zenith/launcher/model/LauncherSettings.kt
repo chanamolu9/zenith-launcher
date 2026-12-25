@@ -32,6 +32,13 @@ enum class GlassIconStyle(val label: String) {
     STANDARD("Standard"),
 }
 
+enum class AppIconShape(val label: String, val cornerPercent: Int?) {
+    ADAPTIVE("Adaptive", null),
+    SQUIRCLE("Squircle", 28),
+    ROUNDED_SQUARE("Rounded", 20),
+    CIRCLE("Circle", 50),
+}
+
 /**
  * 1-tap Focus Modes that automatically hide distracting app categories from Home & Drawer.
  */
@@ -167,12 +174,15 @@ fun computeAdaptiveGridMetrics(
     compact: Boolean,
     labelFontSize: AppLabelFontSize,
     preferredGapDp: Float = 5f,
+    fontScale: Float = 1f,
+    showIcons: Boolean = true,
 ): AdaptiveGridMetrics {
     val safeRows = targetRows.coerceIn(1, 10)
-    val preferredIconDp = labelFontSize.gridIconSizeDp(compact).toFloat()
-    val labelHeightDp = labelFontSize.gridLineHeightSp(compact)
-    val spacerDp = labelFontSize.spacerDp
-    val cellPaddingDp = 2f
+    val safeFontScale = fontScale.coerceIn(0.85f, 2.0f)
+    val preferredIconDp = if (showIcons) labelFontSize.gridIconSizeDp(compact).toFloat() else 0f
+    val labelHeightDp = labelFontSize.gridLineHeightSp(compact) * safeFontScale
+    val spacerDp = if (showIcons) labelFontSize.spacerDp else 0f
+    val cellPaddingDp = if (showIcons) 2f else 8f
 
     if (availableHeightDp <= 0f) {
         return AdaptiveGridMetrics(
@@ -192,7 +202,7 @@ fun computeAdaptiveGridMetrics(
     return if (naturalTotal <= usableHeight) {
         val extraSpace = usableHeight - (safeRows * naturalCellHeight)
         val balancedGap = if (safeRows > 1) {
-            (extraSpace / (safeRows - 1)).coerceIn(preferredGapDp, 16f)
+            (extraSpace / (safeRows - 1)).coerceIn(preferredGapDp, if (showIcons) 16f else 18f)
         } else {
             preferredGapDp
         }
@@ -205,9 +215,13 @@ fun computeAdaptiveGridMetrics(
     } else {
         val tightGaps = (safeRows - 1).coerceAtLeast(0) * minGapDp
         val perRowBudget = (usableHeight - tightGaps) / safeRows
-        val tightSpacer = spacerDp.coerceAtMost(2f)
-        val fittingIcon = (perRowBudget - labelHeightDp - tightSpacer - cellPaddingDp)
-            .coerceIn(26f, preferredIconDp)
+        val tightSpacer = if (showIcons) spacerDp.coerceAtMost(2f) else 0f
+        val fittingIcon = if (showIcons) {
+            (perRowBudget - labelHeightDp - tightSpacer - cellPaddingDp)
+                .coerceIn(24f, preferredIconDp)
+        } else {
+            0f
+        }
         AdaptiveGridMetrics(
             iconSizeDp = fittingIcon,
             spacerDp = tightSpacer,
@@ -238,6 +252,10 @@ data class LauncherSettings(
     val useDynamicColor: Boolean = true,
     val liquidGlassEnabled: Boolean = true,
     val glassIconStyle: GlassIconStyle = GlassIconStyle.CRYSTAL_LENS,
+    val appIconShape: AppIconShape = AppIconShape.ADAPTIVE,
+    val glassFrostLevel: Float = 1.0f,
+    val dynamicSkyAccent: Boolean = false,
+    val iconPackPackage: String = "",
     val tiltEffectsEnabled: Boolean = true,
     val multiPageHomeEnabled: Boolean = true,
     val weatherBackdropMode: WeatherBackdropMode = WeatherBackdropMode.LIVE,
@@ -248,10 +266,12 @@ data class LauncherSettings(
     val use24HourClock: Boolean = false,
     val showDate: Boolean = true,
     val showBatteryWidget: Boolean = true,
+    val showSmartGlassCard: Boolean = true,
     val showQuickNotesWidget: Boolean = true,
     val showFrequentAppsDock: Boolean = true,
     val showNowPlayingPill: Boolean = true,
     val showNotificationDots: Boolean = true,
+    val showUnreadBadgeCount: Boolean = false,
     val showNotificationPreviews: Boolean = true,
     val showRecentAppsInDrawer: Boolean = true,
     val showVoiceMicOnDock: Boolean = true,
@@ -266,6 +286,11 @@ data class LauncherSettings(
     val autoOpenKeyboardInDrawer: Boolean = true,
     val autoLaunchSingleResult: Boolean = false,
     val activeFocusMode: FocusMode = FocusMode.STANDARD,
+    val autoFocusScheduleEnabled: Boolean = false,
+    val workFocusStartHour: Int = 9,
+    val workFocusEndHour: Int = 17,
+    val windDownStartHour: Int = 22,
+    val windDownEndHour: Int = 7,
     val controlCenterEnabled: Boolean = true,
     val customAppSwitcherEnabled: Boolean = true,
     val gestureHapticsEnabled: Boolean = true,
@@ -274,7 +299,12 @@ data class LauncherSettings(
     val dailyRebootMinute: Int = 0,
     val socialTimerEnabled: Boolean = false,
     val socialTimerLimitMinutes: Int = 15,
+    val socialTimerDailyCapMinutes: Int = 0,
+    val socialTimerBreathPauseEnabled: Boolean = false,
+    val socialTimerExplicitlyEmpty: Boolean = false,
     val socialTimerPackages: Set<String> = emptySet(),
+    val lockedAppPackages: Set<String> = emptySet(),
+    val lockHiddenVault: Boolean = false,
     val contactBirthdaysEnabled: Boolean = true,
     val birthdayAutoSendSms: Boolean = true,
     val birthdayWishHour: Int = 9,
@@ -286,6 +316,9 @@ data class LauncherSettings(
     val ownerBirthdayDay: Int = 0,
     val ownerName: String = "",
     val lastOwnerBirthdayCelebratedYear: Int = 0,
+    val onboardingCompleted: Boolean = false,
+    val showWorkProfileApps: Boolean = true,
+    val showHydrationHomeCard: Boolean = true,
     val autoCheckUpdates: Boolean = true,
     val swipeUpAction: GestureAction = GestureAction.APP_DRAWER,
     val swipeDownAction: GestureAction = GestureAction.CONTROL_CENTER,

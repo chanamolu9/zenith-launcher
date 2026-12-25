@@ -37,13 +37,11 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -55,15 +53,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -81,7 +79,6 @@ import com.zenith.launcher.ui.components.AppIconView
 import com.zenith.launcher.ui.components.LiquidGlassProminence
 import com.zenith.launcher.ui.components.LiquidGlassSurface
 import com.zenith.launcher.ui.components.reactiveGlassTouch
-import com.zenith.launcher.ui.components.springPressScale
 import com.zenith.launcher.ui.components.toAndroidRect
 import com.zenith.launcher.util.SuggestedFolder
 
@@ -108,7 +105,8 @@ fun HomeGridFolderItem(
     val iconSizeDp = iconSizeOverrideDp ?: labelFontSize.gridIconSizeDp(compact).toFloat()
     val iconSize: Dp = iconSizeDp.dp
     val miniIconSize: Dp = ((iconSizeDp - 12f) / 2f).coerceAtLeast(9f).dp
-    val shape = RoundedCornerShape(percent = 28)
+    val shape = remember { RoundedCornerShape(percent = 28) }
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.45f
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -143,39 +141,46 @@ fun HomeGridFolderItem(
             shape = shape,
             prominence = LiquidGlassProminence.REGULAR,
             enabled = liquidGlassEnabled,
-            interactive = true,
-            interactionSource = interactionSource,
+            interactive = false,
             modifier = Modifier
                 .size(iconSize)
-                .drawWithContent {
-                    drawContent()
-                    if (liquidGlassEnabled) {
-                        val outline = shape.createOutline(size, layoutDirection, this)
-                        drawOval(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = 0.34f),
-                                    Color.Transparent,
-                                ),
-                                startY = 0f,
-                                endY = size.height * 0.48f,
-                            ),
-                            topLeft = Offset(size.width * 0.06f, -size.height * 0.08f),
-                            size = Size(size.width * 0.88f, size.height * 0.46f),
-                        )
-                        drawOutline(
-                            outline = outline,
-                            brush = Brush.linearGradient(
-                                colorStops = arrayOf(
-                                    0.0f to Color.White.copy(alpha = 0.78f),
-                                    0.40f to Color.White.copy(alpha = 0.24f),
-                                    1.0f to Color.White.copy(alpha = 0.42f),
-                                ),
-                                start = Offset.Zero,
-                                end = Offset(size.width, size.height),
-                            ),
-                            style = Stroke(width = 1.4.dp.toPx()),
-                        )
+                .drawWithCache {
+                    val outline = shape.createOutline(size, layoutDirection, this)
+                    val meniscusBrush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.34f),
+                            Color.Transparent,
+                        ),
+                        startY = 0f,
+                        endY = size.height * 0.48f,
+                    )
+                    val rimBrush = Brush.linearGradient(
+                        colorStops = arrayOf(
+                            0.0f to Color.White.copy(alpha = 0.78f),
+                            0.40f to Color.White.copy(alpha = 0.24f),
+                            1.0f to Color.White.copy(alpha = 0.42f),
+                        ),
+                        start = Offset.Zero,
+                        end = Offset(size.width, size.height),
+                    )
+                    val rimStroke = Stroke(width = 1.4.dp.toPx())
+                    val meniscusTopLeft = Offset(size.width * 0.06f, -size.height * 0.08f)
+                    val meniscusSize = Size(size.width * 0.88f, size.height * 0.46f)
+
+                    onDrawWithContent {
+                        drawContent()
+                        if (liquidGlassEnabled) {
+                            drawOval(
+                                brush = meniscusBrush,
+                                topLeft = meniscusTopLeft,
+                                size = meniscusSize,
+                            )
+                            drawOutline(
+                                outline = outline,
+                                brush = rimBrush,
+                                style = rimStroke,
+                            )
+                        }
                     }
                 },
         ) {
@@ -212,11 +217,15 @@ fun HomeGridFolderItem(
                 fontSize = labelFontSize.gridLabelSp(compact).sp,
                 lineHeight = labelFontSize.gridLineHeightSp(compact).sp,
                 fontWeight = FontWeight.SemiBold,
-                shadow = Shadow(
-                    color = Color.Black.copy(alpha = 0.78f),
-                    offset = Offset(0f, 1.5f),
-                    blurRadius = 6f,
-                ),
+                shadow = if (isDark) {
+                    Shadow(
+                        color = Color.Black.copy(alpha = 0.65f),
+                        offset = Offset(0f, 1f),
+                        blurRadius = 2.5f,
+                    )
+                } else {
+                    null
+                },
             ),
             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.98f),
             textAlign = TextAlign.Center,
@@ -302,6 +311,7 @@ fun LiquidGlassFolderOverlay(
                             color = MaterialTheme.colorScheme.onBackground,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Icon(
@@ -330,62 +340,84 @@ fun LiquidGlassFolderOverlay(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Folder Apps Grid (3 columns)
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                    contentPadding = PaddingValues(vertical = 6.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 120.dp, max = 340.dp),
-                ) {
-                    items(folder.apps, key = { it.componentKey }) { app ->
-                        val interactionSource = remember { MutableInteractionSource() }
-                        var bounds by remember { mutableStateOf<Rect?>(null) }
+                // Folder Apps Grid (3 columns) or clean Empty State
+                if (folder.apps.isEmpty()) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 24.dp),
+                    ) {
+                        Text(
+                            text = "This folder is empty",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f),
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Tap + above to add apps to \"${folder.name}\"",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(3),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        contentPadding = PaddingValues(vertical = 6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 120.dp, max = 340.dp),
+                    ) {
+                        items(folder.apps, key = { it.componentKey }) { app ->
+                            val interactionSource = remember { MutableInteractionSource() }
+                            val latestCoords = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
 
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .onGloballyPositioned { bounds = it.toAndroidRect() }
-                                .clip(RoundedCornerShape(14.dp))
-                                .reactiveGlassTouch(
-                                    pressedScale = 0.92f,
-                                    glowColor = MaterialTheme.colorScheme.primary,
-                                    glowAlpha = 0.24f,
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .onGloballyPositioned { latestCoords[0] = it }
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .reactiveGlassTouch(
+                                        pressedScale = 0.92f,
+                                        glowColor = MaterialTheme.colorScheme.primary,
+                                        glowAlpha = 0.24f,
+                                    )
+                                    .combinedClickable(
+                                        interactionSource = interactionSource,
+                                        indication = null,
+                                        onClick = { onAppClick(app, latestCoords[0]?.takeIf { it.isAttached }?.toAndroidRect()) },
+                                        onLongClick = {
+                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            onAppLongClick(app)
+                                        },
+                                    )
+                                    .padding(vertical = 4.dp),
+                            ) {
+                                AppIconView(
+                                    app = app,
+                                    loadIcon = loadAppIcon,
+                                    size = labelFontSize.gridIconSizeDp(compact = false).dp,
+                                    glassStyle = if (liquidGlassEnabled) glassIconStyle else GlassIconStyle.STANDARD,
                                 )
-                                .combinedClickable(
-                                    interactionSource = interactionSource,
-                                    indication = null,
-                                    onClick = { onAppClick(app, bounds) },
-                                    onLongClick = {
-                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        onAppLongClick(app)
-                                    },
+                                Spacer(modifier = Modifier.height(5.dp))
+                                Text(
+                                    text = app.displayLabel,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontSize = labelFontSize.gridLabelSp(compact = false).sp,
+                                        lineHeight = labelFontSize.gridLineHeightSp(compact = false).sp,
+                                        fontWeight = FontWeight.Medium,
+                                    ),
+                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.96f),
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
-                                .padding(vertical = 4.dp),
-                        ) {
-                            AppIconView(
-                                app = app,
-                                loadIcon = loadAppIcon,
-                                size = labelFontSize.gridIconSizeDp(compact = false).dp,
-                                glassStyle = if (liquidGlassEnabled) glassIconStyle else GlassIconStyle.STANDARD,
-                            )
-                            Spacer(modifier = Modifier.height(5.dp))
-                            Text(
-                                text = app.displayLabel,
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontSize = labelFontSize.gridLabelSp(compact = false).sp,
-                                    lineHeight = labelFontSize.gridLineHeightSp(compact = false).sp,
-                                    fontWeight = FontWeight.Medium,
-                                ),
-                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.96f),
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            }
                         }
                     }
                 }
@@ -473,6 +505,7 @@ fun MoveToFolderDialog(
     onCreateNewFolder: () -> Unit,
     onAcceptSuggestion: (SuggestedFolder) -> Unit,
     onDismiss: () -> Unit,
+    liquidGlassEnabled: Boolean = true,
 ) {
     val currentFolder = folders.firstOrNull { f -> f.apps.any { it.componentKey == app.componentKey } }
 
@@ -480,6 +513,7 @@ fun MoveToFolderDialog(
         title = "Group \"${app.displayLabel}\"",
         subtitle = "Move into a folder or create a new one",
         icon = Icons.Rounded.Folder,
+        liquidGlassEnabled = liquidGlassEnabled,
         onDismissRequest = onDismiss,
         actions = {
             com.zenith.launcher.ui.components.LiquidGlassDialogButton(
@@ -621,11 +655,12 @@ fun FolderEditorDialog(
     loadAppIcon: suspend (AppInfo) -> com.zenith.launcher.util.LoadedAppIcon?,
     onSave: (name: String, selectedKeys: List<String>, onHomePage: Boolean) -> Unit,
     onDismiss: () -> Unit,
+    liquidGlassEnabled: Boolean = true,
 ) {
-    var folderName by remember { mutableStateOf(initialName) }
-    var search by remember { mutableStateOf("") }
-    var selectedKeys by remember { mutableStateOf(initialSelectedKeys) }
-    var onHomePage by remember { mutableStateOf(initialOnHomePage) }
+    var folderName by remember(title, initialName) { mutableStateOf(initialName) }
+    var search by remember(title) { mutableStateOf("") }
+    var selectedKeys by remember(title, initialSelectedKeys) { mutableStateOf(initialSelectedKeys) }
+    var onHomePage by remember(title, initialOnHomePage) { mutableStateOf(initialOnHomePage) }
 
     val presets = listOf("Banking", "Fitness", "Social", "Work", "Media", "Shopping")
     val filteredApps = remember(allVisibleApps, search, selectedKeys) {
@@ -642,6 +677,7 @@ fun FolderEditorDialog(
         title = title,
         subtitle = "Name your folder and tap apps to include",
         icon = Icons.Rounded.Folder,
+        liquidGlassEnabled = liquidGlassEnabled,
         onDismissRequest = onDismiss,
         actions = {
             com.zenith.launcher.ui.components.LiquidGlassDialogButton(

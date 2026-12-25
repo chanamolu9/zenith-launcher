@@ -9,6 +9,9 @@ import kotlin.math.pow
 enum class SpotlightKind {
     CALCULATOR,
     CONVERSION,
+    TIP,
+    PERCENTAGE,
+    CURRENCY,
 }
 
 data class SpotlightAnswer(
@@ -19,34 +22,163 @@ data class SpotlightAnswer(
     val copyText: String,
 )
 
+data class SpotlightSettingShortcut(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val submenuKey: String,
+    val keywords: List<String>,
+)
+
 /**
  * Pure-Kotlin Spotlight Universal Search engine supporting:
  * - Instant math expressions (+, -, *, /, ^, %, parentheses, decimals, unary +/-)
- * - Instant temperature & unit conversions (F/C, km/mi, lb/kg, cm/in, ft/m, oz/g, L/gal)
+ * - Instant tip & percentage calculations ("15% of 85", "tip 20% on 64.50", "20% tip 80")
+ * - Instant temperature, unit & reference currency conversions (F/C, km/mi, lb/kg, USD/EUR/GBP/INR/JPY/CAD/AUD)
+ * - Instant search across Zenith Settings shortcuts, Quick Notes, and local Contacts
  */
 object SpotlightEngine {
 
     private val conversionRegex = Regex(
-        pattern = "^\\s*(-?\\d+(?:\\.\\d+)?)\\s*°?\\s*([a-zA-Z]+)\\s+(?:to|in|->|=)\\s*°?\\s*([a-zA-Z]+)\\s*$",
+        pattern = "^\\s*(-?\\d+(?:\\.\\d+)?)\\s*°?\\s*([a-zA-Z$€£₹¥]+)\\s+(?:to|in|->|=)\\s*°?\\s*([a-zA-Z$€£₹¥]+)\\s*$",
         option = RegexOption.IGNORE_CASE,
     )
 
-    private val numberFormatter = DecimalFormat("#,##0.####", DecimalFormatSymbols(Locale.US))
-    private val plainFormatter = DecimalFormat("0.####", DecimalFormatSymbols(Locale.US))
+    private val percentOfRegex = Regex(
+        pattern = "^\\s*(\\d+(?:\\.\\d+)?)\\s*%\\s*(?:of|on)\\s*\\$?\\s*(\\d+(?:\\.\\d+)?)\\s*$",
+        option = RegexOption.IGNORE_CASE,
+    )
+
+    private val tipRegex = Regex(
+        pattern = "^\\s*(?:tip\\s+(\\d+(?:\\.\\d+)?)%?\\s*(?:on|of|for)?\\s*\\$?\\s*(\\d+(?:\\.\\d+)?)|(\\d+(?:\\.\\d+)?)%?\\s+tip\\s*(?:on|of|for)?\\s*\\$?\\s*(\\d+(?:\\.\\d+)?))\\s*$",
+        option = RegexOption.IGNORE_CASE,
+    )
+
+    private val settingsDirectory: List<SpotlightSettingShortcut> = listOf(
+        SpotlightSettingShortcut("look", "Look, Glass & Weather", "Theme, Liquid Glass Studio, icon packs & live weather", "LOOK_GLASS_WEATHER", listOf("theme", "dark", "light", "amoled", "glass", "frost", "weather", "wallpaper", "icon", "pack", "shape", "sky")),
+        SpotlightSettingShortcut("home", "Home & App Pages", "Grid rows, columns, font size, smart cards, work profile & badges", "HOME_AND_GRID", listOf("grid", "rows", "columns", "font", "size", "clock", "dock", "badge", "unread", "smart", "calendar", "bluetooth", "work", "profile")),
+        SpotlightSettingShortcut("focus", "Focus & Social Timer", "Focus Modes, schedules, social limits & breath pause", "FOCUS_SOCIAL_TIMER", listOf("focus", "work", "wind down", "schedule", "social", "timer", "instagram", "tiktok", "youtube", "limit", "breath", "cap")),
+        SpotlightSettingShortcut("gestures", "Gestures & Controls", "Swipes, double-tap, Control Center, Switcher & haptics", "GESTURES_CONTROLS", listOf("gesture", "swipe", "double tap", "control center", "switcher", "haptics", "accessibility")),
+        SpotlightSettingShortcut("notifs", "Notifications & Media", "Unread badges, previews, Now Playing & Spotlight drawer", "NOTIFS_MEDIA_SEARCH", listOf("notification", "unread", "badge", "media", "now playing", "voice", "drawer")),
+        SpotlightSettingShortcut("birthdays", "Birthdays & Wishes", "Automatic Birthday SMS, contacts & owner birthday", "BIRTHDAYS", listOf("birthday", "sms", "wish", "contacts", "celebration")),
+        SpotlightSettingShortcut("assistant", "Reply & Grammar Assistant", "Context-aware grammar polisher, tone chips & floating bubble", "REPLY_ASSISTANT", listOf("grammar", "polish", "reply", "assistant", "bubble", "gemini", "ai", "chat", "whatsapp", "rewrite")),
+        SpotlightSettingShortcut("hydration", "Health & Hydration", "Adaptive water target, sleep-safe reminders & check-ins", "HYDRATION_HEALTH", listOf("water", "hydration", "drink", "health", "sleep", "taper", "reminder", "check-in", "dob")),
+        SpotlightSettingShortcut("apps", "Apps, Vault & Hidden", "Biometric App Lock, hidden vault, folders & renames", "APPS_FOLDERS_HIDDEN", listOf("hidden", "vault", "lock", "biometric", "fingerprint", "face", "folder", "rename")),
+        SpotlightSettingShortcut("reboot", "Scheduled Reboot & Updates", "Daily restart reminder, OTA updates & JSON backup", "SYSTEM_REBOOT_BACKUP", listOf("reboot", "restart", "power", "schedule", "update", "ota", "version", "backup", "export", "import", "restore")),
+    )
 
     fun evaluate(rawQuery: String): SpotlightAnswer? {
         val query = rawQuery.trim()
         if (query.length < 2) return null
 
-        // 1. Try unit & temperature conversion first
+        // 1. Tip calculator ("tip 20% on 64.50" / "18% tip 90")
+        tryTip(query)?.let { return it }
+
+        // 2. Percentage math ("15% of 240")
+        tryPercentOf(query)?.let { return it }
+
+        // 3. Unit, temperature & currency conversion
         tryConversion(query)?.let { return it }
 
-        // 2. Try arithmetic expression (must contain at least one operator so plain numbers like "2026" don't trigger)
+        // 4. Arithmetic expression (must contain at least one operator so plain numbers like "2026" don't trigger)
         if (query.any { it in "+-*/^%()" } && query.any { it.isDigit() }) {
             tryMath(query)?.let { return it }
         }
 
         return null
+    }
+
+    fun searchSettings(rawQuery: String, limit: Int = 3): List<SpotlightSettingShortcut> {
+        val q = rawQuery.trim().lowercase(Locale.US)
+        if (q.length < 2) return emptyList()
+        return settingsDirectory
+            .mapNotNull { item ->
+                val score = when {
+                    item.title.lowercase(Locale.US).startsWith(q) -> 100
+                    item.title.lowercase(Locale.US).contains(q) -> 80
+                    item.keywords.any { it == q } -> 75
+                    item.keywords.any { it.startsWith(q) } -> 60
+                    item.subtitle.lowercase(Locale.US).contains(q) -> 40
+                    else -> 0
+                }
+                if (score > 0) item to score else null
+            }
+            .sortedByDescending { it.second }
+            .take(limit)
+            .map { it.first }
+    }
+
+    fun searchNotes(
+        rawQuery: String,
+        notes: List<com.zenith.launcher.model.QuickNote>,
+        limit: Int = 3,
+    ): List<com.zenith.launcher.model.QuickNote> {
+        val q = rawQuery.trim().lowercase(Locale.US)
+        if (q.length < 2 || notes.isEmpty()) return emptyList()
+        return notes
+            .filter { it.text.lowercase(Locale.US).contains(q) }
+            .sortedWith(compareBy<com.zenith.launcher.model.QuickNote> { it.completed }.thenByDescending { it.pinned })
+            .take(limit)
+    }
+
+    fun searchContacts(
+        rawQuery: String,
+        contacts: List<com.zenith.launcher.data.SpotlightContact>,
+        limit: Int = 3,
+    ): List<com.zenith.launcher.data.SpotlightContact> {
+        val q = rawQuery.trim().lowercase(Locale.US)
+        if (q.length < 2 || contacts.isEmpty()) return emptyList()
+        val digitsOnly = q.filter { it.isDigit() }
+        return contacts
+            .mapNotNull { contact ->
+                val name = contact.displayName.lowercase(Locale.US)
+                val phoneDigits = contact.phoneNumber.filter { it.isDigit() }
+                val score = when {
+                    name == q -> 100
+                    name.startsWith(q) -> 85
+                    name.split(" ").any { it.startsWith(q) } -> 75
+                    name.contains(q) -> 60
+                    digitsOnly.length >= 3 && phoneDigits.contains(digitsOnly) -> 55
+                    else -> 0
+                }
+                if (score > 0) contact to score else null
+            }
+            .sortedByDescending { it.second }
+            .take(limit)
+            .map { it.first }
+    }
+
+    private fun tryTip(query: String): SpotlightAnswer? {
+        val match = tipRegex.matchEntire(query) ?: return null
+        val pct = (match.groupValues[1].ifEmpty { match.groupValues[3] }).toDoubleOrNull() ?: return null
+        val bill = (match.groupValues[2].ifEmpty { match.groupValues[4] }).toDoubleOrNull() ?: return null
+        if (pct < 0.0 || bill <= 0.0) return null
+        val tipAmount = bill * (pct / 100.0)
+        val total = bill + tipAmount
+        val tipFormatted = formatCurrency(tipAmount)
+        val totalFormatted = formatCurrency(total)
+        return SpotlightAnswer(
+            kind = SpotlightKind.TIP,
+            title = "Tip Calculator (${formatNumber(pct)}%)",
+            value = "Tip $tipFormatted · Total $totalFormatted",
+            subtitle = "Bill ${formatCurrency(bill)} + ${formatNumber(pct)}% tip · Tap to copy total",
+            copyText = formatPlain(total),
+        )
+    }
+
+    private fun tryPercentOf(query: String): SpotlightAnswer? {
+        val match = percentOfRegex.matchEntire(query) ?: return null
+        val pct = match.groupValues[1].toDoubleOrNull() ?: return null
+        val base = match.groupValues[2].toDoubleOrNull() ?: return null
+        val result = base * (pct / 100.0)
+        val display = formatNumber(result)
+        return SpotlightAnswer(
+            kind = SpotlightKind.PERCENTAGE,
+            title = "Percentage",
+            value = "= $display",
+            subtitle = "${formatNumber(pct)}% of ${formatNumber(base)} · Tap to copy",
+            copyText = formatPlain(result),
+        )
     }
 
     private fun tryConversion(query: String): SpotlightAnswer? {
@@ -57,16 +189,32 @@ object SpotlightEngine {
         if (from == to) return null
 
         val converted = convert(value, from, to) ?: return null
+        val isCurrency = from in currencyToUsd && to in currencyToUsd
         val formattedResult = "${formatNumber(converted)} ${unitDisplay(to)}"
         val formattedInput = "${formatNumber(value)} ${unitDisplay(from)}"
         return SpotlightAnswer(
-            kind = SpotlightKind.CONVERSION,
-            title = "Unit Conversion",
+            kind = if (isCurrency) SpotlightKind.CURRENCY else SpotlightKind.CONVERSION,
+            title = if (isCurrency) "Currency Estimate" else "Unit Conversion",
             value = formattedResult,
-            subtitle = "$formattedInput = $formattedResult · Tap to copy",
-            copyText = plainFormatter.format(converted),
+            subtitle = if (isCurrency) {
+                "$formattedInput ≈ $formattedResult (offline ref) · Tap to copy"
+            } else {
+                "$formattedInput = $formattedResult · Tap to copy"
+            },
+            copyText = formatPlain(converted),
         )
     }
+
+    // Approximate offline reference rates relative to 1 USD for instant zero-network estimates
+    private val currencyToUsd = mapOf(
+        "usd" to 1.0,
+        "eur" to 1.08,
+        "gbp" to 1.27,
+        "inr" to 0.0118,
+        "cad" to 0.72,
+        "aud" to 0.65,
+        "jpy" to 0.0065,
+    )
 
     private fun normalizeUnit(raw: String): String? = when (raw.lowercase(Locale.US)) {
         "f", "fahrenheit" -> "f"
@@ -84,6 +232,13 @@ object SpotlightEngine {
         "oz", "ounce", "ounces" -> "oz"
         "l", "liter", "liters", "litre", "litres" -> "l"
         "gal", "gallon", "gallons" -> "gal"
+        "usd", "$", "dollar", "dollars" -> "usd"
+        "eur", "€", "euro", "euros" -> "eur"
+        "gbp", "£", "sterling" -> "gbp"
+        "inr", "₹", "rupee", "rupees" -> "inr"
+        "cad" -> "cad"
+        "aud" -> "aud"
+        "jpy", "¥", "yen" -> "jpy"
         else -> null
     }
 
@@ -92,6 +247,7 @@ object SpotlightEngine {
         "c" -> "°C"
         "k" -> "K"
         "l" -> "L"
+        "usd", "eur", "gbp", "inr", "cad", "aud", "jpy" -> unit.uppercase(Locale.US)
         else -> unit
     }
 
@@ -110,6 +266,11 @@ object SpotlightEngine {
                 "k" -> c + 273.15
                 else -> null
             }
+        }
+
+        // Currency (offline reference rates)
+        if (from in currencyToUsd && to in currencyToUsd) {
+            return value * currencyToUsd.getValue(from) / currencyToUsd.getValue(to)
         }
 
         // Length (base: meters)
@@ -166,13 +327,23 @@ object SpotlightEngine {
             title = "Calculator",
             value = "= $display",
             subtitle = "$raw · Tap to copy",
-            copyText = plainFormatter.format(result),
+            copyText = formatPlain(result),
         )
     }
 
     private fun formatNumber(value: Double): String {
         val normalized = if (abs(value) < 1e-12) 0.0 else value
-        return numberFormatter.format(normalized)
+        return DecimalFormat("#,##0.####", DecimalFormatSymbols(Locale.US)).format(normalized)
+    }
+
+    private fun formatPlain(value: Double): String {
+        val normalized = if (abs(value) < 1e-12) 0.0 else value
+        return DecimalFormat("0.####", DecimalFormatSymbols(Locale.US)).format(normalized)
+    }
+
+    private fun formatCurrency(value: Double): String {
+        val normalized = if (abs(value) < 1e-12) 0.0 else value
+        return "$" + DecimalFormat("#,##0.00", DecimalFormatSymbols(Locale.US)).format(normalized)
     }
 
     /**

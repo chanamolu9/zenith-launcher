@@ -222,7 +222,7 @@ class HomeGesturesAndMenusRobolectricTest {
         composeRule.onNodeWithText("Rename").assertIsDisplayed()
         composeRule.onNodeWithText("Hide").assertIsDisplayed()
         composeRule.onNodeWithText("Info").assertIsDisplayed()
-        composeRule.onNodeWithText("Delete").assertIsDisplayed()
+        composeRule.onNodeWithText("Uninstall").assertIsDisplayed()
 
         // Tap inline "Work" folder chip -> moves app in 1 tap with zero second modal!
         composeRule.onNodeWithTag("folder_chip_work").assertIsDisplayed()

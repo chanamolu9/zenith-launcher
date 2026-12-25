@@ -15,8 +15,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
@@ -180,47 +182,82 @@ fun WeatherBackdrop(
         }
     }
 
+    val clouds5 = remember(clouds) { clouds.take(5) }
+    val clouds6 = remember(clouds) { clouds.take(6) }
+    val clouds7 = remember(clouds) { clouds.take(7) }
+    val clouds8 = remember(clouds) { clouds.take(8) }
+
+    val softPuffBitmap = remember { createSoftRadialPuffBitmap(128) }
+    val boltPath = remember { Path() }
+
     val (targetTop, targetMid, targetBottom) = skyPaletteFor(condition, isDay, isDarkTheme)
     val topColor by animateColorAsState(targetTop, tween(900), label = "skyTop")
     val midColor by animateColorAsState(targetMid, tween(900), label = "skyMid")
     val bottomColor by animateColorAsState(targetBottom, tween(900), label = "skyBottom")
+
+    val skyBrush = remember(topColor, midColor, bottomColor) {
+        Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.0f to topColor,
+                0.52f to midColor,
+                1.0f to bottomColor,
+            ),
+        )
+    }
+    val veilBrush = remember(isDarkTheme) {
+        val veilColor = if (isDarkTheme) Color.Black else Color.White
+        val veilAlpha = if (isDarkTheme) 0.16f else 0.10f
+        Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.0f to veilColor.copy(alpha = veilAlpha * 0.6f),
+                0.45f to Color.Transparent,
+                1.0f to veilColor.copy(alpha = veilAlpha * 1.4f),
+            ),
+        )
+    }
+
+    val sunTint = remember { ColorFilter.tint(Color(0xFFFFE59E)) }
+    val moonTint = remember { ColorFilter.tint(Color(0xFFC4DAFF)) }
+    val fogTint = remember { ColorFilter.tint(Color(0xFFD8E2EC)) }
+    val flashTint = remember { ColorFilter.tint(Color(0xFFD8EBFF)) }
+    val snowTint = remember { ColorFilter.tint(Color(0xFFF0F7FF)) }
+    val cloudDayTint = remember { ColorFilter.tint(Color(0xFFE8F1FF)) }
+    val cloudNightTint = remember { ColorFilter.tint(Color(0xFF9EB4D8)) }
+    val cloudOvercastDayTint = remember { ColorFilter.tint(Color(0xFFD8E1EC)) }
+    val cloudOvercastNightTint = remember { ColorFilter.tint(Color(0xFF8C9BB2)) }
+    val cloudRainTint = remember { ColorFilter.tint(Color(0xFF6B7F99)) }
+    val cloudStormTint = remember { ColorFilter.tint(Color(0xFF5D6F8A)) }
+    val cloudSnowTint = remember { ColorFilter.tint(Color(0xFFCBD8EB)) }
 
     Canvas(modifier = modifier.fillMaxSize()) {
         val liveTilt = tiltState?.value ?: tilt
         val px = liveTilt.x * 8.dp.toPx()
         val py = liveTilt.y * 6.dp.toPx()
 
-        // 1. Atmospheric multi-stop sky gradient
-        drawRect(
-            brush = Brush.verticalGradient(
-                colorStops = arrayOf(
-                    0.0f to topColor,
-                    0.52f to midColor,
-                    1.0f to bottomColor,
-                ),
-            ),
-        )
+        // 1. Atmospheric multi-stop sky gradient (cached brush -> 0 allocations)
+        drawRect(brush = skyBrush)
 
         // 2. Condition-specific atmospheric animation layers with subtle 3D tilt parallax
         when (condition) {
             WeatherCondition.CLEAR_DAY -> {
-                drawSunAtmosphere(timeSec, parallax = Offset(px * 0.8f, py * 0.8f))
+                drawSunAtmosphere(timeSec, softPuffBitmap, sunTint, parallax = Offset(px * 0.8f, py * 0.8f))
             }
 
             WeatherCondition.CLEAR_NIGHT -> {
-                drawNightSky(timeSec, stars, parallax = Offset(px * 0.55f, py * 0.55f))
+                drawNightSky(timeSec, stars, softPuffBitmap, moonTint, parallax = Offset(px * 0.55f, py * 0.55f))
             }
 
             WeatherCondition.PARTLY_CLOUDY -> {
                 if (isDay) {
-                    drawSunAtmosphere(timeSec, intensity = 0.7f, parallax = Offset(px * 0.5f, py * 0.5f))
+                    drawSunAtmosphere(timeSec, softPuffBitmap, sunTint, intensity = 0.7f, parallax = Offset(px * 0.5f, py * 0.5f))
                 } else {
-                    drawNightSky(timeSec, stars, starIntensity = 0.65f, parallax = Offset(px * 0.45f, py * 0.45f))
+                    drawNightSky(timeSec, stars, softPuffBitmap, moonTint, starIntensity = 0.65f, parallax = Offset(px * 0.45f, py * 0.45f))
                 }
                 drawDriftingClouds(
                     timeSec = timeSec,
-                    clouds = clouds.take(6),
-                    cloudTint = if (isDay) Color(0xFFE8F1FF) else Color(0xFF9EB4D8),
+                    clouds = clouds6,
+                    puffBitmap = softPuffBitmap,
+                    cloudColorFilter = if (isDay) cloudDayTint else cloudNightTint,
                     densityScale = 0.85f,
                     parallax = Offset(px * 1.15f, py * 0.95f),
                 )
@@ -230,7 +267,8 @@ fun WeatherBackdrop(
                 drawDriftingClouds(
                     timeSec = timeSec,
                     clouds = clouds,
-                    cloudTint = if (isDay) Color(0xFFD8E1EC) else Color(0xFF8C9BB2),
+                    puffBitmap = softPuffBitmap,
+                    cloudColorFilter = if (isDay) cloudOvercastDayTint else cloudOvercastNightTint,
                     densityScale = 1.2f,
                     parallax = Offset(px * 1.2f, py),
                 )
@@ -239,65 +277,97 @@ fun WeatherBackdrop(
             WeatherCondition.FOG -> {
                 drawDriftingClouds(
                     timeSec = timeSec * 0.55f,
-                    clouds = clouds.take(5),
-                    cloudTint = Color(0xFFCBD5E1),
-                    densityScale = 0.8f,
+                    clouds = clouds5,
+                    puffBitmap = softPuffBitmap,
+                    cloudColorFilter = fogTint,
+                    densityScale = 1.1f,
                     parallax = Offset(px, py * 0.8f),
                 )
-                drawFogBands(timeSec, parallax = Offset(px * 1.3f, py * 0.6f))
+                drawFogBands(timeSec, softPuffBitmap, fogTint, parallax = Offset(px * 1.3f, py * 0.6f))
             }
 
             WeatherCondition.RAIN -> {
                 drawDriftingClouds(
                     timeSec = timeSec * 1.25f,
-                    clouds = clouds.take(7),
-                    cloudTint = Color(0xFF6B7F99),
+                    clouds = clouds7,
+                    puffBitmap = softPuffBitmap,
+                    cloudColorFilter = cloudRainTint,
                     densityScale = 1.0f,
                     parallax = Offset(px, py * 0.8f),
                 )
-                drawRainStreaks(timeSec, rainDrops, windSlant = 0.14f + tilt.x * 0.08f, intensity = 1f)
+                drawRainStreaks(timeSec, rainDrops, windSlant = 0.14f + liveTilt.x * 0.08f, intensity = 1f)
             }
 
             WeatherCondition.THUNDERSTORM -> {
                 val flash = lightningIntensity(timeSec)
                 drawDriftingClouds(
                     timeSec = timeSec * 1.6f,
-                    clouds = clouds.take(8),
-                    cloudTint = Color(0xFF5D6F8A),
+                    clouds = clouds8,
+                    puffBitmap = softPuffBitmap,
+                    cloudColorFilter = cloudStormTint,
                     densityScale = 1.15f,
                     parallax = Offset(px, py * 0.8f),
                 )
                 if (flash > 0.02f) {
-                    drawLightningFlash(timeSec, flash)
+                    drawLightningFlash(timeSec, flash, softPuffBitmap, flashTint, boltPath)
                 }
-                drawRainStreaks(timeSec * 1.22f, rainDrops, windSlant = 0.22f + tilt.x * 0.08f, intensity = 1.25f)
+                drawRainStreaks(timeSec * 1.22f, rainDrops, windSlant = 0.22f + liveTilt.x * 0.08f, intensity = 1.25f)
             }
 
             WeatherCondition.SNOW -> {
                 drawDriftingClouds(
                     timeSec = timeSec * 0.65f,
-                    clouds = clouds.take(5),
-                    cloudTint = Color(0xFFCBD8EB),
+                    clouds = clouds5,
+                    puffBitmap = softPuffBitmap,
+                    cloudColorFilter = cloudSnowTint,
                     densityScale = 0.75f,
                     parallax = Offset(px * 0.9f, py * 0.7f),
                 )
-                drawSnowFall(timeSec, snowFlakes, parallaxX = px * 1.35f)
+                drawSnowFall(timeSec, snowFlakes, softPuffBitmap, snowTint, parallaxX = px * 1.35f)
             }
         }
 
         // 3. Subtle readability veil so clock numerals & Liquid Glass cards stay crisp
-        val veilColor = if (isDarkTheme) Color.Black else Color.White
-        val veilAlpha = if (isDarkTheme) 0.16f else 0.10f
-        drawRect(
-            brush = Brush.verticalGradient(
-                colorStops = arrayOf(
-                    0.0f to veilColor.copy(alpha = veilAlpha * 0.6f),
-                    0.45f to Color.Transparent,
-                    1.0f to veilColor.copy(alpha = veilAlpha * 1.4f),
-                ),
+        drawRect(brush = veilBrush)
+    }
+}
+
+/**
+ * Harmonious accent color extracted from the active live weather sky,
+ * powering Live Liquid Glass Studio's optional Dynamic Sky Accent mode.
+ */
+fun skyAccentFor(condition: WeatherCondition?, isDay: Boolean): Color? = when (condition) {
+    null -> null
+    WeatherCondition.CLEAR_DAY -> Color(0xFF60B5FF)
+    WeatherCondition.CLEAR_NIGHT -> Color(0xFF8BB3FF)
+    WeatherCondition.PARTLY_CLOUDY -> if (isDay) Color(0xFF7EC0EE) else Color(0xFF8AA8D6)
+    WeatherCondition.CLOUDY -> Color(0xFFA0B3C9)
+    WeatherCondition.FOG -> Color(0xFFB5C4D4)
+    WeatherCondition.RAIN -> Color(0xFF5FA8E8)
+    WeatherCondition.THUNDERSTORM -> Color(0xFF8B9EFF)
+    WeatherCondition.SNOW -> Color(0xFFC2E2FF)
+}
+
+private fun createSoftRadialPuffBitmap(sizePx: Int): androidx.compose.ui.graphics.ImageBitmap {
+    val bmp = android.graphics.Bitmap.createBitmap(sizePx, sizePx, android.graphics.Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(bmp)
+    val half = sizePx / 2f
+    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        shader = android.graphics.RadialGradient(
+            half,
+            half,
+            half,
+            intArrayOf(
+                android.graphics.Color.argb(255, 255, 255, 255),
+                android.graphics.Color.argb(120, 255, 255, 255),
+                android.graphics.Color.argb(0, 255, 255, 255),
             ),
+            floatArrayOf(0f, 0.48f, 1f),
+            android.graphics.Shader.TileMode.CLAMP,
         )
     }
+    canvas.drawCircle(half, half, half, paint)
+    return bmp.asImageBitmap()
 }
 
 private fun skyPaletteFor(
@@ -337,25 +407,22 @@ private fun skyPaletteFor(
 
 private fun DrawScope.drawSunAtmosphere(
     timeSec: Float,
+    puffBitmap: androidx.compose.ui.graphics.ImageBitmap,
+    tint: ColorFilter,
     intensity: Float = 1f,
     parallax: Offset = Offset.Zero,
 ) {
     val pulse = 1f + 0.05f * sin(timeSec * 0.7f)
-    val sunCenter = Offset(size.width * 0.82f + parallax.x, size.height * 0.14f + parallax.y)
+    val sunCenterX = size.width * 0.82f + parallax.x
+    val sunCenterY = size.height * 0.14f + parallax.y
+    val r = (size.minDimension * 0.72f * pulse).toInt().coerceAtLeast(1)
 
-    drawCircle(
-        brush = Brush.radialGradient(
-            colors = listOf(
-                Color(0xFFFFF4C2).copy(alpha = 0.42f * intensity),
-                Color(0xFFFFCA6B).copy(alpha = 0.22f * intensity),
-                Color(0xFF7CB8FF).copy(alpha = 0.08f * intensity),
-                Color.Transparent,
-            ),
-            center = sunCenter,
-            radius = size.minDimension * 0.72f * pulse,
-        ),
-        center = sunCenter,
-        radius = size.minDimension * 0.72f * pulse,
+    drawImage(
+        image = puffBitmap,
+        dstOffset = androidx.compose.ui.unit.IntOffset((sunCenterX - r).toInt(), (sunCenterY - r).toInt()),
+        dstSize = androidx.compose.ui.unit.IntSize(r * 2, r * 2),
+        alpha = (0.42f * intensity).coerceIn(0f, 1f),
+        colorFilter = tint,
     )
 
     // Subtle sunlit floating light motes
@@ -375,22 +442,20 @@ private fun DrawScope.drawSunAtmosphere(
 private fun DrawScope.drawNightSky(
     timeSec: Float,
     stars: List<StarSpec>,
+    puffBitmap: androidx.compose.ui.graphics.ImageBitmap,
+    moonTint: ColorFilter,
     starIntensity: Float = 1f,
     parallax: Offset = Offset.Zero,
 ) {
-    val moonCenter = Offset(size.width * 0.82f + parallax.x, size.height * 0.14f + parallax.y)
-    drawCircle(
-        brush = Brush.radialGradient(
-            colors = listOf(
-                Color(0xFFDCE8FF).copy(alpha = 0.24f * starIntensity),
-                Color(0xFF7DA2E0).copy(alpha = 0.09f * starIntensity),
-                Color.Transparent,
-            ),
-            center = moonCenter,
-            radius = size.minDimension * 0.46f,
-        ),
-        center = moonCenter,
-        radius = size.minDimension * 0.46f,
+    val moonX = size.width * 0.82f + parallax.x
+    val moonY = size.height * 0.14f + parallax.y
+    val r = (size.minDimension * 0.46f).toInt().coerceAtLeast(1)
+    drawImage(
+        image = puffBitmap,
+        dstOffset = androidx.compose.ui.unit.IntOffset((moonX - r).toInt(), (moonY - r).toInt()),
+        dstSize = androidx.compose.ui.unit.IntSize(r * 2, r * 2),
+        alpha = (0.26f * starIntensity).coerceIn(0f, 1f),
+        colorFilter = moonTint,
     )
 
     for (star in stars) {
@@ -406,22 +471,27 @@ private fun DrawScope.drawNightSky(
         )
     }
 
-    // Subtle occasional shooting star every ~9 seconds
+    // Subtle occasional shooting star every ~9 seconds (zero Brush allocation: 2-segment alpha stroke)
     val cycle = timeSec % 9f
     if (cycle < 0.75f && starIntensity > 0.8f) {
         val p = cycle / 0.75f
         val start = Offset(size.width * (0.15f + p * 0.55f), size.height * (0.08f + p * 0.22f))
+        val mid = Offset(start.x - size.width * 0.06f, start.y - size.height * 0.024f)
         val tail = Offset(start.x - size.width * 0.14f, start.y - size.height * 0.055f)
         val fade = sin(p * PI.toFloat())
+        val stroke = 2.dp.toPx()
         drawLine(
-            brush = Brush.linearGradient(
-                colors = listOf(Color.Transparent, Color(0xFFEAF2FF).copy(alpha = 0.75f * fade)),
-                start = tail,
-                end = start,
-            ),
+            color = Color(0xFFEAF2FF).copy(alpha = 0.25f * fade),
             start = tail,
+            end = mid,
+            strokeWidth = stroke * 0.7f,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = Color(0xFFEAF2FF).copy(alpha = 0.75f * fade),
+            start = mid,
             end = start,
-            strokeWidth = 2.dp.toPx(),
+            strokeWidth = stroke,
             cap = StrokeCap.Round,
         )
     }
@@ -430,7 +500,8 @@ private fun DrawScope.drawNightSky(
 private fun DrawScope.drawDriftingClouds(
     timeSec: Float,
     clouds: List<CloudSpec>,
-    cloudTint: Color,
+    puffBitmap: androidx.compose.ui.graphics.ImageBitmap,
+    cloudColorFilter: ColorFilter,
     densityScale: Float,
     parallax: Offset = Offset.Zero,
 ) {
@@ -443,25 +514,20 @@ private fun DrawScope.drawDriftingClouds(
         val baseR = cloud.radiusFrac * size.minDimension * densityScale
         val alpha = (cloud.alpha * densityScale).coerceAtMost(0.42f)
 
-        // Multi-puff soft volumetric cloud silhouette
+        // Multi-puff soft volumetric cloud silhouette using pre-baked radial puff (0 shader allocations!)
         for (p in 0 until cloud.puffs) {
             val offsetFrac = (p - (cloud.puffs - 1) / 2f)
             val puffX = cx + offsetFrac * baseR * 0.72f
             val puffY = cy + (if (p % 2 == 0) -baseR * 0.14f else baseR * 0.08f)
-            val puffR = baseR * (1.0f - kotlin.math.abs(offsetFrac) * 0.16f).coerceAtLeast(0.55f)
+            val puffR = (baseR * (1.0f - kotlin.math.abs(offsetFrac) * 0.16f).coerceAtLeast(0.55f))
+                .toInt().coerceAtLeast(1)
 
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        cloudTint.copy(alpha = alpha),
-                        cloudTint.copy(alpha = alpha * 0.45f),
-                        Color.Transparent,
-                    ),
-                    center = Offset(puffX, puffY),
-                    radius = puffR,
-                ),
-                center = Offset(puffX, puffY),
-                radius = puffR,
+            drawImage(
+                image = puffBitmap,
+                dstOffset = androidx.compose.ui.unit.IntOffset((puffX - puffR).toInt(), (puffY - puffR).toInt()),
+                dstSize = androidx.compose.ui.unit.IntSize(puffR * 2, puffR * 2),
+                alpha = alpha,
+                colorFilter = cloudColorFilter,
             )
         }
     }
@@ -469,26 +535,23 @@ private fun DrawScope.drawDriftingClouds(
 
 private fun DrawScope.drawFogBands(
     timeSec: Float,
+    puffBitmap: androidx.compose.ui.graphics.ImageBitmap,
+    fogTint: ColorFilter,
     parallax: Offset = Offset.Zero,
 ) {
+    val halfW = (size.width * 0.85f).toInt().coerceAtLeast(1)
+    val bandH = (size.height * 0.22f).toInt().coerceAtLeast(1)
     for (i in 0 until 5) {
         val yBase = size.height * (0.20f + i * 0.17f) + parallax.y * (0.4f + i * 0.15f)
         val driftX = sin(timeSec * (0.18f + i * 0.05f) + i * 1.7f) * size.width * 0.14f + parallax.x * (0.5f + i * 0.18f)
-        val bandH = size.height * 0.22f
-        val center = Offset(size.width * 0.5f + driftX, yBase)
+        val centerX = size.width * 0.5f + driftX
 
-        drawOval(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    Color(0xFFD8E2EC).copy(alpha = 0.16f),
-                    Color(0xFFD8E2EC).copy(alpha = 0.06f),
-                    Color.Transparent,
-                ),
-                center = center,
-                radius = size.width * 0.85f,
-            ),
-            topLeft = Offset(center.x - size.width * 0.85f, yBase - bandH * 0.5f),
-            size = androidx.compose.ui.geometry.Size(size.width * 1.7f, bandH),
+        drawImage(
+            image = puffBitmap,
+            dstOffset = androidx.compose.ui.unit.IntOffset((centerX - halfW).toInt(), (yBase - bandH * 0.5f).toInt()),
+            dstSize = androidx.compose.ui.unit.IntSize(halfW * 2, bandH),
+            alpha = 0.16f,
+            colorFilter = fogTint,
         )
     }
 }
@@ -506,21 +569,26 @@ private fun DrawScope.drawRainStreaks(
         val startX = xProgress * size.width
         val startY = yProgress * size.height
         val len = drop.lengthFrac * size.height * intensity
+        val midX = startX - len * 0.45f * windSlant
+        val midY = startY + len * 0.45f
         val endX = startX - len * windSlant
         val endY = startY + len
+        val stroke = drop.strokeWidth.dp.toPx()
+        val tipAlpha = (drop.alpha * intensity).coerceAtMost(0.75f)
 
+        // Two-segment tapered streak: soft upper tail + crisp tip with ZERO Brush allocations
         drawLine(
-            brush = Brush.linearGradient(
-                colors = listOf(
-                    Color.Transparent,
-                    dropColor.copy(alpha = (drop.alpha * intensity).coerceAtMost(0.75f)),
-                ),
-                start = Offset(startX, startY),
-                end = Offset(endX, endY),
-            ),
+            color = dropColor.copy(alpha = tipAlpha * 0.35f),
             start = Offset(startX, startY),
+            end = Offset(midX, midY),
+            strokeWidth = stroke * 0.72f,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = dropColor.copy(alpha = tipAlpha),
+            start = Offset(midX, midY),
             end = Offset(endX, endY),
-            strokeWidth = drop.strokeWidth.dp.toPx(),
+            strokeWidth = stroke,
             cap = StrokeCap.Round,
         )
     }
@@ -535,29 +603,32 @@ private fun lightningIntensity(timeSec: Float): Float {
     }.coerceIn(0f, 1f)
 }
 
-private fun DrawScope.drawLightningFlash(timeSec: Float, intensity: Float) {
-    // Soft sky illumination glow
-    val flashCenter = Offset(size.width * 0.65f, size.height * 0.18f)
-    drawRect(
-        brush = Brush.radialGradient(
-            colors = listOf(
-                Color(0xFFE6F0FF).copy(alpha = 0.34f * intensity),
-                Color(0xFF9AC2FF).copy(alpha = 0.12f * intensity),
-                Color.Transparent,
-            ),
-            center = flashCenter,
-            radius = size.maxDimension * 0.85f,
-        ),
+private fun DrawScope.drawLightningFlash(
+    timeSec: Float,
+    intensity: Float,
+    puffBitmap: androidx.compose.ui.graphics.ImageBitmap,
+    flashTint: ColorFilter,
+    boltPath: Path,
+) {
+    // Soft sky illumination glow (zero Brush allocation)
+    val flashX = size.width * 0.65f
+    val flashY = size.height * 0.18f
+    val r = (size.maxDimension * 0.85f).toInt().coerceAtLeast(1)
+    drawImage(
+        image = puffBitmap,
+        dstOffset = androidx.compose.ui.unit.IntOffset((flashX - r).toInt(), (flashY - r).toInt()),
+        dstSize = androidx.compose.ui.unit.IntSize(r * 2, r * 2),
+        alpha = (0.36f * intensity).coerceIn(0f, 1f),
+        colorFilter = flashTint,
     )
 
-    // Distant forked bolt silhouette
+    // Distant forked bolt silhouette using reused Path (0 allocations)
     val boltX = size.width * (0.35f + ((timeSec.toInt() % 3) * 0.18f))
-    val boltPath = Path().apply {
-        moveTo(boltX, size.height * 0.04f)
-        lineTo(boltX - 18.dp.toPx(), size.height * 0.16f)
-        lineTo(boltX + 10.dp.toPx(), size.height * 0.21f)
-        lineTo(boltX - 12.dp.toPx(), size.height * 0.34f)
-    }
+    boltPath.reset()
+    boltPath.moveTo(boltX, size.height * 0.04f)
+    boltPath.lineTo(boltX - 18.dp.toPx(), size.height * 0.16f)
+    boltPath.lineTo(boltX + 10.dp.toPx(), size.height * 0.21f)
+    boltPath.lineTo(boltX - 12.dp.toPx(), size.height * 0.34f)
     drawPath(
         path = boltPath,
         color = Color(0xFFF0F7FF).copy(alpha = 0.65f * intensity),
@@ -568,6 +639,8 @@ private fun DrawScope.drawLightningFlash(timeSec: Float, intensity: Float) {
 private fun DrawScope.drawSnowFall(
     timeSec: Float,
     flakes: List<SnowFlakeSpec>,
+    puffBitmap: androidx.compose.ui.graphics.ImageBitmap,
+    snowTint: ColorFilter,
     parallaxX: Float = 0f,
 ) {
     for (flake in flakes) {
@@ -576,20 +649,14 @@ private fun DrawScope.drawSnowFall(
         val depthScale = 0.5f + flake.alpha
         val x = ((flake.xSeed * size.width + swayPx + parallaxX * depthScale) % size.width + size.width) % size.width
         val y = yProgress * size.height
-        val r = flake.radiusDp.dp.toPx()
+        val r = (flake.radiusDp.dp.toPx() * 1.9f).toInt().coerceAtLeast(2)
 
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = flake.alpha),
-                    Color(0xFFE2EEFF).copy(alpha = flake.alpha * 0.35f),
-                    Color.Transparent,
-                ),
-                center = Offset(x, y),
-                radius = r * 1.9f,
-            ),
-            center = Offset(x, y),
-            radius = r * 1.9f,
+        drawImage(
+            image = puffBitmap,
+            dstOffset = androidx.compose.ui.unit.IntOffset((x - r).toInt(), (y - r).toInt()),
+            dstSize = androidx.compose.ui.unit.IntSize(r * 2, r * 2),
+            alpha = flake.alpha.coerceIn(0f, 1f),
+            colorFilter = snowTint,
         )
     }
 }

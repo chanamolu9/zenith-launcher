@@ -1,14 +1,33 @@
 package com.zenith.launcher.ui
 
+import android.content.Context
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.zenith.launcher.assistant.AssistantSettings
+import com.zenith.launcher.assistant.ConversationAssistantCoordinator
+import com.zenith.launcher.assistant.MessageAssistantEngine
+import com.zenith.launcher.assistant.SecureAssistantStore
+import com.zenith.launcher.assistant.SharedAssistantContext
 import com.zenith.launcher.data.AppRepository
+import com.zenith.launcher.data.BluetoothDeviceBattery
 import com.zenith.launcher.data.DeviceStatusMonitor
+import com.zenith.launcher.data.InstalledIconPack
 import com.zenith.launcher.data.LauncherBackupCodec
+import com.zenith.launcher.data.NextCalendarEvent
 import com.zenith.launcher.data.SettingsRepository
+import com.zenith.launcher.data.SmartCardsRepository
+import com.zenith.launcher.data.SpotlightContact
 import com.zenith.launcher.data.WeatherRepository
+import com.zenith.launcher.health.hydration.HealthConnectHydrationAdapter
+import com.zenith.launcher.health.hydration.HydrationReminderManager
+import com.zenith.launcher.health.hydration.HydrationRepository
+import com.zenith.launcher.health.hydration.HydrationScheduler
+import com.zenith.launcher.health.hydration.HydrationUiSnapshot
+import com.zenith.launcher.health.hydration.LifestyleModifier
+import com.zenith.launcher.health.hydration.UserHydrationProfile
+import com.zenith.launcher.model.AppIconShape
 import com.zenith.launcher.model.AppInfo
 import com.zenith.launcher.model.AppLabelFontSize
 import com.zenith.launcher.model.ClockStyle
@@ -20,6 +39,7 @@ import com.zenith.launcher.model.HomeAlignment
 import com.zenith.launcher.model.HomeGridItem
 import com.zenith.launcher.model.HomeLayoutMode
 import com.zenith.launcher.model.LauncherSettings
+import com.zenith.launcher.model.QuickNote
 import com.zenith.launcher.model.ResolvedFolder
 import com.zenith.launcher.model.ThemeMode
 import com.zenith.launcher.model.WeatherBackdropMode
@@ -27,16 +47,23 @@ import com.zenith.launcher.model.WeatherState
 import com.zenith.launcher.service.ActiveNotificationItem
 import com.zenith.launcher.service.MediaPlaybackState
 import com.zenith.launcher.service.NotificationPreview
+import com.zenith.launcher.service.SocialMediaTimerCoordinator
 import com.zenith.launcher.service.ZenithAccessibilityService
 import com.zenith.launcher.service.ZenithNotificationListenerService
 import com.zenith.launcher.util.AppCategorizer
+import com.zenith.launcher.util.AutoFocusScheduler
 import com.zenith.launcher.util.FuzzyMatchResult
 import com.zenith.launcher.util.LauncherStateProjector
+import com.zenith.launcher.util.SocialMediaTimerEngine
 import com.zenith.launcher.util.SpotlightAnswer
 import com.zenith.launcher.util.SpotlightEngine
+import com.zenith.launcher.util.SpotlightSettingShortcut
 import com.zenith.launcher.util.SuggestedFolder
 import com.zenith.launcher.util.VoiceCommand
 import com.zenith.launcher.util.VoiceCommandRouter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -46,6 +73,8 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Calendar
 
 enum class ActiveOverlay {
     HOME,
@@ -73,14 +102,24 @@ data class LauncherUiState(
     val suggestedFolders: List<SuggestedFolder> = emptyList(),
     val drawerResults: List<FuzzyMatchResult> = emptyList(),
     val spotlightAnswer: SpotlightAnswer? = null,
+    val spotlightContacts: List<SpotlightContact> = emptyList(),
+    val spotlightNotes: List<QuickNote> = emptyList(),
+    val spotlightSettings: List<SpotlightSettingShortcut> = emptyList(),
     val alphabetSections: List<Char> = emptyList(),
     val sectionStartIndex: Map<Char, Int> = emptyMap(),
     val focusHiddenCount: Int = 0,
+    val hasWorkProfileApps: Boolean = false,
     val unreadCounts: Map<String, Int> = emptyMap(),
     val notificationPreviews: Map<String, NotificationPreview> = emptyMap(),
     val activeNotifications: List<ActiveNotificationItem> = emptyList(),
     val nowPlaying: MediaPlaybackState? = null,
+    val controlCenterNowPlaying: MediaPlaybackState? = null,
     val isNotificationAccessGranted: Boolean = false,
+    val nextCalendarEvent: NextCalendarEvent? = null,
+    val bluetoothBattery: BluetoothDeviceBattery? = null,
+    val socialDailyUsageSeconds: Long = 0L,
+    val installedIconPacks: List<InstalledIconPack> = emptyList(),
+    val isDefaultLauncher: Boolean = false,
     val contactBirthdays: List<com.zenith.launcher.util.ContactBirthday> = emptyList(),
     val todaysBirthdays: List<com.zenith.launcher.util.ContactBirthday> = emptyList(),
     val hasContactsPermission: Boolean = false,
@@ -90,6 +129,7 @@ data class LauncherUiState(
     val showOwnerBirthdayCelebration: Boolean = false,
     val searchQuery: String = "",
     val activeOverlay: ActiveOverlay = ActiveOverlay.HOME,
+    val requestedSettingsSubmenu: String? = null,
     val showWeatherSheet: Boolean = false,
     val showChargingPreview: Boolean = false,
     val focusSearchOnDrawerOpen: Boolean = false,
@@ -100,6 +140,11 @@ data class LauncherUiState(
     val editingFolder: ResolvedFolder? = null,
     val createFolderSeedApp: AppInfo? = null,
     val showCreateFolderDialog: Boolean = false,
+    val pendingBreathPauseApp: AppInfo? = null,
+    val sharedAssistantContext: SharedAssistantContext? = null,
+    val assistantSettings: AssistantSettings = AssistantSettings(),
+    val hydrationSnapshot: HydrationUiSnapshot = HydrationUiSnapshot(),
+    val showHydrationCheckIn: Boolean = false,
     val isLoadingApps: Boolean = true,
 )
 
@@ -109,11 +154,16 @@ sealed interface LauncherEffect {
 }
 
 class LauncherViewModel(
+    private val appContext: Context,
     private val appRepository: AppRepository,
     private val settingsRepository: SettingsRepository,
     private val weatherRepository: WeatherRepository,
     private val birthdayRepository: com.zenith.launcher.data.BirthdayRepository,
     private val appUpdateRepository: com.zenith.launcher.data.AppUpdateRepository,
+    private val smartCardsRepository: SmartCardsRepository,
+    private val assistantStore: SecureAssistantStore,
+    private val hydrationRepository: HydrationRepository,
+    private val healthConnectAdapter: HealthConnectHydrationAdapter,
     deviceStatusMonitor: DeviceStatusMonitor,
 ) : ViewModel() {
 
@@ -121,6 +171,7 @@ class LauncherViewModel(
     private val isLoadingApps = MutableStateFlow(true)
     private val searchQuery = MutableStateFlow("")
     private val activeOverlay = MutableStateFlow(ActiveOverlay.HOME)
+    private val requestedSettingsSubmenu = MutableStateFlow<String?>(null)
     private val showWeatherSheet = MutableStateFlow(false)
     private val showChargingPreview = MutableStateFlow(false)
     private val focusSearchOnDrawerOpen = MutableStateFlow(false)
@@ -137,6 +188,22 @@ class LauncherViewModel(
     private val canScheduleExactAlarmsFlow = MutableStateFlow(birthdayRepository.canScheduleExactAlarms())
     private val selectedBirthdayForWishFlow = MutableStateFlow<com.zenith.launcher.util.ContactBirthday?>(null)
     private val showOwnerBirthdayCelebrationFlow = MutableStateFlow(false)
+
+    // v3.0.0 feature flows
+    private val nextCalendarEventFlow = MutableStateFlow<NextCalendarEvent?>(null)
+    private val bluetoothBatteryFlow = MutableStateFlow<BluetoothDeviceBattery?>(null)
+    private val spotlightContactsFlow = MutableStateFlow<List<SpotlightContact>>(emptyList())
+    private val installedIconPacksFlow = MutableStateFlow<List<InstalledIconPack>>(emptyList())
+    private val isDefaultLauncherFlow = MutableStateFlow(appRepository.isDefaultLauncher())
+    private val pendingBreathPauseAppFlow = MutableStateFlow<AppInfo?>(null)
+    private val sharedAssistantContextFlow = MutableStateFlow<SharedAssistantContext?>(null)
+    private val showHydrationCheckInFlow = MutableStateFlow(false)
+    private val hydrationTickFlow = MutableStateFlow(0)
+
+    private var cachedSearchableContacts: List<SpotlightContact> = emptyList()
+    private var contactsSearchJob: Job? = null
+    private var pendingBreathPauseBounds: android.graphics.Rect? = null
+    private var pendingBreathPauseHostView: android.view.View? = null
 
     val updateStatus: StateFlow<com.zenith.launcher.data.AppUpdateStatus> = appUpdateRepository.status
     private val _showUpdateDialog = MutableStateFlow(false)
@@ -177,13 +244,12 @@ class LauncherViewModel(
         LiveSignalsSnapshot(counts, previews, activeList, media, connected)
     }
 
-    // Memoized projection flow: battery %, time ticks, and incoming notifications NEVER
-    // trigger an expensive full-app re-sort or folder rebuild!
     private val projectedFlow = combine(
         rawApps,
         settingsRepository.settingsFlow,
         searchQuery,
     ) { apps, settings, query ->
+        appRepository.setActiveIconPack(settings.iconPackPackage)
         Triple(settings, query, LauncherStateProjector.project(apps, settings, query))
     }
 
@@ -202,6 +268,65 @@ class LauncherViewModel(
         BirthdaySnapshot(contacts, hasContacts, hasSms, exactAlarms, selectedWish, showCelebration)
     }
 
+    private val smartCardsSnapshotFlow = combine(
+        nextCalendarEventFlow,
+        bluetoothBatteryFlow,
+        SocialMediaTimerCoordinator.dailyUsageSeconds,
+        spotlightContactsFlow,
+        combine(installedIconPacksFlow, isDefaultLauncherFlow) { packs, def -> packs to def },
+    ) { calEvent, btDevices, socialSec, contacts, (packs, isDef) ->
+        SmartCardsSnapshot(calEvent, btDevices, socialSec, contacts, packs, isDef)
+    }
+
+    private val hydrationSnapshotFlow = combine(
+        hydrationRepository.profileFlow,
+        hydrationRepository.todayLogsFlow,
+        weatherRepository.weatherState,
+        hydrationTickFlow,
+        showHydrationCheckInFlow,
+    ) { profile, logs, weather, _, showCheckIn ->
+        val cal = Calendar.getInstance()
+        val nowMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        val consumed = logs.sumOf { it.amountMl }
+        val lastLog = logs.maxByOrNull { it.timestampMillis }
+        val lastAgoMin = lastLog?.let {
+            ((System.currentTimeMillis() - it.timestampMillis) / 60_000L).toInt().coerceAtLeast(0)
+        }
+        val workoutMin = healthConnectAdapter.readTodayWorkoutMinutesSafe(profile.healthConnectSyncEnabled)
+        val plan = HydrationScheduler.buildPlan(
+            profile = profile,
+            consumedMl = consumed,
+            nowMinuteOfDay = nowMin,
+            lastDrinkMinutesAgo = lastAgoMin,
+            lastDrinkAmountMl = lastLog?.amountMl ?: 0,
+            temperatureC = weather.temperatureC,
+            humidityPercent = weather.humidityPercent,
+            workoutMinutes = workoutMin,
+        )
+        val history = hydrationRepository.loadRecentHistory(plan.breakdown.totalTargetMl)
+        val snapshot = HydrationUiSnapshot(
+            profile = profile,
+            todayLogs = logs,
+            plan = plan,
+            recentHistory = history,
+            streakDays = hydrationRepository.computeStreakDays(history),
+            correlationInsight = hydrationRepository.computeCorrelationInsight(history),
+            healthConnectAvailable = healthConnectAdapter.isAvailable(),
+        )
+        snapshot to showCheckIn
+    }
+
+    private val extrasState = combine(
+        smartCardsSnapshotFlow,
+        hydrationSnapshotFlow,
+        assistantStore.settingsFlow,
+        combine(pendingBreathPauseAppFlow, sharedAssistantContextFlow, requestedSettingsSubmenu) { breath, shared, sub ->
+            Triple(breath, shared, sub)
+        },
+    ) { smart, (hydration, showCheckIn), assistSettings, (breathApp, sharedCtx, submenu) ->
+        ExtrasSnapshot(smart, hydration, showCheckIn, assistSettings, breathApp, sharedCtx, submenu)
+    }
+
     private val envState = combine(
         deviceStatusMonitor.observeStatus(),
         weatherRepository.weatherState,
@@ -216,8 +341,11 @@ class LauncherViewModel(
         projectedFlow,
         envState,
         navState,
-    ) { (settings, query, projected), env, nav ->
+        extrasState,
+    ) { (settings, query, projected), env, nav, extras ->
         val spotlight = SpotlightEngine.evaluate(query)
+        val spotlightNotes = SpotlightEngine.searchNotes(query, settings.quickNotes)
+        val spotlightSettings = SpotlightEngine.searchSettings(query)
         val folderDlg = env.folderDlg
 
         val refreshedSheetApp = nav.selectedAppForSheet?.let { current ->
@@ -269,14 +397,24 @@ class LauncherViewModel(
             suggestedFolders = projected.suggestedFolders,
             drawerResults = projected.drawerResults,
             spotlightAnswer = spotlight,
+            spotlightContacts = if (query.trim().length >= 2) extras.smart.spotlightContacts else emptyList(),
+            spotlightNotes = spotlightNotes,
+            spotlightSettings = spotlightSettings,
             alphabetSections = projected.alphabetSections,
             sectionStartIndex = projected.sectionStartIndex,
             focusHiddenCount = projected.focusHiddenCount,
+            hasWorkProfileApps = projected.hasWorkProfileApps,
             unreadCounts = if (settings.showNotificationDots) env.signals.unreadCounts else emptyMap(),
             notificationPreviews = if (settings.showNotificationPreviews) env.signals.previews else emptyMap(),
             activeNotifications = env.signals.activeList,
             nowPlaying = if (settings.showNowPlayingPill) env.signals.nowPlaying else null,
+            controlCenterNowPlaying = env.signals.nowPlaying,
             isNotificationAccessGranted = env.signals.isConnected,
+            nextCalendarEvent = extras.smart.nextCalendarEvent,
+            bluetoothBattery = extras.smart.bluetoothBattery,
+            socialDailyUsageSeconds = extras.smart.socialDailyUsageSeconds,
+            installedIconPacks = extras.smart.installedIconPacks,
+            isDefaultLauncher = extras.smart.isDefaultLauncher,
             contactBirthdays = enrichedBirthdays,
             todaysBirthdays = if (settings.contactBirthdaysEnabled) {
                 enrichedBirthdays.filter { it.isToday }
@@ -290,6 +428,7 @@ class LauncherViewModel(
             showOwnerBirthdayCelebration = env.birthdays.showOwnerCelebration,
             searchQuery = query,
             activeOverlay = nav.activeOverlay,
+            requestedSettingsSubmenu = extras.requestedSettingsSubmenu,
             showWeatherSheet = folderDlg.showWeatherSheet,
             showChargingPreview = env.showChargingPreview,
             focusSearchOnDrawerOpen = nav.focusSearchOnDrawerOpen,
@@ -300,6 +439,11 @@ class LauncherViewModel(
             editingFolder = resolvedEditingFolder,
             createFolderSeedApp = folderDlg.createFolderSeedApp,
             showCreateFolderDialog = folderDlg.showCreateFolderDialog,
+            pendingBreathPauseApp = extras.pendingBreathPauseApp,
+            sharedAssistantContext = extras.sharedAssistantContext,
+            assistantSettings = extras.assistantSettings,
+            hydrationSnapshot = extras.hydration,
+            showHydrationCheckIn = extras.showHydrationCheckIn,
             isLoadingApps = nav.isLoadingApps,
         )
     }.stateIn(
@@ -332,6 +476,33 @@ class LauncherViewModel(
         }
         refreshWeather(force = false)
         refreshBirthdays()
+        refreshSmartCardsAndStatus()
+    }
+
+    fun refreshSmartCardsAndStatus() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val isDef = appRepository.isDefaultLauncher()
+            val packs = appRepository.discoverInstalledIconPacks()
+            val nextEvent = smartCardsRepository.loadNextCalendarEvent()
+            val btDevice = smartCardsRepository.loadConnectedBluetoothBattery()
+            val contacts = smartCardsRepository.loadSearchableContacts()
+
+            isDefaultLauncherFlow.value = isDef
+            installedIconPacksFlow.value = packs
+            nextCalendarEventFlow.value = nextEvent
+            bluetoothBatteryFlow.value = btDevice
+            cachedSearchableContacts = contacts
+            hydrationTickFlow.value += 1
+
+            // Evaluate Auto-Scheduled Focus Modes (Work / Wind-Down)
+            val s = uiState.value.settings
+            if (s.autoFocusScheduleEnabled) {
+                val scheduled = AutoFocusScheduler.scheduledModeFor(settings = s)
+                if (scheduled != null && scheduled != s.activeFocusMode) {
+                    settingsRepository.setActiveFocusMode(scheduled)
+                }
+            }
+        }
     }
 
     fun refreshWeather(force: Boolean = false) {
@@ -362,8 +533,7 @@ class LauncherViewModel(
             val loaded = appRepository.loadInstalledApps()
             rawApps.value = loaded
             isLoadingApps.value = false
-            // Pre-warm icons for Home + initial App Pages in background so horizontal swipes render on Frame 0
-            launch(kotlinx.coroutines.Dispatchers.IO) {
+            launch(Dispatchers.IO) {
                 loaded.take(56).forEach { app ->
                     appRepository.loadAppIcon(app)
                 }
@@ -387,8 +557,10 @@ class LauncherViewModel(
 
     fun openHome() {
         activeOverlay.value = ActiveOverlay.HOME
+        requestedSettingsSubmenu.value = null
         showWeatherSheet.value = false
         searchQuery.value = ""
+        spotlightContactsFlow.value = emptyList()
         focusSearchOnDrawerOpen.value = false
         selectedAppForSheet.value = null
     }
@@ -397,14 +569,21 @@ class LauncherViewModel(
         val shouldFocus = focusSearch ?: uiState.value.settings.autoOpenKeyboardInDrawer
         showWeatherSheet.value = false
         searchQuery.value = ""
+        spotlightContactsFlow.value = emptyList()
         focusSearchOnDrawerOpen.value = shouldFocus
         activeOverlay.value = ActiveOverlay.APP_DRAWER
     }
 
-    fun openSettings() {
+    fun openSettings(submenuKey: String? = null) {
         selectedAppForSheet.value = null
         showWeatherSheet.value = false
+        requestedSettingsSubmenu.value = submenuKey
         activeOverlay.value = ActiveOverlay.SETTINGS
+        refreshSmartCardsAndStatus()
+    }
+
+    fun consumeRequestedSettingsSubmenu() {
+        requestedSettingsSubmenu.value = null
     }
 
     fun openQuickNotes() {
@@ -431,24 +610,25 @@ class LauncherViewModel(
         }
     }
 
+    fun openNotification(item: ActiveNotificationItem) {
+        val opened = ZenithNotificationListenerService.openNotification(item.key)
+        if (!opened) {
+            appRepository.launchPackage(item.packageName)
+        }
+        openHome()
+    }
+
     fun launchPackage(packageName: String) {
         if (appRepository.launchPackage(packageName)) {
             openHome()
         }
     }
 
-    fun dismissNotification(key: String) {
-        ZenithNotificationListenerService.dismissNotification(key)
-    }
-
-    fun clearAllNotifications() {
-        ZenithNotificationListenerService.clearAllNotifications()
-    }
+    fun dismissNotification(key: String) = ZenithNotificationListenerService.dismissNotification(key)
+    fun clearAllNotifications() = ZenithNotificationListenerService.clearAllNotifications()
 
     fun removeRecentApp(componentKey: String) {
-        viewModelScope.launch {
-            settingsRepository.removeRecentApp(componentKey)
-        }
+        viewModelScope.launch { settingsRepository.removeRecentApp(componentKey) }
     }
 
     fun clearRecentApps() {
@@ -460,10 +640,29 @@ class LauncherViewModel(
 
     fun onSearchQueryChange(newQuery: String) {
         searchQuery.value = newQuery
+        val trimmed = newQuery.trim()
+        contactsSearchJob?.cancel()
+        if (trimmed.length >= 2) {
+            contactsSearchJob = viewModelScope.launch {
+                delay(120L)
+                val matches = withContext(Dispatchers.IO) {
+                    val pool = cachedSearchableContacts.ifEmpty {
+                        smartCardsRepository.loadSearchableContacts().also { cachedSearchableContacts = it }
+                    }
+                    SpotlightEngine.searchContacts(trimmed, pool, limit = 4)
+                }
+                spotlightContactsFlow.value = matches
+            }
+        } else {
+            spotlightContactsFlow.value = emptyList()
+        }
+
         val state = uiState.value
         if (state.settings.autoLaunchSingleResult &&
-            newQuery.trim().length >= 2 &&
-            SpotlightEngine.evaluate(newQuery) == null
+            trimmed.length >= 2 &&
+            SpotlightEngine.evaluate(newQuery) == null &&
+            SpotlightEngine.searchSettings(newQuery).isEmpty() &&
+            SpotlightEngine.searchNotes(newQuery, state.settings.quickNotes).isEmpty()
         ) {
             val projected = LauncherStateProjector.project(rawApps.value, state.settings, newQuery)
             if (projected.drawerResults.size == 1) {
@@ -482,6 +681,21 @@ class LauncherViewModel(
                 openWebSearch(q)
             }
         }
+    }
+
+    fun callPhoneNumber(phone: String) {
+        appRepository.callPhoneNumber(phone)
+        openHome()
+    }
+
+    fun sendSmsToPhoneNumber(phone: String) {
+        appRepository.sendSmsToPhoneNumber(phone)
+        openHome()
+    }
+
+    fun openWhatsAppForPhoneNumber(phone: String) {
+        appRepository.openWhatsAppForPhoneNumber(phone)
+        openHome()
     }
 
     fun openWebSearch(query: String) {
@@ -514,18 +728,13 @@ class LauncherViewModel(
             is VoiceCommand.WebSearch -> openWebSearch(cmd.query)
             is VoiceCommand.PopulateSearch -> {
                 openDrawer(focusSearch = false)
-                searchQuery.value = cmd.query
+                onSearchQueryChange(cmd.query)
             }
         }
     }
 
-    fun openVoiceAssistantFallback() {
-        appRepository.openVoiceAssistantFallback()
-    }
-
-    fun openGeminiAssistant() {
-        appRepository.openGeminiAssistant()
-    }
+    fun openVoiceAssistantFallback() = appRepository.openVoiceAssistantFallback()
+    fun openGeminiAssistant() = appRepository.openGeminiAssistant()
 
     fun openPowerMenuNow() {
         if (!ZenithAccessibilityService.openPowerDialog()) {
@@ -537,10 +746,49 @@ class LauncherViewModel(
         _effects.tryEmit(LauncherEffect.ShowMessage(message))
     }
 
+    fun isAppBiometricallyLocked(app: AppInfo): Boolean {
+        val locked = uiState.value.settings.lockedAppPackages
+        return app.componentKey in locked || app.packageName in locked
+    }
+
     fun launchApp(
         app: AppInfo,
         sourceBounds: android.graphics.Rect? = null,
         hostView: android.view.View? = null,
+        bypassBreathPause: Boolean = false,
+    ) {
+        val s = uiState.value.settings
+        if (!bypassBreathPause &&
+            s.socialTimerEnabled &&
+            s.socialTimerBreathPauseEnabled &&
+            SocialMediaTimerEngine.isMonitoredApp(app.packageName, s.socialTimerPackages, s.socialTimerExplicitlyEmpty)
+        ) {
+            pendingBreathPauseBounds = sourceBounds
+            pendingBreathPauseHostView = hostView
+            pendingBreathPauseAppFlow.value = app
+            return
+        }
+        launchAppImmediate(app, sourceBounds, hostView)
+    }
+
+    fun confirmBreathPauseLaunch() {
+        val app = pendingBreathPauseAppFlow.value ?: return
+        val bounds = pendingBreathPauseBounds
+        val host = pendingBreathPauseHostView
+        dismissBreathPause()
+        launchAppImmediate(app, bounds, host)
+    }
+
+    fun dismissBreathPause() {
+        pendingBreathPauseAppFlow.value = null
+        pendingBreathPauseBounds = null
+        pendingBreathPauseHostView = null
+    }
+
+    private fun launchAppImmediate(
+        app: AppInfo,
+        sourceBounds: android.graphics.Rect?,
+        hostView: android.view.View?,
     ) {
         val launched = appRepository.launchApp(app, sourceBounds, hostView)
         if (launched) {
@@ -554,7 +802,7 @@ class LauncherViewModel(
     }
 
     fun openMediaApp() {
-        val pkg = uiState.value.nowPlaying?.packageName ?: return
+        val pkg = (uiState.value.controlCenterNowPlaying ?: uiState.value.nowPlaying)?.packageName ?: return
         appRepository.launchPackage(pkg)
     }
 
@@ -579,22 +827,26 @@ class LauncherViewModel(
         renameDialogApp.value = null
     }
 
-    fun toggleFavorite(app: AppInfo) {
-        viewModelScope.launch {
-            settingsRepository.toggleFavorite(app.componentKey)
-        }
+    fun toggleFavorite(app: AppInfo) = viewModelScope.launch {
+        settingsRepository.toggleFavorite(app.componentKey)
     }
 
-    fun moveFavoriteUp(app: AppInfo) {
-        viewModelScope.launch {
-            settingsRepository.moveFavorite(app.componentKey, -1)
-        }
+    fun toggleAppBiometricLock(app: AppInfo) = viewModelScope.launch {
+        settingsRepository.toggleLockedAppPackage(app.componentKey)
+        val nowLocked = !isAppBiometricallyLocked(app)
+        _effects.tryEmit(
+            LauncherEffect.ShowMessage(
+                if (nowLocked) "Locked ${app.displayLabel} with biometrics" else "Unlocked ${app.displayLabel}"
+            )
+        )
     }
 
-    fun moveFavoriteDown(app: AppInfo) {
-        viewModelScope.launch {
-            settingsRepository.moveFavorite(app.componentKey, +1)
-        }
+    fun moveFavoriteUp(app: AppInfo) = viewModelScope.launch {
+        settingsRepository.moveFavorite(app.componentKey, -1)
+    }
+
+    fun moveFavoriteDown(app: AppInfo) = viewModelScope.launch {
+        settingsRepository.moveFavorite(app.componentKey, +1)
     }
 
     fun hideApp(app: AppInfo) {
@@ -605,10 +857,8 @@ class LauncherViewModel(
         }
     }
 
-    fun unhideApp(app: AppInfo) {
-        viewModelScope.launch {
-            settingsRepository.unhideApp(app.componentKey)
-        }
+    fun unhideApp(app: AppInfo) = viewModelScope.launch {
+        settingsRepository.unhideApp(app.componentKey)
     }
 
     fun renameApp(app: AppInfo, newName: String?) {
@@ -620,18 +870,19 @@ class LauncherViewModel(
 
     fun openAppInfo(app: AppInfo) {
         selectedAppForSheet.value = null
-        appRepository.openAppInfo(app.packageName)
+        appRepository.openAppInfo(app)
     }
 
     fun uninstallApp(app: AppInfo) {
         selectedAppForSheet.value = null
-        appRepository.uninstallApp(app.packageName)
+        appRepository.uninstallApp(app)
     }
 
     fun openClock() = appRepository.openClockApp()
     fun openCalendar() = appRepository.openCalendarApp()
     fun openDefaultLauncherSettings() = appRepository.openDefaultLauncherSettings()
     fun openAccessibilitySettings() = appRepository.openAccessibilitySettings()
+    fun openOverlaySettings() = appRepository.openOverlaySettings()
     fun openNotificationListenerSettings() = appRepository.openNotificationListenerSettings()
     fun openPrivacyPolicy() = appRepository.openPrivacyPolicy()
 
@@ -688,47 +939,56 @@ class LauncherViewModel(
         _effects.tryEmit(LauncherEffect.ShowMessage("Focus Mode: ${next.label}"))
     }
 
-    // Quick Notes
+    // First-Install Welcome Onboarding (Name & Birthday + optional Birth Year for Hydration)
+    fun completeOnboarding(name: String, month: Int, day: Int, birthYear: Int) {
+        viewModelScope.launch {
+            if (name.isNotBlank()) settingsRepository.setOwnerName(name)
+            if (month in 1..12 && day in 1..31) {
+                settingsRepository.setOwnerBirthday(month, day)
+                settingsRepository.setLastOwnerBirthdayCelebratedYear(0)
+                hydrationRepository.seedDobFromOwnerBirthday(month, day, birthYear)
+                hydrationTickFlow.value += 1
+            }
+            settingsRepository.setOnboardingCompleted(true)
+            _effects.tryEmit(
+                LauncherEffect.ShowMessage(
+                    if (name.isNotBlank()) "Welcome to Zenith, $name!" else "Welcome to Zenith Launcher!"
+                )
+            )
+        }
+    }
+
+    fun skipOnboarding() {
+        viewModelScope.launch {
+            settingsRepository.setOnboardingCompleted(true)
+        }
+    }
+
+    // Quick Notes 2.0 (timestamps, inline edit, pin-to-top, undo)
     fun addQuickNote(text: String) = viewModelScope.launch { settingsRepository.addQuickNote(text) }
     fun toggleQuickNote(id: String) = viewModelScope.launch { settingsRepository.toggleQuickNote(id) }
+    fun editQuickNote(id: String, newText: String) = viewModelScope.launch { settingsRepository.updateQuickNoteText(id, newText) }
+    fun togglePinQuickNote(id: String) = viewModelScope.launch { settingsRepository.togglePinQuickNote(id) }
     fun deleteQuickNote(id: String) = viewModelScope.launch { settingsRepository.deleteQuickNote(id) }
     fun clearCompletedNotes() = viewModelScope.launch { settingsRepository.clearCompletedNotes() }
+    fun restoreQuickNotes(snapshot: List<QuickNote>) = viewModelScope.launch { settingsRepository.restoreQuickNotes(snapshot) }
 
     // Folders & Pro Drag-and-Drop
-    fun openFolder(folder: ResolvedFolder) {
-        openFolderId.value = folder.id
-    }
-
-    fun closeFolder() {
-        openFolderId.value = null
-    }
-
+    fun openFolder(folder: ResolvedFolder) { openFolderId.value = folder.id }
+    fun closeFolder() { openFolderId.value = null }
     fun openFolderPickerForApp(app: AppInfo) {
         selectedAppForSheet.value = null
         folderPickerApp.value = app
     }
-
-    fun dismissFolderPicker() {
-        folderPickerApp.value = null
-    }
-
+    fun dismissFolderPicker() { folderPickerApp.value = null }
     fun openCreateFolderDialog(seedApp: AppInfo? = null) {
         selectedAppForSheet.value = null
         folderPickerApp.value = null
         createFolderState.value = true to seedApp
     }
-
-    fun dismissCreateFolderDialog() {
-        createFolderState.value = false to null
-    }
-
-    fun openEditFolderApps(folder: ResolvedFolder) {
-        editingFolderId.value = folder.id
-    }
-
-    fun dismissEditFolderApps() {
-        editingFolderId.value = null
-    }
+    fun dismissCreateFolderDialog() { createFolderState.value = false to null }
+    fun openEditFolderApps(folder: ResolvedFolder) { editingFolderId.value = folder.id }
+    fun dismissEditFolderApps() { editingFolderId.value = null }
 
     fun createFolder(name: String, appKeys: List<String>, onHomePage: Boolean = true) {
         createFolderState.value = false to null
@@ -773,21 +1033,15 @@ class LauncherViewModel(
 
     fun updateFolderApps(folderId: String, appKeys: List<String>) {
         editingFolderId.value = null
-        viewModelScope.launch {
-            settingsRepository.updateFolderApps(folderId, appKeys)
-        }
+        viewModelScope.launch { settingsRepository.updateFolderApps(folderId, appKeys) }
     }
 
-    fun renameFolder(folderId: String, newName: String) {
-        viewModelScope.launch {
-            settingsRepository.renameFolder(folderId, newName)
-        }
+    fun renameFolder(folderId: String, newName: String) = viewModelScope.launch {
+        settingsRepository.renameFolder(folderId, newName)
     }
 
-    fun setFolderOnHomePage(folderId: String, onHomePage: Boolean) {
-        viewModelScope.launch {
-            settingsRepository.setFolderOnHomePage(folderId, onHomePage)
-        }
+    fun setFolderOnHomePage(folderId: String, onHomePage: Boolean) = viewModelScope.launch {
+        settingsRepository.setFolderOnHomePage(folderId, onHomePage)
     }
 
     fun deleteFolder(folder: ResolvedFolder) {
@@ -799,10 +1053,8 @@ class LauncherViewModel(
         }
     }
 
-    fun reorderHomePageItems(orderedStableKeys: List<String>) {
-        viewModelScope.launch {
-            settingsRepository.setHomeOrderKeys(orderedStableKeys)
-        }
+    fun reorderHomePageItems(orderedStableKeys: List<String>) = viewModelScope.launch {
+        settingsRepository.setHomeOrderKeys(orderedStableKeys)
     }
 
     fun reorderSecondaryPageItems(pageIndex: Int, orderedPageStableKeys: List<String>) {
@@ -810,21 +1062,12 @@ class LauncherViewModel(
         if (pageIndex !in pages.indices) return
         val combined = mutableListOf<String>()
         pages.forEachIndexed { idx, items ->
-            if (idx == pageIndex) {
-                combined += orderedPageStableKeys
-            } else {
-                combined += items.map { it.stableKey }
-            }
+            if (idx == pageIndex) combined += orderedPageStableKeys
+            else combined += items.map { it.stableKey }
         }
-        viewModelScope.launch {
-            settingsRepository.setSecondaryOrderKeys(combined)
-        }
+        viewModelScope.launch { settingsRepository.setSecondaryOrderKeys(combined) }
     }
 
-    /**
-     * Moves a dragged app or folder across pages (Main Home <-> Secondary App Pages,
-     * or between adjacent Secondary Pages) and returns the destination page index.
-     */
     fun transferItemAcrossPages(
         item: HomeGridItem,
         fromPageIndex: Int,
@@ -836,7 +1079,6 @@ class LauncherViewModel(
 
         viewModelScope.launch {
             when {
-                // Main Home (0) -> Secondary Page 1
                 fromPageIndex == 0 && targetPage >= 1 -> {
                     when (item) {
                         is HomeGridItem.App -> {
@@ -853,7 +1095,6 @@ class LauncherViewModel(
                         }
                     }
                 }
-                // Secondary Page (1) -> Main Home (0)
                 fromPageIndex == 1 && targetPage == 0 -> {
                     when (item) {
                         is HomeGridItem.App -> {
@@ -870,7 +1111,6 @@ class LauncherViewModel(
                         }
                     }
                 }
-                // Between Secondary Pages (e.g. Page 2 <-> Page 3)
                 fromPageIndex >= 1 && targetPage >= 1 -> {
                     val pages = uiState.value.secondaryPages
                     val fromSec = fromPageIndex - 1
@@ -878,11 +1118,8 @@ class LauncherViewModel(
                     if (fromSec in pages.indices && toSec in pages.indices) {
                         val mutablePages = pages.map { p -> p.map { it.stableKey }.toMutableList() }
                         if (mutablePages[fromSec].remove(item.stableKey)) {
-                            if (direction > 0) {
-                                mutablePages[toSec].add(0, item.stableKey)
-                            } else {
-                                mutablePages[toSec].add(item.stableKey)
-                            }
+                            if (direction > 0) mutablePages[toSec].add(0, item.stableKey)
+                            else mutablePages[toSec].add(item.stableKey)
                             settingsRepository.setSecondaryOrderKeys(mutablePages.flatten())
                         }
                     }
@@ -890,6 +1127,95 @@ class LauncherViewModel(
             }
         }
         return targetPage
+    }
+
+    // Conversation Assistant
+    fun openConversationAssistant(context: SharedAssistantContext = SharedAssistantContext()) {
+        sharedAssistantContextFlow.value = context
+    }
+
+    fun dismissConversationAssistant() {
+        sharedAssistantContextFlow.value = null
+    }
+
+    fun updateAssistantSettings(transform: (AssistantSettings) -> AssistantSettings) {
+        assistantStore.updateSettings(transform)
+        val updated = assistantStore.currentSettings
+        if (updated.enabled && !ZenithAccessibilityService.isRunning) {
+            _effects.tryEmit(LauncherEffect.PromptAccessibilityService)
+        }
+    }
+
+    fun saveAssistantApiKey(rawKey: String) {
+        assistantStore.saveApiKey(rawKey)
+        _effects.tryEmit(LauncherEffect.ShowMessage("API key encrypted in Android Keystore"))
+    }
+
+    fun clearAssistantApiKey() {
+        assistantStore.clearApiKey()
+        _effects.tryEmit(LauncherEffect.ShowMessage("Cleared saved API key"))
+    }
+
+    fun getAssistantEngine(): MessageAssistantEngine =
+        ConversationAssistantCoordinator.getEngine(appContext)
+
+    fun canDrawOverlays(): Boolean =
+        ConversationAssistantCoordinator.canDrawOverlays(appContext)
+
+    // Smart Adaptive Hydration Module
+    fun updateHydrationProfile(transform: (UserHydrationProfile) -> UserHydrationProfile) {
+        hydrationRepository.updateProfile(transform)
+        hydrationTickFlow.value += 1
+        syncHydrationAlarms()
+    }
+
+    fun logHydrationWater(amountMl: Int) {
+        hydrationRepository.logWater(amountMl = amountMl, source = "home_card")
+        hydrationTickFlow.value += 1
+        HydrationReminderManager.dismissNotifications(appContext)
+        syncHydrationAlarms()
+        val unit = hydrationRepository.currentProfile.unit
+        _effects.tryEmit(
+            LauncherEffect.ShowMessage("Logged ${com.zenith.launcher.health.hydration.HydrationCalculator.formatVolume(amountMl, unit)} of water")
+        )
+    }
+
+    fun submitHydrationCheckIn(totalMl: Int, lastDrinkMinutesAgo: Int) {
+        hydrationRepository.setTodayTotalFromCheckIn(totalMl, lastDrinkMinutesAgo)
+        hydrationTickFlow.value += 1
+        HydrationReminderManager.dismissNotifications(appContext)
+        syncHydrationAlarms()
+        _effects.tryEmit(LauncherEffect.ShowMessage("Updated today's sleep-safe hydration pace"))
+    }
+
+    fun toggleHydrationModifier(modifier: LifestyleModifier) {
+        hydrationRepository.updateProfile { p ->
+            val next = if (modifier in p.activeModifiers) p.activeModifiers - modifier else p.activeModifiers + modifier
+            p.copy(activeModifiers = next)
+        }
+        hydrationTickFlow.value += 1
+        syncHydrationAlarms()
+    }
+
+    fun removeHydrationLog(id: String) {
+        hydrationRepository.removeLog(id)
+        hydrationTickFlow.value += 1
+        syncHydrationAlarms()
+    }
+
+    fun openHydrationCheckIn() {
+        hydrationTickFlow.value += 1
+        showHydrationCheckInFlow.value = true
+    }
+
+    fun dismissHydrationCheckIn() {
+        showHydrationCheckInFlow.value = false
+    }
+
+    private fun syncHydrationAlarms() {
+        val profile = hydrationRepository.currentProfile
+        val snap = uiState.value.hydrationSnapshot
+        HydrationReminderManager.syncSchedules(appContext, profile, snap.plan)
     }
 
     // Backup & Restore
@@ -912,6 +1238,13 @@ class LauncherViewModel(
     fun setUseDynamicColor(enabled: Boolean) = viewModelScope.launch { settingsRepository.setUseDynamicColor(enabled) }
     fun setLiquidGlassEnabled(enabled: Boolean) = viewModelScope.launch { settingsRepository.setLiquidGlassEnabled(enabled) }
     fun setGlassIconStyle(style: GlassIconStyle) = viewModelScope.launch { settingsRepository.setGlassIconStyle(style) }
+    fun setAppIconShape(shape: AppIconShape) = viewModelScope.launch { settingsRepository.setAppIconShape(shape) }
+    fun setGlassFrostLevel(level: Float) = viewModelScope.launch { settingsRepository.setGlassFrostLevel(level) }
+    fun setDynamicSkyAccent(enabled: Boolean) = viewModelScope.launch { settingsRepository.setDynamicSkyAccent(enabled) }
+    fun setIconPackPackage(packPackage: String) = viewModelScope.launch {
+        appRepository.setActiveIconPack(packPackage)
+        settingsRepository.setIconPackPackage(packPackage)
+    }
     fun setTiltEffectsEnabled(enabled: Boolean) = viewModelScope.launch { settingsRepository.setTiltEffectsEnabled(enabled) }
     fun setMultiPageHomeEnabled(enabled: Boolean) = viewModelScope.launch { settingsRepository.setMultiPageHomeEnabled(enabled) }
     fun setWeatherBackdropMode(mode: WeatherBackdropMode) = viewModelScope.launch {
@@ -926,11 +1259,14 @@ class LauncherViewModel(
     fun setClockStyle(style: ClockStyle) = viewModelScope.launch { settingsRepository.setClockStyle(style) }
     fun setUse24HourClock(enabled: Boolean) = viewModelScope.launch { settingsRepository.setUse24HourClock(enabled) }
     fun setShowDate(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowDate(enabled) }
-    fun setShowBatteryWidget(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowBatteryWidget(enabled) }
+    fun setShowSmartGlassCard(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowSmartGlassCard(enabled) }
+    fun setShowWorkProfileApps(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowWorkProfileApps(enabled) }
+    fun setShowHydrationHomeCard(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowHydrationHomeCard(enabled) }
     fun setShowQuickNotesWidget(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowQuickNotesWidget(enabled) }
     fun setShowFrequentAppsDock(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowFrequentAppsDock(enabled) }
     fun setShowNowPlayingPill(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowNowPlayingPill(enabled) }
     fun setShowNotificationDots(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowNotificationDots(enabled) }
+    fun setShowUnreadBadgeCount(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowUnreadBadgeCount(enabled) }
     fun setShowNotificationPreviews(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowNotificationPreviews(enabled) }
     fun setShowRecentAppsInDrawer(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowRecentAppsInDrawer(enabled) }
     fun setShowVoiceMicOnDock(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowVoiceMicOnDock(enabled) }
@@ -945,9 +1281,20 @@ class LauncherViewModel(
     fun setAutoOpenKeyboard(enabled: Boolean) = viewModelScope.launch { settingsRepository.setAutoOpenKeyboard(enabled) }
     fun setAutoLaunchSingleResult(enabled: Boolean) = viewModelScope.launch { settingsRepository.setAutoLaunchSingleResult(enabled) }
     fun setActiveFocusMode(mode: FocusMode) = viewModelScope.launch { settingsRepository.setActiveFocusMode(mode) }
+    fun setAutoFocusScheduleEnabled(enabled: Boolean) = viewModelScope.launch {
+        settingsRepository.setAutoFocusScheduleEnabled(enabled)
+        if (enabled) refreshSmartCardsAndStatus()
+    }
+    fun setWorkFocusHours(startHour: Int, endHour: Int) = viewModelScope.launch {
+        settingsRepository.setWorkFocusHours(startHour, endHour)
+    }
+    fun setWindDownHours(startHour: Int, endHour: Int) = viewModelScope.launch {
+        settingsRepository.setWindDownHours(startHour, endHour)
+    }
     fun setControlCenterEnabled(enabled: Boolean) = viewModelScope.launch { settingsRepository.setControlCenterEnabled(enabled) }
     fun setCustomAppSwitcherEnabled(enabled: Boolean) = viewModelScope.launch { settingsRepository.setCustomAppSwitcherEnabled(enabled) }
     fun setGestureHapticsEnabled(enabled: Boolean) = viewModelScope.launch { settingsRepository.setGestureHapticsEnabled(enabled) }
+    fun setLockHiddenVault(enabled: Boolean) = viewModelScope.launch { settingsRepository.setLockHiddenVault(enabled) }
     fun setDailyRebootEnabled(enabled: Boolean) = viewModelScope.launch {
         settingsRepository.setDailyRebootEnabled(enabled)
         _effects.tryEmit(
@@ -974,8 +1321,14 @@ class LauncherViewModel(
     fun setSocialTimerLimitMinutes(minutes: Int) = viewModelScope.launch {
         settingsRepository.setSocialTimerLimitMinutes(minutes)
     }
+    fun setSocialTimerDailyCapMinutes(minutes: Int) = viewModelScope.launch {
+        settingsRepository.setSocialTimerDailyCapMinutes(minutes)
+    }
+    fun setSocialTimerBreathPauseEnabled(enabled: Boolean) = viewModelScope.launch {
+        settingsRepository.setSocialTimerBreathPauseEnabled(enabled)
+    }
     fun setSocialTimerPackages(packages: Set<String>) = viewModelScope.launch {
-        settingsRepository.setSocialTimerPackages(packages)
+        settingsRepository.setSocialTimerPackages(packages, explicitlyEmpty = packages.isEmpty())
     }
 
     // Birthdays: Contact Wishes, Automatic SMS & Owner First-Unlock Celebration
@@ -991,7 +1344,6 @@ class LauncherViewModel(
                 return@launch
             }
             val currentSettings = uiState.value.settings
-            // Sync any wishes sent by background AlarmManager while launcher wasn't active
             val mirrorSentYears = birthdayRepository.readMirrorSentYears()
             mirrorSentYears.forEach { (id, yr) ->
                 if ((currentSettings.birthdayWishSentYears[id] ?: 0) < yr) {
@@ -1011,7 +1363,6 @@ class LauncherViewModel(
             )
             contactBirthdaysFlow.value = contacts
 
-            // Auto-detect owner's own birthday from Android's "Me" profile if not manually set yet
             if (currentSettings.ownerBirthdayMonth == 0) {
                 birthdayRepository.readOwnerProfileBirthday()?.let { (profileName, md) ->
                     settingsRepository.setOwnerBirthday(md.month, md.day)
@@ -1029,9 +1380,7 @@ class LauncherViewModel(
         canScheduleExactAlarmsFlow.value = birthdayRepository.canScheduleExactAlarms()
     }
 
-    fun openExactAlarmSettings() {
-        birthdayRepository.openExactAlarmSettings()
-    }
+    fun openExactAlarmSettings() = birthdayRepository.openExactAlarmSettings()
 
     fun checkOwnerBirthdayOnUnlock() {
         viewModelScope.launch {
@@ -1087,15 +1436,8 @@ class LauncherViewModel(
         }
     }
 
-    fun dismissBirthdayWishDialog() {
-        selectedBirthdayForWishFlow.value = null
-    }
+    fun dismissBirthdayWishDialog() { selectedBirthdayForWishFlow.value = null }
 
-    /**
-     * Sends the Birthday SMS immediately via Android SmsManager when SEND_SMS is granted
-     * (no external Messages window needed!). Falls back to the Messages composer only when
-     * SMS permission is not granted.
-     */
     fun sendBirthdaySms(contact: com.zenith.launcher.util.ContactBirthday, message: String) {
         val trimmed = message.trim()
         if (trimmed.isEmpty()) return
@@ -1122,9 +1464,7 @@ class LauncherViewModel(
                         com.zenith.launcher.util.BirthdayEngine.currentYear(),
                     )
                 }
-                _effects.tryEmit(
-                    LauncherEffect.ShowMessage("Sending Birthday SMS to ${contact.displayName}…")
-                )
+                _effects.tryEmit(LauncherEffect.ShowMessage("Sending Birthday SMS to ${contact.displayName}…"))
                 return
             }
         }
@@ -1148,10 +1488,7 @@ class LauncherViewModel(
         }
     }
 
-    fun shareBirthdayWish(
-        message: String,
-        contact: com.zenith.launcher.util.ContactBirthday? = null,
-    ) {
+    fun shareBirthdayWish(message: String, contact: com.zenith.launcher.util.ContactBirthday? = null) {
         selectedBirthdayForWishFlow.value = null
         birthdayRepository.shareWish(message)
         if (contact != null) {
@@ -1242,8 +1579,11 @@ class LauncherViewModel(
 
     fun setOwnerBirthday(month: Int, day: Int) = viewModelScope.launch {
         settingsRepository.setOwnerBirthday(month, day)
-        // Reset celebration marker if user updates their birthday so it can celebrate on the newly chosen date
         settingsRepository.setLastOwnerBirthdayCelebratedYear(0)
+        if (month in 1..12 && day in 1..31) {
+            hydrationRepository.seedDobFromOwnerBirthday(month, day)
+            hydrationTickFlow.value += 1
+        }
         val label = if (month in 1..12 && day in 1..31) {
             "Your Birthday saved: ${com.zenith.launcher.util.BirthdayEngine.formatMonthDay(month, day)}"
         } else {
@@ -1252,44 +1592,24 @@ class LauncherViewModel(
         _effects.tryEmit(LauncherEffect.ShowMessage(label))
     }
 
-    fun setOwnerName(name: String) = viewModelScope.launch {
-        settingsRepository.setOwnerName(name)
-    }
+    fun setOwnerName(name: String) = viewModelScope.launch { settingsRepository.setOwnerName(name) }
 
     // OTA App Updates
-    fun setAutoCheckUpdates(enabled: Boolean) = viewModelScope.launch {
-        settingsRepository.setAutoCheckUpdates(enabled)
-    }
+    fun setAutoCheckUpdates(enabled: Boolean) = viewModelScope.launch { settingsRepository.setAutoCheckUpdates(enabled) }
 
     fun checkForUpdates(force: Boolean = true, openDialogOnManual: Boolean = force) {
-        if (openDialogOnManual) {
-            _showUpdateDialog.value = true
-        }
-        if (force) {
-            _dismissedUpdateVersion.value = ""
-        }
-        viewModelScope.launch {
-            appUpdateRepository.checkForUpdates(force = force)
-        }
+        if (openDialogOnManual) _showUpdateDialog.value = true
+        if (force) _dismissedUpdateVersion.value = ""
+        viewModelScope.launch { appUpdateRepository.checkForUpdates(force = force) }
     }
 
-    fun openUpdateDialog() {
-        _showUpdateDialog.value = true
-    }
-
-    fun dismissUpdateDialog() {
-        _showUpdateDialog.value = false
-    }
-
-    fun dismissUpdateBanner(versionName: String) {
-        _dismissedUpdateVersion.value = versionName
-    }
+    fun openUpdateDialog() { _showUpdateDialog.value = true }
+    fun dismissUpdateDialog() { _showUpdateDialog.value = false }
+    fun dismissUpdateBanner(versionName: String) { _dismissedUpdateVersion.value = versionName }
 
     fun downloadUpdate(release: com.zenith.launcher.util.AppUpdateRelease) {
         _showUpdateDialog.value = true
-        viewModelScope.launch {
-            appUpdateRepository.downloadUpdate(release)
-        }
+        viewModelScope.launch { appUpdateRepository.downloadUpdate(release) }
     }
 
     fun installDownloadedUpdate(apkPath: String) {
@@ -1303,11 +1623,8 @@ class LauncherViewModel(
     }
 
     fun canRequestPackageInstalls(): Boolean = appUpdateRepository.canRequestPackageInstalls()
-
     fun openInstallUnknownAppsSettings() = appUpdateRepository.openInstallUnknownAppsSettings()
-
     fun openUpdateUrl(url: String) = appUpdateRepository.openUrlInBrowser(url)
-
     fun openPlayStoreForUpdate() = appUpdateRepository.openPlayStoreListing()
 
     fun setSwipeUpAction(action: GestureAction) = viewModelScope.launch { settingsRepository.setSwipeUpAction(action) }
@@ -1350,6 +1667,25 @@ class LauncherViewModel(
         val showOwnerCelebration: Boolean,
     )
 
+    private data class SmartCardsSnapshot(
+        val nextCalendarEvent: NextCalendarEvent?,
+        val bluetoothBattery: BluetoothDeviceBattery?,
+        val socialDailyUsageSeconds: Long,
+        val spotlightContacts: List<SpotlightContact>,
+        val installedIconPacks: List<InstalledIconPack>,
+        val isDefaultLauncher: Boolean,
+    )
+
+    private data class ExtrasSnapshot(
+        val smart: SmartCardsSnapshot,
+        val hydration: HydrationUiSnapshot,
+        val showHydrationCheckIn: Boolean,
+        val assistantSettings: AssistantSettings,
+        val pendingBreathPauseApp: AppInfo?,
+        val sharedAssistantContext: SharedAssistantContext?,
+        val requestedSettingsSubmenu: String?,
+    )
+
     private data class EnvSnapshot(
         val status: DeviceStatus,
         val weather: WeatherState,
@@ -1360,21 +1696,31 @@ class LauncherViewModel(
     )
 
     class Factory(
+        private val appContext: Context,
         private val appRepository: AppRepository,
         private val settingsRepository: SettingsRepository,
         private val weatherRepository: WeatherRepository,
         private val birthdayRepository: com.zenith.launcher.data.BirthdayRepository,
         private val appUpdateRepository: com.zenith.launcher.data.AppUpdateRepository,
+        private val smartCardsRepository: SmartCardsRepository,
+        private val assistantStore: SecureAssistantStore,
+        private val hydrationRepository: HydrationRepository,
+        private val healthConnectHydrationAdapter: HealthConnectHydrationAdapter,
         private val deviceStatusMonitor: DeviceStatusMonitor,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             return LauncherViewModel(
+                appContext = appContext,
                 appRepository = appRepository,
                 settingsRepository = settingsRepository,
                 weatherRepository = weatherRepository,
                 birthdayRepository = birthdayRepository,
                 appUpdateRepository = appUpdateRepository,
+                smartCardsRepository = smartCardsRepository,
+                assistantStore = assistantStore,
+                hydrationRepository = hydrationRepository,
+                healthConnectAdapter = healthConnectHydrationAdapter,
                 deviceStatusMonitor = deviceStatusMonitor,
             ) as T
         }

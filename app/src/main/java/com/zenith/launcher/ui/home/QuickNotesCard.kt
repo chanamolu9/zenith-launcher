@@ -37,6 +37,18 @@ import androidx.compose.ui.unit.dp
 import com.zenith.launcher.model.QuickNote
 import com.zenith.launcher.ui.components.LiquidGlassProminence
 import com.zenith.launcher.ui.components.LiquidGlassSurface
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Formats a Quick Note creation timestamp as concise date + time (e.g. "Dec 25 · 2:15 PM").
+ */
+fun formatQuickNoteTimestamp(createdAtMillis: Long, use24HourClock: Boolean = false): String {
+    if (createdAtMillis <= 0L) return ""
+    val pattern = if (use24HourClock) "MMM d · HH:mm" else "MMM d · h:mm a"
+    return SimpleDateFormat(pattern, Locale.getDefault()).format(Date(createdAtMillis))
+}
 
 /**
  * Compact Quick Note pill designed to align cleanly in the same horizontal row
@@ -92,10 +104,17 @@ fun QuickNotesHomeCard(
     onToggleNote: (String) -> Unit,
     onOpenNotes: () -> Unit,
     modifier: Modifier = Modifier,
+    use24HourClock: Boolean = false,
 ) {
     val haptics = LocalHapticFeedback.current
-    val openCount = notes.count { !it.completed }
-    val previewNotes = notes.sortedBy { it.completed }.take(3)
+    val openCount = remember(notes) { notes.count { !it.completed } }
+    val previewNotes = remember(notes) {
+        notes.sortedWith(
+            compareBy<QuickNote> { it.completed }
+                .thenByDescending { it.pinned }
+                .thenByDescending { it.createdAtMillis }
+        ).take(3)
+    }
     val cardInteraction = remember { MutableInteractionSource() }
 
     if (previewNotes.isEmpty()) {
@@ -156,51 +175,66 @@ fun QuickNotesHomeCard(
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 previewNotes.forEach { note ->
-                    val checkColor by animateColorAsState(
-                        targetValue = if (note.completed) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)
-                        } else {
-                            MaterialTheme.colorScheme.onBackground.copy(alpha = 0.52f)
-                        },
-                        label = "noteCheckColor",
-                    )
-                    val textColor by animateColorAsState(
-                        targetValue = MaterialTheme.colorScheme.onBackground.copy(
-                            alpha = if (note.completed) 0.42f else 0.90f,
-                        ),
-                        label = "noteTextColor",
-                    )
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onToggleNote(note.id)
-                            }
-                            .padding(vertical = 2.dp),
-                    ) {
-                        Icon(
-                            imageVector = if (note.completed) {
-                                Icons.Rounded.CheckCircle
+                    androidx.compose.runtime.key(note.id) {
+                        val checkColor by animateColorAsState(
+                            targetValue = if (note.completed) {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)
                             } else {
-                                Icons.Rounded.RadioButtonUnchecked
+                                MaterialTheme.colorScheme.onBackground.copy(alpha = 0.52f)
                             },
-                            contentDescription = null,
-                            tint = checkColor,
-                            modifier = Modifier.size(16.dp),
+                            label = "noteCheckColor",
                         )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = note.text,
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textDecoration = if (note.completed) TextDecoration.LineThrough else null,
-                            color = textColor,
+                        val textColor by animateColorAsState(
+                            targetValue = MaterialTheme.colorScheme.onBackground.copy(
+                                alpha = if (note.completed) 0.42f else 0.90f,
+                            ),
+                            label = "noteTextColor",
                         )
+                        val stamp = remember(note.createdAtMillis, use24HourClock) {
+                            formatQuickNoteTimestamp(note.createdAtMillis, use24HourClock)
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onToggleNote(note.id)
+                                }
+                                .padding(vertical = 2.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (note.completed) {
+                                    Icons.Rounded.CheckCircle
+                                } else {
+                                    Icons.Rounded.RadioButtonUnchecked
+                                },
+                                contentDescription = null,
+                                tint = checkColor,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (note.pinned && !note.completed) "★ ${note.text}" else note.text,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textDecoration = if (note.completed) TextDecoration.LineThrough else null,
+                                    color = textColor,
+                                )
+                                if (stamp.isNotEmpty()) {
+                                    Text(
+                                        text = stamp,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.48f),
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
                 if (notes.size > 3) {

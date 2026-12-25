@@ -58,15 +58,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -147,187 +150,280 @@ fun OwnerBirthdayCelebrationOverlay(
         label = "sparklePulse",
     )
 
+    val shimmerAngle by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 5200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "glassRimShimmer",
+    )
+
     val palette = remember {
         listOf(
-            Color(0xFFFFD166), // Gold
-            Color(0xFFFF6B8B), // Coral Rose
-            Color(0xFF64B5F6), // Sky Blue
-            Color(0xFFB388FF), // Soft Violet
-            Color(0xFF4DD0E1), // Aqua Mint
-            Color(0xFFFFA726), // Warm Amber
+            Color(0xFFFFD875), // Champagne Gold
+            Color(0xFFFF85A8), // Rose Quartz
+            Color(0xFF7CC6FF), // Sky Crystal
+            Color(0xFFC4A0FF), // Iridescent Lavender
+            Color(0xFF66E6F2), // Glass Aqua
+            Color(0xFFFFB86C), // Soft Amber
         )
     }
 
-    val balloons = remember(palette) {
-        List(14) { i ->
+    val bokehOrbs = remember(palette) {
+        List(16) { i ->
             BalloonSeed(
-                xFrac = ((i * 0.173f + 0.06f) % 0.88f) + 0.06f,
-                startPhase = (i * 0.21f) % 1f,
-                speed = 0.85f + (i % 4) * 0.22f,
-                radiusDp = 20f + (i % 4) * 5f,
-                swayAmp = 14f + (i % 3) * 8f,
+                xFrac = ((i * 0.167f + 0.05f) % 0.90f) + 0.05f,
+                startPhase = (i * 0.19f) % 1f,
+                speed = 0.55f + (i % 4) * 0.16f,
+                radiusDp = 18f + (i % 5) * 8f,
+                swayAmp = 14f + (i % 3) * 9f,
                 color = palette[i % palette.size],
             )
         }
     }
 
     val confetti = remember(palette) {
-        List(56) { i ->
+        List(64) { i ->
             ConfettiSeed(
-                xFrac = ((i * 0.117f + 0.03f) % 0.94f) + 0.03f,
+                xFrac = ((i * 0.113f + 0.03f) % 0.94f) + 0.03f,
                 startPhase = (i * 0.137f) % 1f,
-                speed = 1.0f + (i % 5) * 0.35f,
-                widthDp = 5f + (i % 3) * 2.5f,
-                heightDp = 9f + (i % 4) * 3f,
-                spinSpeed = (if (i % 2 == 0) 1f else -1f) * (240f + (i % 4) * 120f),
+                speed = 0.85f + (i % 5) * 0.30f,
+                widthDp = 4.5f + (i % 3) * 2.2f,
+                heightDp = 9f + (i % 4) * 2.8f,
+                spinSpeed = (if (i % 2 == 0) 1f else -1f) * (220f + (i % 4) * 110f),
                 driftAmp = 18f + (i % 4) * 10f,
                 color = palette[(i * 2) % palette.size],
             )
         }
     }
 
+    val burstFracs = remember {
+        listOf(
+            Offset(0.20f, 0.17f),
+            Offset(0.80f, 0.21f),
+            Offset(0.50f, 0.11f),
+            Offset(0.15f, 0.78f),
+            Offset(0.85f, 0.76f),
+        )
+    }
+
+    // Pre-baked radial glow bitmap -> 0 Skia shader allocations per frame at 120Hz!
+    val glowBitmap = remember {
+        val sz = 128
+        val bmp = android.graphics.Bitmap.createBitmap(sz, sz, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        val half = sz / 2f
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            shader = android.graphics.RadialGradient(
+                half, half, half,
+                intArrayOf(
+                    android.graphics.Color.argb(255, 255, 255, 255),
+                    android.graphics.Color.argb(120, 255, 255, 255),
+                    android.graphics.Color.argb(0, 255, 255, 255),
+                ),
+                floatArrayOf(0f, 0.45f, 1f),
+                android.graphics.Shader.TileMode.CLAMP,
+            )
+        }
+        c.drawCircle(half, half, half, p)
+        bmp.asImageBitmap()
+    }
+    val glowFilters = remember(palette) { palette.map { androidx.compose.ui.graphics.ColorFilter.tint(it) } }
+    val backdropBrush = remember {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color(0xD6080E20),
+                Color(0xCC111936),
+                Color(0xDE070A16),
+            ),
+        )
+    }
+
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color(0xD9090D1C),
-                        Color(0xCC12162E),
-                        Color(0xDF090B14),
-                    )
-                )
-            )
+            .background(backdropBrush)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = {},
             ),
     ) {
-        // Animated celebration canvas: fireworks starbursts, rising balloons & tumbling confetti
+        // High-quality 120Hz celebration Canvas: zero per-frame Brush/Path allocations!
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
 
-            // 1. Subtle golden starburst fireworks in upper sky
-            val burstCenters = listOf(
-                Offset(w * 0.22f, h * 0.18f),
-                Offset(w * 0.78f, h * 0.22f),
-                Offset(w * 0.50f, h * 0.12f),
-                Offset(w * 0.16f, h * 0.78f),
-                Offset(w * 0.84f, h * 0.76f),
+            // 1. Soft aurora atmospheric glows behind the glass card
+            val auroraR = (size.minDimension * 0.65f).toInt().coerceAtLeast(1)
+            val a1x = (w * 0.25f + sin(progress * 2f * PI).toFloat() * w * 0.08f).toInt()
+            val a1y = (h * 0.28f).toInt()
+            drawImage(
+                image = glowBitmap,
+                dstOffset = androidx.compose.ui.unit.IntOffset(a1x - auroraR, a1y - auroraR),
+                dstSize = androidx.compose.ui.unit.IntSize(auroraR * 2, auroraR * 2),
+                alpha = 0.24f,
+                colorFilter = glowFilters[2],
             )
-            burstCenters.forEachIndexed { idx, center ->
-                val phase = (sparklePulse + idx * 0.22f) % 1f
-                val burstAlpha = (sin(phase * PI).toFloat()).coerceIn(0f, 1f) * 0.65f
-                val maxR = (44f + (idx % 3) * 18f) * density
-                val currentR = maxR * (0.25f + phase * 0.75f)
+            val a2x = (w * 0.76f - sin(progress * 2f * PI).toFloat() * w * 0.08f).toInt()
+            val a2y = (h * 0.68f).toInt()
+            drawImage(
+                image = glowBitmap,
+                dstOffset = androidx.compose.ui.unit.IntOffset(a2x - auroraR, a2y - auroraR),
+                dstSize = androidx.compose.ui.unit.IntSize(auroraR * 2, auroraR * 2),
+                alpha = 0.22f,
+                colorFilter = glowFilters[0],
+            )
+
+            // 2. Silky multi-burst fireworks with trailing embers & soft halo
+            burstFracs.forEachIndexed { idx, frac ->
+                val cx = w * frac.x
+                val cy = h * frac.y
+                val phase = (sparklePulse + idx * 0.21f) % 1f
+                val burstAlpha = (sin(phase * PI).toFloat()).coerceIn(0f, 1f) * 0.78f
+                val maxR = (52f + (idx % 3) * 20f) * density
+                val easeOut = 1f - (1f - phase) * (1f - phase)
+                val currentR = maxR * (0.20f + easeOut * 0.80f)
+                val gravityDrop = phase * phase * 18f * density
+                val haloR = (currentR * 0.85f).toInt().coerceAtLeast(1)
+
+                drawImage(
+                    image = glowBitmap,
+                    dstOffset = androidx.compose.ui.unit.IntOffset((cx - haloR).toInt(), (cy + gravityDrop - haloR).toInt()),
+                    dstSize = androidx.compose.ui.unit.IntSize(haloR * 2, haloR * 2),
+                    alpha = (burstAlpha * 0.30f).coerceIn(0f, 1f),
+                    colorFilter = glowFilters[idx % glowFilters.size],
+                )
+
                 val rayColor = palette[idx % palette.size].copy(alpha = burstAlpha)
-                val rays = 12
+                val rays = 14
                 for (r in 0 until rays) {
-                    val angle = (r.toFloat() / rays) * 2f * PI.toFloat() + idx * 0.3f
+                    val angle = (r.toFloat() / rays) * 2f * PI.toFloat() + idx * 0.35f
                     val inner = Offset(
-                        center.x + cos(angle) * (currentR * 0.38f),
-                        center.y + sin(angle) * (currentR * 0.38f),
+                        cx + cos(angle) * (currentR * 0.42f),
+                        cy + sin(angle) * (currentR * 0.42f) + gravityDrop * 0.4f,
                     )
                     val outer = Offset(
-                        center.x + cos(angle) * currentR,
-                        center.y + sin(angle) * currentR,
+                        cx + cos(angle) * currentR,
+                        cy + sin(angle) * currentR + gravityDrop,
                     )
                     drawLine(
                         color = rayColor,
                         start = inner,
                         end = outer,
-                        strokeWidth = 2.2f * density,
+                        strokeWidth = 2.0f * density,
                         cap = StrokeCap.Round,
                     )
                     drawCircle(
-                        color = Color.White.copy(alpha = burstAlpha * 0.9f),
-                        radius = 2.4f * density,
+                        color = Color.White.copy(alpha = burstAlpha * 0.95f),
+                        radius = 2.3f * density,
                         center = outer,
                     )
                 }
             }
 
-            // 2. Translucent glossy Liquid Glass balloons floating upward
-            balloons.forEach { b ->
+            // 3. Floating translucent Liquid Glass bokeh bubbles with crisp specular crescent
+            bokehOrbs.forEachIndexed { idx, b ->
                 val t = (b.startPhase + progress * b.speed) % 1f
-                val rx = b.radiusDp * density
-                val ry = rx * 1.22f
-                val cx = w * b.xFrac + sin((t * 4f + b.startPhase * 6f) * PI).toFloat() * b.swayAmp * density
-                val cy = (h + ry * 2f) - t * (h + ry * 4.5f)
+                val r = b.radiusDp * density
+                val cx = w * b.xFrac + sin((t * 3.5f + b.startPhase * 6f) * PI).toFloat() * b.swayAmp * density
+                val cy = (h + r * 2f) - t * (h + r * 4f)
+                val rInt = r.toInt().coerceAtLeast(2)
 
-                // Curly string below balloon
-                val stringPath = Path().apply {
-                    moveTo(cx, cy + ry)
-                    cubicTo(
-                        cx - 10f * density,
-                        cy + ry + 20f * density,
-                        cx + 10f * density,
-                        cy + ry + 42f * density,
-                        cx - 4f * density,
-                        cy + ry + 62f * density,
-                    )
-                }
-                drawPath(
-                    path = stringPath,
-                    color = Color.White.copy(alpha = 0.38f),
-                    style = Stroke(width = 1.4f * density),
+                // Soft glass body glow
+                drawImage(
+                    image = glowBitmap,
+                    dstOffset = androidx.compose.ui.unit.IntOffset((cx - rInt).toInt(), (cy - rInt).toInt()),
+                    dstSize = androidx.compose.ui.unit.IntSize(rInt * 2, rInt * 2),
+                    alpha = 0.34f,
+                    colorFilter = glowFilters[idx % glowFilters.size],
                 )
-
-                // Balloon body with soft radial glass sheen
-                drawOval(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.65f),
-                            b.color.copy(alpha = 0.72f),
-                            b.color.copy(alpha = 0.42f),
-                        ),
-                        center = Offset(cx - rx * 0.28f, cy - ry * 0.30f),
-                        radius = ry * 1.35f,
-                    ),
-                    topLeft = Offset(cx - rx, cy - ry),
-                    size = Size(rx * 2f, ry * 2f),
+                // Optical glass rim ring
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.36f),
+                    radius = r * 0.78f,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = 1.15f * density),
                 )
-                drawOval(
-                    color = Color.White.copy(alpha = 0.48f),
-                    topLeft = Offset(cx - rx, cy - ry),
-                    size = Size(rx * 2f, ry * 2f),
-                    style = Stroke(width = 1.1f * density),
+                // Upper-left specular meniscus glint
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.62f),
+                    radius = r * 0.16f,
+                    center = Offset(cx - r * 0.28f, cy - r * 0.28f),
                 )
             }
 
-            // 3. Cascading metallic confetti ribbons
+            // 4. 3D-tumbling pearlescent & metallic confetti ribbons
             confetti.forEach { c ->
                 val t = (c.startPhase + progress * c.speed) % 1f
                 val x = w * c.xFrac + sin((t * 6f + c.startPhase * 8f) * PI).toFloat() * c.driftAmp * density
                 val y = -24f * density + t * (h + 48f * density)
                 val angle = t * c.spinSpeed + c.startPhase * 360f
+                val flip = kotlin.math.abs(cos(angle * PI / 180.0).toFloat())
                 val cw = c.widthDp * density
-                val ch = c.heightDp * density * (0.45f + 0.55f * kotlin.math.abs(cos(angle * PI / 180.0).toFloat()))
+                val ch = c.heightDp * density * (0.28f + 0.72f * flip)
+                val glint = if (flip > 0.88f) Color.White.copy(alpha = 0.92f) else c.color.copy(alpha = 0.88f)
                 rotate(degrees = angle, pivot = Offset(x, y)) {
-                    drawRect(
-                        color = c.color.copy(alpha = 0.88f),
+                    drawRoundRect(
+                        color = glint,
                         topLeft = Offset(x - cw / 2f, y - ch / 2f),
                         size = Size(cw, ch),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(cw * 0.35f, cw * 0.35f),
                     )
                 }
             }
         }
 
-        // Centerpiece Liquid Glass Birthday Card
+        // Ultra-Glassy Iridescent Liquid Glass Centerpiece Card
+        val cardShape = remember { RoundedCornerShape(34.dp) }
+        val isDark = MaterialTheme.colorScheme.background.luminance() < 0.45f
+        val titleColor = if (isDark) Color.White else Color(0xFF0E1629)
+        val bodyColor = if (isDark) Color.White.copy(alpha = 0.88f) else Color(0xFF28344A)
+
         LiquidGlassSurface(
-            shape = RoundedCornerShape(30.dp),
-            prominence = LiquidGlassProminence.PROMINENT,
-            tint = Color(0xFFFFD166),
+            shape = cardShape,
+            prominence = LiquidGlassProminence.REGULAR,
+            tint = Color(0xFF9AC5FF),
             enabled = liquidGlassEnabled,
             modifier = Modifier
-                .padding(horizontal = 26.dp)
+                .padding(horizontal = 24.dp)
                 .fillMaxWidth()
                 .graphicsLayer {
                     scaleX = cardScale
                     scaleY = cardScale
+                }
+                .drawWithCache {
+                    val outline = cardShape.createOutline(size, layoutDirection, this)
+                    val rimStroke = Stroke(width = 1.8.dp.toPx())
+                    val iridescentRim = Brush.sweepGradient(
+                        colors = listOf(
+                            Color(0xFFFFE082).copy(alpha = 0.85f),
+                            Color.White.copy(alpha = 0.92f),
+                            Color(0xFF7CC6FF).copy(alpha = 0.80f),
+                            Color(0xFFD6B4FF).copy(alpha = 0.82f),
+                            Color(0xFFFF9EBB).copy(alpha = 0.78f),
+                            Color(0xFFFFE082).copy(alpha = 0.85f),
+                        ),
+                    )
+                    val topGlassSheen = Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = if (isDark) 0.24f else 0.46f),
+                            Color.White.copy(alpha = 0.04f),
+                            Color.Transparent,
+                        ),
+                        startY = 0f,
+                        endY = size.height * 0.45f,
+                    )
+                    onDrawWithContent {
+                        drawContent()
+                        drawOutline(outline = outline, brush = topGlassSheen)
+                        rotate(degrees = shimmerAngle, pivot = center) {
+                            drawOutline(outline = outline, brush = iridescentRim, style = rimStroke)
+                        }
+                    }
                 },
         ) {
             Column(
@@ -336,46 +432,68 @@ fun OwnerBirthdayCelebrationOverlay(
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp, vertical = 28.dp),
             ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(72.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFFFFD166).copy(alpha = 0.22f)),
+                // Shimmering Glass Pill Badge
+                LiquidGlassSurface(
+                    shape = RoundedCornerShape(999.dp),
+                    prominence = LiquidGlassProminence.CLEAR,
+                    tint = Color(0xFFFFD875),
+                    enabled = liquidGlassEnabled,
                 ) {
                     Text(
-                        text = "\uD83C\uDF82",
-                        fontSize = 38.sp,
+                        text = "✨ IT'S YOUR SPECIAL DAY ✨",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.1.sp,
+                        ),
+                        color = if (isDark) Color(0xFFFFE49C) else Color(0xFF8A5A00),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
                     )
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(18.dp))
+
+                // Floating Liquid Glass Crystal Orb Emblem
+                LiquidGlassSurface(
+                    shape = CircleShape,
+                    prominence = LiquidGlassProminence.SUBTLE,
+                    tint = Color(0xFFFFD166),
+                    enabled = liquidGlassEnabled,
+                    modifier = Modifier.size(84.dp),
+                ) {
+                    Text(
+                        text = "\uD83C\uDF82",
+                        fontSize = 42.sp,
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(18.dp))
 
                 val heading = if (ownerName.isNotBlank()) {
-                    "Happy Birthday, ${ownerName.trim()}!"
+                    "Happy Birthday,\n${ownerName.trim()}!"
                 } else {
                     "Happy Birthday!"
                 }
                 Text(
                     text = heading,
                     style = MaterialTheme.typography.headlineMedium.copy(
-                        fontSize = 27.sp,
+                        fontSize = 29.sp,
+                        lineHeight = 35.sp,
                         fontWeight = FontWeight.Bold,
                     ),
-                    color = Color.White,
+                    color = titleColor,
                     textAlign = TextAlign.Center,
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))
 
                 Text(
-                    text = "Wishing you a joyful day and an unforgettable year ahead filled with health, happiness, and great moments!",
+                    text = "Wishing you a radiant day and an unforgettable year ahead filled with health, joy, and bright moments!",
                     style = MaterialTheme.typography.bodyLarge,
-                    color = Color.White.copy(alpha = 0.88f),
+                    color = bodyColor,
                     textAlign = TextAlign.Center,
                 )
 
-                Spacer(modifier = Modifier.height(22.dp))
+                Spacer(modifier = Modifier.height(24.dp))
 
                 LiquidGlassDialogButton(
                     label = "\uD83C\uDF89 Celebrate & Continue",
@@ -404,8 +522,10 @@ fun HomeBirthdayBannerPill(
     use24HourClock: Boolean = false,
     onDismissBanner: (() -> Unit)? = null,
 ) {
-    val thisYear = BirthdayEngine.currentYear()
-    val pending = todaysBirthdays.filter { !it.isSentInYear(thisYear) }
+    val pending = remember(todaysBirthdays) {
+        val thisYear = BirthdayEngine.currentYear()
+        todaysBirthdays.filter { !it.isSentInYear(thisYear) }
+    }
     if (pending.isEmpty()) return
 
     val interactionSource = remember { MutableInteractionSource() }
@@ -441,9 +561,9 @@ fun HomeBirthdayBannerPill(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(
                 start = 14.dp,
-                end = if (onDismissBanner != null) 8.dp else 12.dp,
-                top = 6.dp,
-                bottom = 6.dp,
+                end = if (onDismissBanner != null) 4.dp else 12.dp,
+                top = 4.dp,
+                bottom = 4.dp,
             ),
         ) {
             Text(
@@ -463,17 +583,20 @@ fun HomeBirthdayBannerPill(
                 modifier = Modifier.size(16.dp),
             )
             if (onDismissBanner != null) {
-                Spacer(modifier = Modifier.width(4.dp))
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = "Dismiss birthday banner",
-                    tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(18.dp)
+                        .size(30.dp)
                         .clip(CircleShape)
-                        .clickable(onClick = onDismissBanner)
-                        .padding(2.dp),
-                )
+                        .clickable(onClick = onDismissBanner),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Dismiss birthday banner",
+                        tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.70f),
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
             }
         }
     }
@@ -588,12 +711,13 @@ fun SendBirthdayWishDialog(
                         tint = Color(0xFF34D399),
                         modifier = Modifier.size(18.dp),
                     )
+                    val isDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Birthday SMS sent to $firstName this year",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFF6EE7B7),
+                        color = if (isDarkSurface) Color(0xFF6EE7B7) else Color(0xFF047857),
                     )
                 }
             }
@@ -696,12 +820,13 @@ fun SendBirthdayWishDialog(
                         )
                     }
                 } else if (autoSendSms && hasPhone && hasSmsPermission && !canScheduleExactAlarms) {
+                    val isDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFFF59E0B).copy(alpha = 0.18f))
+                            .background(Color(0xFFF59E0B).copy(alpha = if (isDarkSurface) 0.18f else 0.14f))
                             .clickable(onClick = onOpenExactAlarmSettings)
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                     ) {
@@ -709,7 +834,7 @@ fun SendBirthdayWishDialog(
                             text = "Allow Exact Alarms so $formattedTime sends on the dot",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFFFBBF24),
+                            color = if (isDarkSurface) Color(0xFFFBBF24) else Color(0xFFB45309),
                         )
                     }
                 }
@@ -923,10 +1048,12 @@ fun OwnerBirthdayPickerDialog(
     onClear: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var selectedMonth by remember { mutableIntStateOf(if (initialMonth in 1..12) initialMonth else 1) }
+    var selectedMonth by remember(initialMonth) { mutableIntStateOf(if (initialMonth in 1..12) initialMonth else 1) }
     val maxDay = BirthdayEngine.maxDaysInMonth(selectedMonth)
-    var selectedDay by remember { mutableIntStateOf(if (initialDay in 1..31) initialDay.coerceAtMost(maxDay) else 1) }
-    var ownerName by remember { mutableStateOf(initialOwnerName) }
+    var selectedDay by remember(initialMonth, initialDay) {
+        mutableIntStateOf(if (initialDay in 1..31) initialDay.coerceAtMost(maxDay) else 1)
+    }
+    var ownerName by remember(initialOwnerName) { mutableStateOf(initialOwnerName) }
 
     LaunchedEffect(selectedMonth) {
         val cap = BirthdayEngine.maxDaysInMonth(selectedMonth)

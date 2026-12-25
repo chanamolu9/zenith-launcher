@@ -24,6 +24,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Cake
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -34,7 +36,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -48,8 +52,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.zenith.launcher.BuildConfig
 import com.zenith.launcher.data.AppUpdateStatus
+import com.zenith.launcher.model.AppIconShape
 import com.zenith.launcher.model.AppInfo
 import com.zenith.launcher.model.AppLabelFontSize
 import com.zenith.launcher.model.ClockStyle
@@ -84,17 +92,17 @@ enum class SettingsSubmenu(
 ) {
     HOME_AND_GRID(
         title = "Home & Grid",
-        keywords = "home grid list columns rows font size label size clock style date battery dock frequent notes 24 hour alignment multi page icons",
+        keywords = "home grid list columns rows font size label size clock style date dock frequent notes 24 hour alignment multi page icons smart card work profile teams outlook hydration widget",
         iconColor = Color(0xFF3B82F6),
     ),
     LOOK_GLASS_WEATHER(
         title = "Look, Glass & Weather",
-        keywords = "theme amoled dark light crystal lens frosted glass liquid tilt material you wallpaper scrim fahrenheit celsius weather sky matrix rain snow storm fog",
+        keywords = "theme amoled dark light crystal lens frosted glass liquid tilt material you wallpaper scrim fahrenheit celsius weather sky matrix rain snow storm fog frost density icon pack shape dynamic sky accent",
         iconColor = Color(0xFF0EA5E9),
     ),
     FOCUS_SOCIAL_TIMER(
         title = "Focus & Social Timer",
-        keywords = "focus mode work fitness wind down social media timer auto close limit instagram tiktok youtube reddit snapchat twitter",
+        keywords = "focus mode work fitness wind down schedule auto social media timer auto close limit daily cap breath pause instagram tiktok youtube reddit snapchat twitter",
         iconColor = Color(0xFF10B981),
     ),
     GESTURES_CONTROLS(
@@ -104,7 +112,7 @@ enum class SettingsSubmenu(
     ),
     NOTIFS_MEDIA_SEARCH(
         title = "Notifications & Media",
-        keywords = "notifications unread dots preview now playing media spotlight drawer keyboard auto launch voice mic recent apps",
+        keywords = "notifications unread dots numeric badge count preview now playing media spotlight drawer keyboard auto launch voice mic recent apps",
         iconColor = Color(0xFFEAB308),
     ),
     BIRTHDAYS(
@@ -112,9 +120,19 @@ enum class SettingsSubmenu(
         keywords = "birthday contacts wishes reminder celebration animation unlock sms whatsapp owner",
         iconColor = Color(0xFFEC4899),
     ),
+    REPLY_ASSISTANT(
+        title = "Reply & Grammar Assistant",
+        keywords = "grammar spelling polish reply assistant chat context tone floating bubble overlay gemini ai api key whatsapp messages teams slack",
+        iconColor = Color(0xFF6366F1),
+    ),
+    HYDRATION_HEALTH(
+        title = "Health & Hydration",
+        keywords = "water hydration drink health reminder sleep taper cutoff weight dob age activity weather workout health connect check in streak",
+        iconColor = Color(0xFF06B6D4),
+    ),
     APPS_FOLDERS_HIDDEN(
-        title = "Apps, Hidden & Folders",
-        keywords = "folders smart banking fitness hidden apps unhide renamed apps reset",
+        title = "Apps, Vault & Folders",
+        keywords = "folders smart banking fitness hidden apps unhide biometric lock vault fingerprint face renamed apps reset work profile",
         iconColor = Color(0xFFF97316),
     ),
     SYSTEM_REBOOT_BACKUP(
@@ -514,10 +532,26 @@ internal fun HomeAndGridSubmenu(
             onCheckedChange = viewModel::setShowDate,
         )
         SettingsInlineSwitchRow(
-            title = "Battery Status Pill",
-            subtitle = "Compact % & charging badge",
-            checked = settings.showBatteryWidget,
-            onCheckedChange = viewModel::setShowBatteryWidget,
+            title = "Smart Glass Cards",
+            subtitle = "Next Calendar event, earbuds battery & wellbeing",
+            checked = settings.showSmartGlassCard,
+            onCheckedChange = viewModel::setShowSmartGlassCard,
+        )
+        SettingsInlineSwitchRow(
+            title = "Hydration Home Card",
+            subtitle = "Compact water ring & quick-log pills on Home",
+            checked = settings.showHydrationHomeCard,
+            onCheckedChange = viewModel::setShowHydrationHomeCard,
+        )
+        SettingsInlineSwitchRow(
+            title = "Work Profile Apps",
+            subtitle = if (uiState.hasWorkProfileApps) {
+                "Include badged work apps (Teams, Outlook, etc.)"
+            } else {
+                "Automatically shows work apps when a Work Profile is active"
+            },
+            checked = settings.showWorkProfileApps,
+            onCheckedChange = viewModel::setShowWorkProfileApps,
         )
         SettingsInlineSwitchRow(
             title = "24-Hour Clock",
@@ -598,14 +632,21 @@ internal fun LookGlassWeatherSubmenu(
         }
     }
 
-    // GLASS & OPTICS SWITCHES
+    // GLASS & OPTICS SWITCHES + LIVE LIQUID GLASS STUDIO
+    val isDarkLook = isSettingsDark()
     SettingsGlassCard(sheer = true) {
-        SettingsMicroHeader("Glass & Optics Switches")
+        SettingsMicroHeader("Liquid Glass Studio")
         SettingsInlineSwitchRow(
             title = "Liquid Glass Surfaces",
             subtitle = "Smoked backing + specular rims",
             checked = settings.liquidGlassEnabled,
             onCheckedChange = viewModel::setLiquidGlassEnabled,
+        )
+        SettingsInlineSwitchRow(
+            title = "Dynamic Sky Accent",
+            subtitle = "Harmonize accent glow with live weather sky",
+            checked = settings.dynamicSkyAccent,
+            onCheckedChange = viewModel::setDynamicSkyAccent,
         )
         SettingsInlineSwitchRow(
             title = "Tilt-Reactive Optics",
@@ -633,6 +674,72 @@ internal fun LookGlassWeatherSubmenu(
             checked = settings.useFahrenheit,
             onCheckedChange = viewModel::setUseFahrenheit,
         )
+
+        Spacer(modifier = Modifier.height(2.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            SettingsMicroHeader("Glass Frost Density")
+            Text(
+                text = "${(settings.glassFrostLevel * 100).roundToInt()}%",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        Slider(
+            value = settings.glassFrostLevel,
+            onValueChange = viewModel::setGlassFrostLevel,
+            valueRange = 0.50f..1.50f,
+            colors = SliderDefaults.colors(
+                thumbColor = ZenithBlueBright,
+                activeTrackColor = ZenithBlueBorder,
+                inactiveTrackColor = if (isDarkLook) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.14f),
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        SettingsMicroHeader("Icon Corner Shape")
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            AppIconShape.entries.forEach { shape ->
+                SettingsPillChip(
+                    label = shape.label,
+                    selected = settings.appIconShape == shape,
+                    onClick = { viewModel.setAppIconShape(shape) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+
+    // CUSTOM ICON PACK PICKER
+    SettingsGlassCard(sheer = true) {
+        SettingsMicroHeader("Icon Pack")
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            SettingsPillChip(
+                label = "System Default",
+                selected = settings.iconPackPackage.isBlank(),
+                onClick = { viewModel.setIconPackPackage("") },
+            )
+            uiState.installedIconPacks.forEach { pack ->
+                SettingsPillChip(
+                    label = pack.label,
+                    selected = settings.iconPackPackage == pack.packageName,
+                    onClick = { viewModel.setIconPackPackage(pack.packageName) },
+                )
+            }
+        }
+        if (uiState.installedIconPacks.isEmpty()) {
+            Text(
+                text = "Install any ADW / Nova compatible icon pack from Play Store to apply it here.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 
     // GLASS BACKING SCRIM SLIDER
@@ -656,7 +763,7 @@ internal fun LookGlassWeatherSubmenu(
             colors = SliderDefaults.colors(
                 thumbColor = ZenithBlueBright,
                 activeTrackColor = ZenithBlueBorder,
-                inactiveTrackColor = Color.White.copy(alpha = 0.16f),
+                inactiveTrackColor = if (isDarkLook) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.14f),
             ),
             modifier = Modifier.fillMaxWidth(),
         )
@@ -758,7 +865,7 @@ internal fun LookGlassWeatherSubmenu(
                 tier = "TIER 1 · CLEAR GLASS",
                 pct = "16%",
                 range = "0–18% scrim · Max sky shine-through",
-                uses = "Home Clock, App Icons, Weather Pill, Battery Pill, Page Dots",
+                uses = "Home Clock, App Icons, Weather Pill, Smart Cards, Page Dots",
                 accent = Color(0xFF38BDF8),
             )
             SkyMatrixTierRow(
@@ -794,12 +901,13 @@ private fun SkyMatrixTierRow(
     uses: String,
     accent: Color,
 ) {
+    val dark = isSettingsDark()
     Column(
         verticalArrangement = Arrangement.spacedBy(2.dp),
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(Color.White.copy(alpha = 0.05f))
+            .background(if (dark) Color.White.copy(alpha = 0.05f) else Color.Black.copy(alpha = 0.04f))
             .border(1.dp, accent.copy(alpha = 0.30f), RoundedCornerShape(14.dp))
             .padding(horizontal = 12.dp, vertical = 9.dp),
     ) {
@@ -817,7 +925,7 @@ private fun SkyMatrixTierRow(
                 text = pct,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
-                color = Color.White.copy(alpha = 0.85f),
+                color = if (dark) Color.White.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onBackground,
             )
         }
         Text(
@@ -843,8 +951,18 @@ internal fun FocusSocialTimerSubmenu(
     onOpenAllAppsPicker: () -> Unit,
 ) {
     val settings = uiState.settings
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var resumeTick by remember { mutableIntStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) resumeTick++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val accActive = remember(resumeTick) { ZenithAccessibilityService.isRunning }
 
-    // ACTIVE FOCUS MODE
+    // ACTIVE FOCUS MODE + AUTO-SCHEDULE
     SettingsGlassCard {
         SettingsMicroHeader("Active Focus Mode")
         val shortFocus = mapOf(
@@ -873,17 +991,64 @@ internal fun FocusSocialTimerSubmenu(
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+
+        Spacer(modifier = Modifier.height(2.dp))
+        SettingsInlineSwitchRow(
+            title = "Auto-Schedule Focus Modes",
+            subtitle = "Auto-switch Work (weekdays) & Wind-Down (nights)",
+            checked = settings.autoFocusScheduleEnabled,
+            onCheckedChange = viewModel::setAutoFocusScheduleEnabled,
+        )
+        if (settings.autoFocusScheduleEnabled) {
+            val workStart = ScheduledRebootManager.formatScheduleTime(settings.workFocusStartHour, 0, settings.use24HourClock)
+            val workEnd = ScheduledRebootManager.formatScheduleTime(settings.workFocusEndHour, 0, settings.use24HourClock)
+            val windStart = ScheduledRebootManager.formatScheduleTime(settings.windDownStartHour, 0, settings.use24HourClock)
+            val windEnd = ScheduledRebootManager.formatScheduleTime(settings.windDownEndHour, 0, settings.use24HourClock)
+            Text(
+                text = "Work: Mon–Fri $workStart–$workEnd · Wind-Down: $windStart–$windEnd",
+                style = MaterialTheme.typography.labelSmall,
+                color = ZenithBlueBright,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                SettingsPillChip(
+                    label = "Work 9–5",
+                    selected = settings.workFocusStartHour == 9 && settings.workFocusEndHour == 17,
+                    onClick = { viewModel.setWorkFocusHours(9, 17) },
+                    modifier = Modifier.weight(1f),
+                )
+                SettingsPillChip(
+                    label = "Work 8–6",
+                    selected = settings.workFocusStartHour == 8 && settings.workFocusEndHour == 18,
+                    onClick = { viewModel.setWorkFocusHours(8, 18) },
+                    modifier = Modifier.weight(1f),
+                )
+                SettingsPillChip(
+                    label = "Wind 10p–7a",
+                    selected = settings.windDownStartHour == 22 && settings.windDownEndHour == 7,
+                    onClick = { viewModel.setWindDownHours(22, 7) },
+                    modifier = Modifier.weight(1f),
+                )
+                SettingsPillChip(
+                    label = "Wind 11p–7a",
+                    selected = settings.windDownStartHour == 23 && settings.windDownEndHour == 7,
+                    onClick = { viewModel.setWindDownHours(23, 7) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
     }
 
-    // AUTO-CLOSE SOCIAL APPS + SESSION LIMIT (1 TAP)
+    // AUTO-CLOSE SOCIAL APPS + SESSION LIMIT + DAILY CAP + 5s BREATH PAUSE
     SettingsGlassCard {
+        val todayMin = (uiState.socialDailyUsageSeconds / 60L).toInt()
         SettingsInlineSwitchRow(
             title = "Auto-Close Social Apps",
-            subtitle = "Warn 1 min before exiting to Home",
+            subtitle = if (todayMin > 0) "Today: ${todayMin}m used · Warn 1m before exit" else "Warn 1 min before exiting to Home",
             checked = settings.socialTimerEnabled,
             onCheckedChange = viewModel::setSocialTimerEnabled,
         )
-        SettingsMicroHeader("Session Limit (1 Tap)")
+        SettingsMicroHeader("Per-Session Limit (1 Tap)")
         val presets = listOf(5 to "5m", 15 to "15m", 30 to "30m", 45 to "45m", 60 to "1h")
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
             presets.forEach { (mins, label) ->
@@ -895,20 +1060,42 @@ internal fun FocusSocialTimerSubmenu(
                 )
             }
         }
+
+        Spacer(modifier = Modifier.height(2.dp))
+        SettingsMicroHeader("Daily Cumulative Cap")
+        val capPresets = listOf(0 to "Off", 30 to "30m", 60 to "60m", 90 to "90m", 120 to "2h")
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            capPresets.forEach { (mins, label) ->
+                SettingsPillChip(
+                    label = label,
+                    selected = settings.socialTimerDailyCapMinutes == mins,
+                    onClick = { viewModel.setSocialTimerDailyCapMinutes(mins) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(2.dp))
+        SettingsInlineSwitchRow(
+            title = "5s Mindful Breath Pause",
+            subtitle = "Brief calm pause before opening monitored social apps",
+            checked = settings.socialTimerBreathPauseEnabled,
+            onCheckedChange = viewModel::setSocialTimerBreathPauseEnabled,
+        )
     }
 
-    // MONITORED APPS (INLINE SWITCHES — zero extra popup!)
+    // MONITORED APPS (INLINE SWITCHES — respects explicitlyEmpty!)
     val installedSocial = remember(uiState.visibleApps) {
         uiState.visibleApps
             .distinctBy { it.packageName }
             .filter { SocialMediaTimerEngine.isDefaultSocialMediaApp(it.packageName) }
             .sortedBy { it.displayLabel.lowercase() }
     }
-    val effectiveSelected = remember(settings.socialTimerPackages, installedSocial) {
-        if (settings.socialTimerPackages.isNotEmpty()) {
-            settings.socialTimerPackages
-        } else {
-            installedSocial.map { it.packageName }.toSet()
+    val effectiveSelected = remember(settings.socialTimerPackages, settings.socialTimerExplicitlyEmpty, installedSocial) {
+        when {
+            settings.socialTimerPackages.isNotEmpty() -> settings.socialTimerPackages
+            settings.socialTimerExplicitlyEmpty -> emptySet()
+            else -> installedSocial.map { it.packageName }.toSet()
         }
     }
     val extraCustomApps = remember(uiState.visibleApps, effectiveSelected, installedSocial) {
@@ -965,10 +1152,9 @@ internal fun FocusSocialTimerSubmenu(
     }
 
     // Bottom Emerald Service Status Card
-    val accActive = ZenithAccessibilityService.isRunning
     SettingsServiceStatusCard(
         title = if (accActive) "App Timer Service: Active" else "Enable App Timer Service",
-        subtitle = "Reads package name only · Zero screen text",
+        subtitle = "Reads package name only unless Reply Assistant is enabled",
         active = accActive,
         onClick = viewModel::requestAccessibilityDisclosure,
     )
@@ -1150,9 +1336,15 @@ internal fun NotifsMediaSearchSubmenu(
         SettingsMicroHeader("Notifications & Media")
         SettingsInlineSwitchRow(
             title = "Unread Notification Dots",
-            subtitle = "Glowing dots on icons & folders",
+            subtitle = "Glowing badges on icons & folders",
             checked = settings.showNotificationDots,
             onCheckedChange = viewModel::setShowNotificationDots,
+        )
+        SettingsInlineSwitchRow(
+            title = "Numeric Unread Count",
+            subtitle = "Show exact unread number (1–99+) inside badge",
+            checked = settings.showUnreadBadgeCount,
+            onCheckedChange = viewModel::setShowUnreadBadgeCount,
         )
         SettingsInlineSwitchRow(
             title = "Long-Press Alert Previews",
@@ -1228,6 +1420,8 @@ internal fun BirthdaysSubmenu(
     onPickOwnerBirthday: () -> Unit,
 ) {
     val settings = uiState.settings
+    val dark = isSettingsDark()
+    var showAllBirthdays by remember { mutableStateOf(false) }
 
     SettingsGlassCard {
         SettingsMicroHeader("Contact Birthday Wishes")
@@ -1295,7 +1489,7 @@ internal fun BirthdaysSubmenu(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
-                    .background(Color.White.copy(alpha = 0.05f))
+                    .background(if (dark) Color.White.copy(alpha = 0.05f) else Color.Black.copy(alpha = 0.04f))
                     .clickable(onClick = onPickDefaultWishTime)
                     .padding(horizontal = 12.dp, vertical = 10.dp),
             ) {
@@ -1322,7 +1516,8 @@ internal fun BirthdaysSubmenu(
 
             if (uiState.contactBirthdays.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(2.dp))
-                uiState.contactBirthdays.take(6).forEach { contact ->
+                val visibleContacts = if (showAllBirthdays) uiState.contactBirthdays else uiState.contactBirthdays.take(6)
+                visibleContacts.forEach { contact ->
                     val wishTime = ScheduledRebootManager.formatScheduleTime(
                         hour = contact.customWishHour ?: settings.birthdayWishHour,
                         minute = contact.customWishMinute ?: settings.birthdayWishMinute,
@@ -1336,9 +1531,11 @@ internal fun BirthdaysSubmenu(
                             .clip(RoundedCornerShape(14.dp))
                             .background(
                                 when {
-                                    contact.isToday && sentThisYear -> ZenithEmeraldFill.copy(alpha = 0.45f)
-                                    contact.isToday -> ZenithBlueFill.copy(alpha = 0.50f)
-                                    else -> Color.White.copy(alpha = 0.05f)
+                                    contact.isToday && sentThisYear ->
+                                        if (dark) ZenithEmeraldFill.copy(alpha = 0.45f) else ZenithEmeraldBorder.copy(alpha = 0.14f)
+                                    contact.isToday ->
+                                        if (dark) ZenithBlueFill.copy(alpha = 0.50f) else ZenithBlueBorder.copy(alpha = 0.14f)
+                                    else -> if (dark) Color.White.copy(alpha = 0.05f) else Color.Black.copy(alpha = 0.04f)
                                 }
                             )
                             .clickable { viewModel.openBirthdayWishDialog(contact) }
@@ -1389,6 +1586,14 @@ internal fun BirthdaysSubmenu(
                         )
                     }
                 }
+                if (uiState.contactBirthdays.size > 6) {
+                    SettingsPillChip(
+                        label = if (showAllBirthdays) "Show Fewer" else "Show All (${uiState.contactBirthdays.size})",
+                        selected = false,
+                        onClick = { showAllBirthdays = !showAllBirthdays },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         }
     }
@@ -1424,14 +1629,101 @@ internal fun BirthdaysSubmenu(
 }
 
 // =========================================================================
-// FRAME 11 (Part 1): SUBMENU — APPS, HIDDEN & FOLDERS
+// FRAME 11 (Part 1): SUBMENU — APPS, VAULT, HIDDEN & FOLDERS
 // =========================================================================
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AppsFoldersHiddenSubmenu(
     uiState: LauncherUiState,
     viewModel: LauncherViewModel,
+    onAuthenticateBiometrics: (title: String, subtitle: String, onSuccess: () -> Unit) -> Unit = { _, _, ok -> ok() },
 ) {
+    val settings = uiState.settings
+    val dark = isSettingsDark()
+    var vaultUnlocked by remember(settings.lockHiddenVault) { mutableStateOf(!settings.lockHiddenVault) }
+
+    // WORK PROFILE APPS QUICK SWITCH
+    SettingsGlassCard {
+        SettingsMicroHeader("Work Profile Integration")
+        SettingsInlineSwitchRow(
+            title = "Include Work Profile Apps",
+            subtitle = if (uiState.hasWorkProfileApps) {
+                "Work apps (Teams, Outlook, etc.) shown with work badge"
+            } else {
+                "Automatically detects Android Work Profile apps when active"
+            },
+            checked = settings.showWorkProfileApps,
+            onCheckedChange = viewModel::setShowWorkProfileApps,
+        )
+    }
+
+    // BIOMETRIC APP LOCK & HIDDEN VAULT
+    val lockedApps = remember(uiState.visibleApps, uiState.hiddenApps, settings.lockedAppPackages) {
+        (uiState.visibleApps + uiState.hiddenApps)
+            .distinctBy { it.componentKey }
+            .filter { it.componentKey in settings.lockedAppPackages || it.packageName in settings.lockedAppPackages }
+            .sortedBy { it.displayLabel.lowercase() }
+    }
+    SettingsGlassCard {
+        SettingsMicroHeader("Biometric App Lock & Vault")
+        SettingsInlineSwitchRow(
+            title = "Lock Hidden Apps Vault",
+            subtitle = "Require fingerprint, face, or PIN to reveal hidden apps",
+            checked = settings.lockHiddenVault,
+            onCheckedChange = viewModel::setLockHiddenVault,
+        )
+        if (lockedApps.isEmpty()) {
+            Text(
+                text = "Long-press any app on Home or in the Drawer and tap \"Biometric Lock\" to protect it.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            Text(
+                text = "${lockedApps.size} biometrically locked ${if (lockedApps.size == 1) "app" else "apps"}",
+                style = MaterialTheme.typography.labelSmall,
+                color = ZenithBlueBright,
+                fontWeight = FontWeight.SemiBold,
+            )
+            lockedApps.forEach { app ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 3.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Lock,
+                        contentDescription = null,
+                        tint = ZenithBlueBright,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = app.displayLabel,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    SettingsPillChip(
+                        label = "Unlock",
+                        selected = false,
+                        onClick = {
+                            onAuthenticateBiometrics(
+                                "Unlock ${app.displayLabel}",
+                                "Verify your identity to remove Biometric Lock",
+                            ) {
+                                viewModel.toggleAppBiometricLock(app)
+                            }
+                        },
+                    )
+                }
+            }
+        }
+    }
+
     // 1-TAP SMART FOLDER SUGGESTIONS
     SettingsGlassCard {
         SettingsMicroHeader("1-Tap Smart Folder Suggestions")
@@ -1512,20 +1804,52 @@ internal fun AppsFoldersHiddenSubmenu(
         }
     }
 
-    // HIDDEN APPS (TOGGLE OFF TO UNHIDE — Figma Frame 11)
+    // HIDDEN APPS VAULT (Biometric-gated when lockHiddenVault is enabled)
     SettingsGlassCard {
-        SettingsMicroHeader("Hidden Apps (Toggle Off to Unhide)")
+        SettingsMicroHeader("Hidden Apps Vault (${uiState.hiddenApps.size})")
         if (uiState.hiddenApps.isEmpty()) {
             Text(
                 text = "No hidden apps. Long-press any app to hide distractions.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        } else if (settings.lockHiddenVault && !vaultUnlocked) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.LockOpen,
+                    contentDescription = null,
+                    tint = ZenithBlueBright,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = "${uiState.hiddenApps.size} hidden apps protected in your biometric vault.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            SettingsPillChip(
+                label = "Authenticate to Reveal Vault",
+                selected = true,
+                onClick = {
+                    onAuthenticateBiometrics(
+                        "Unlock Hidden Vault",
+                        "Authenticate to view or unhide private apps",
+                    ) {
+                        vaultUnlocked = true
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
         } else {
             uiState.hiddenApps.forEach { app ->
                 SettingsInlineSwitchRow(
                     title = app.displayLabel,
-                    subtitle = "Hidden from Home & Drawer",
+                    subtitle = "Hidden from Home & Drawer (toggle off to unhide)",
                     checked = true,
                     onCheckedChange = { stillHidden ->
                         if (!stillHidden) viewModel.unhideApp(app)
@@ -1562,7 +1886,7 @@ internal fun AppsFoldersHiddenSubmenu(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .background(Color.White.copy(alpha = 0.08f))
+                            .background(if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.07f))
                             .clickable { viewModel.renameApp(app, null) }
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                     ) {
@@ -1601,7 +1925,7 @@ internal fun SystemRebootBackupSubmenu(
 ) {
     val settings = uiState.settings
 
-    // DAILY REBOOT REMINDER + SCHEDULED TIME (1 TAP: 2:00a / 3:00a / 4:00a / Custom)
+    // DAILY REBOOT REMINDER + SCHEDULED TIME (honors 24-Hour Clock!)
     SettingsGlassCard {
         SettingsInlineSwitchRow(
             title = "Daily Reboot Reminder",
@@ -1628,19 +1952,19 @@ internal fun SystemRebootBackupSubmenu(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
             SettingsPillChip(
-                label = "2:00a",
+                label = if (settings.use24HourClock) "02:00" else "2:00a",
                 selected = is2am,
                 onClick = { viewModel.setDailyRebootTime(2, 0) },
                 modifier = Modifier.weight(1f),
             )
             SettingsPillChip(
-                label = "3:00a",
+                label = if (settings.use24HourClock) "03:00" else "3:00a",
                 selected = is3am,
                 onClick = { viewModel.setDailyRebootTime(3, 0) },
                 modifier = Modifier.weight(1f),
             )
             SettingsPillChip(
-                label = "4:00a",
+                label = if (settings.use24HourClock) "04:00" else "4:00a",
                 selected = is4am,
                 onClick = { viewModel.setDailyRebootTime(4, 0) },
                 modifier = Modifier.weight(1f),

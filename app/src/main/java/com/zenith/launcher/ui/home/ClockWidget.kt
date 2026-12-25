@@ -9,11 +9,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -21,14 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BatteryAlert
-import androidx.compose.material.icons.rounded.BatteryChargingFull
-import androidx.compose.material.icons.rounded.BatteryFull
-import androidx.compose.material.icons.rounded.BatteryStd
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -39,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zenith.launcher.model.ClockStyle
@@ -49,6 +44,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ClockWidget(
     deviceStatus: DeviceStatus,
@@ -58,7 +54,6 @@ fun ClockWidget(
     clockStyle: ClockStyle,
     use24HourClock: Boolean,
     showDate: Boolean,
-    showBattery: Boolean,
     liquidGlassEnabled: Boolean,
     alignment: HomeAlignment,
     onClockClick: () -> Unit,
@@ -71,18 +66,19 @@ fun ClockWidget(
     val date = remember(deviceStatus.currentTimeMillis) { Date(deviceStatus.currentTimeMillis) }
     val locale = Locale.getDefault()
 
-    val hoursStr = remember(date, use24HourClock) {
-        SimpleDateFormat(if (use24HourClock) "HH" else "h", locale).format(date)
+    val hourFmt = remember(use24HourClock, locale) {
+        SimpleDateFormat(if (use24HourClock) "HH" else "h", locale)
     }
-    val minutesStr = remember(date) {
-        SimpleDateFormat("mm", locale).format(date)
+    val minFmt = remember(locale) { SimpleDateFormat("mm", locale) }
+    val amPmFmt = remember(locale) { SimpleDateFormat("a", locale) }
+    val dateFmt = remember(locale) { SimpleDateFormat("EEE, MMM d", locale) }
+
+    val hoursStr = remember(date, hourFmt) { hourFmt.format(date) }
+    val minutesStr = remember(date, minFmt) { minFmt.format(date) }
+    val amPmStr = remember(date, use24HourClock, amPmFmt, locale) {
+        if (use24HourClock) "" else amPmFmt.format(date).lowercase(locale)
     }
-    val amPmStr = remember(date, use24HourClock) {
-        if (use24HourClock) "" else SimpleDateFormat("a", locale).format(date).lowercase(locale)
-    }
-    val dateStr = remember(date) {
-        SimpleDateFormat("EEE, MMM d", locale).format(date)
-    }
+    val dateStr = remember(date, dateFmt) { dateFmt.format(date) }
 
     val showWeatherPill = weatherMode != com.zenith.launcher.model.WeatherBackdropMode.OFF
     val clockInteraction = remember { MutableInteractionSource() }
@@ -216,7 +212,7 @@ fun ClockWidget(
     }
 
     if (alignment == HomeAlignment.START) {
-        // Space-maximized Figma v2.4 header: Compact Clock + inline Date · Focus on left, CLEAR Weather + Battery pills on right
+        // Space-maximized Figma header: Compact Clock + inline Date · Focus on left, CLEAR Weather pill on right
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -250,15 +246,23 @@ fun ClockWidget(
                             )
                         }
                         if (!activeFocusLabel.isNullOrBlank()) {
+                            val focusInteraction = remember { MutableInteractionSource() }
                             Text(
                                 text = "· $activeFocusLabel",
                                 style = MaterialTheme.typography.bodySmall.copy(
                                     fontWeight = FontWeight.SemiBold,
                                 ),
                                 color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
+                                    .springPressScale(focusInteraction, pressedScale = 0.96f)
                                     .clip(RoundedCornerShape(8.dp))
-                                    .clickable(onClick = onFocusClick)
+                                    .clickable(
+                                        interactionSource = focusInteraction,
+                                        indication = null,
+                                        onClick = onFocusClick,
+                                    )
                                     .padding(vertical = 1.dp),
                             )
                         }
@@ -266,28 +270,14 @@ fun ClockWidget(
                 }
             }
 
-            if (showWeatherPill || showBattery) {
-                Column(
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    if (showWeatherPill) {
-                        WeatherPill(
-                            weatherState = weatherState,
-                            weatherMode = weatherMode,
-                            useFahrenheit = useFahrenheit,
-                            liquidGlassEnabled = liquidGlassEnabled,
-                            onClick = onWeatherClick,
-                        )
-                    }
-                    if (showBattery) {
-                        BatteryPill(
-                            percent = deviceStatus.batteryPercent,
-                            isCharging = deviceStatus.isCharging,
-                            liquidGlassEnabled = liquidGlassEnabled,
-                        )
-                    }
-                }
+            if (showWeatherPill) {
+                WeatherPill(
+                    weatherState = weatherState,
+                    weatherMode = weatherMode,
+                    useFahrenheit = useFahrenheit,
+                    liquidGlassEnabled = liquidGlassEnabled,
+                    onClick = onWeatherClick,
+                )
             }
         }
     } else {
@@ -296,11 +286,11 @@ fun ClockWidget(
             modifier = modifier,
         ) {
             ClockDisplay(Alignment.CenterHorizontally)
-            if (showDate || showBattery || showWeatherPill || !activeFocusLabel.isNullOrBlank()) {
+            if (showDate || showWeatherPill || !activeFocusLabel.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
                 ) {
                     if (showDate) {
                         val dateInteraction = remember { MutableInteractionSource() }
@@ -324,21 +314,21 @@ fun ClockWidget(
                     }
 
                     if (!activeFocusLabel.isNullOrBlank()) {
+                        val focusInteraction = remember { MutableInteractionSource() }
                         Text(
                             text = "· $activeFocusLabel",
                             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
+                                .springPressScale(focusInteraction, pressedScale = 0.96f)
                                 .clip(RoundedCornerShape(8.dp))
-                                .clickable(onClick = onFocusClick),
-                        )
-                    }
-
-                    if (showBattery) {
-                        BatteryPill(
-                            percent = deviceStatus.batteryPercent,
-                            isCharging = deviceStatus.isCharging,
-                            liquidGlassEnabled = liquidGlassEnabled,
+                                .clickable(
+                                    interactionSource = focusInteraction,
+                                    indication = null,
+                                    onClick = onFocusClick,
+                                ),
                         )
                     }
 
@@ -385,50 +375,6 @@ private fun AnimatedTimeText(
 }
 
 @Composable
-private fun BatteryPill(
-    percent: Int,
-    isCharging: Boolean,
-    liquidGlassEnabled: Boolean,
-) {
-    val icon = when {
-        isCharging -> Icons.Rounded.BatteryChargingFull
-        percent <= 15 -> Icons.Rounded.BatteryAlert
-        percent >= 90 -> Icons.Rounded.BatteryFull
-        else -> Icons.Rounded.BatteryStd
-    }
-    val tint = when {
-        isCharging -> Color(0xFFF59E0B)
-        percent <= 15 -> MaterialTheme.colorScheme.error
-        else -> Color(0xFFF59E0B).copy(alpha = 0.90f)
-    }
-
-    com.zenith.launcher.ui.components.LiquidGlassSurface(
-        shape = RoundedCornerShape(999.dp),
-        prominence = com.zenith.launcher.ui.components.LiquidGlassProminence.CLEAR,
-        tint = if (isCharging) Color(0xFFF59E0B) else null,
-        enabled = liquidGlassEnabled,
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = "Battery $percent%",
-                tint = tint,
-                modifier = Modifier.size(12.dp),
-            )
-            Spacer(modifier = Modifier.width(3.dp))
-            Text(
-                text = "$percent%",
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.88f),
-            )
-        }
-    }
-}
-
-@Composable
 private fun WeatherPill(
     weatherState: com.zenith.launcher.model.WeatherState,
     weatherMode: com.zenith.launcher.model.WeatherBackdropMode,
@@ -456,15 +402,10 @@ private fun WeatherPill(
         com.zenith.launcher.model.WeatherBackdropMode.CLEAR_DAY -> true
         else -> weatherState.isDay
     }
-    val glyph = when (activeCondition) {
-        com.zenith.launcher.model.WeatherCondition.CLEAR_DAY -> "☀"
-        com.zenith.launcher.model.WeatherCondition.CLEAR_NIGHT -> "☾"
-        com.zenith.launcher.model.WeatherCondition.PARTLY_CLOUDY -> if (isDayNow) "⛅" else "☁"
-        com.zenith.launcher.model.WeatherCondition.CLOUDY -> "☁"
-        com.zenith.launcher.model.WeatherCondition.FOG -> "🌫"
-        com.zenith.launcher.model.WeatherCondition.RAIN -> "🌧"
-        com.zenith.launcher.model.WeatherCondition.SNOW -> "❄"
-        com.zenith.launcher.model.WeatherCondition.THUNDERSTORM -> "⛈"
+    val glyph = if (activeCondition == com.zenith.launcher.model.WeatherCondition.PARTLY_CLOUDY && !isDayNow) {
+        "☁"
+    } else {
+        activeCondition.glyph
     }
 
     com.zenith.launcher.ui.components.LiquidGlassSurface(
@@ -487,6 +428,8 @@ private fun WeatherPill(
                 text = "$glyph $label",
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.90f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

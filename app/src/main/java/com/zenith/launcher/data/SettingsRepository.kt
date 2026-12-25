@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.zenith.launcher.model.AppFolder
+import com.zenith.launcher.model.AppIconShape
 import com.zenith.launcher.model.AppLabelFontSize
 import com.zenith.launcher.model.ClockStyle
 import com.zenith.launcher.model.FocusMode
@@ -41,6 +42,10 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val USE_DYNAMIC_COLOR = booleanPreferencesKey("use_dynamic_color")
         val LIQUID_GLASS_ENABLED = booleanPreferencesKey("liquid_glass_enabled")
         val GLASS_ICON_STYLE = stringPreferencesKey("glass_icon_style")
+        val APP_ICON_SHAPE = stringPreferencesKey("app_icon_shape")
+        val GLASS_FROST_LEVEL = floatPreferencesKey("glass_frost_level")
+        val DYNAMIC_SKY_ACCENT = booleanPreferencesKey("dynamic_sky_accent")
+        val ICON_PACK_PACKAGE = stringPreferencesKey("icon_pack_package")
         val TILT_EFFECTS_ENABLED = booleanPreferencesKey("tilt_effects_enabled")
         val MULTI_PAGE_HOME = booleanPreferencesKey("multi_page_home")
         val WEATHER_BACKDROP_MODE = stringPreferencesKey("weather_backdrop_mode")
@@ -51,10 +56,12 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val USE_24_HOUR_CLOCK = booleanPreferencesKey("use_24_hour_clock")
         val SHOW_DATE = booleanPreferencesKey("show_date")
         val SHOW_BATTERY_WIDGET = booleanPreferencesKey("show_battery_widget")
+        val SHOW_SMART_GLASS_CARD = booleanPreferencesKey("show_smart_glass_card")
         val SHOW_QUICK_NOTES_WIDGET = booleanPreferencesKey("show_quick_notes_widget")
         val SHOW_FREQUENT_APPS_DOCK = booleanPreferencesKey("show_frequent_apps_dock")
         val SHOW_NOW_PLAYING_PILL = booleanPreferencesKey("show_now_playing_pill")
         val SHOW_NOTIFICATION_DOTS = booleanPreferencesKey("show_notification_dots")
+        val SHOW_UNREAD_BADGE_COUNT = booleanPreferencesKey("show_unread_badge_count")
         val SHOW_NOTIFICATION_PREVIEWS = booleanPreferencesKey("show_notification_previews")
         val SHOW_RECENT_APPS_IN_DRAWER = booleanPreferencesKey("show_recent_apps_in_drawer")
         val SHOW_VOICE_MIC_ON_DOCK = booleanPreferencesKey("show_voice_mic_on_dock")
@@ -69,6 +76,11 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val AUTO_OPEN_KEYBOARD = booleanPreferencesKey("auto_open_keyboard")
         val AUTO_LAUNCH_SINGLE = booleanPreferencesKey("auto_launch_single")
         val ACTIVE_FOCUS_MODE = stringPreferencesKey("active_focus_mode")
+        val AUTO_FOCUS_SCHEDULE_ENABLED = booleanPreferencesKey("auto_focus_schedule_enabled")
+        val WORK_FOCUS_START_HOUR = intPreferencesKey("work_focus_start_hour")
+        val WORK_FOCUS_END_HOUR = intPreferencesKey("work_focus_end_hour")
+        val WIND_DOWN_START_HOUR = intPreferencesKey("wind_down_start_hour")
+        val WIND_DOWN_END_HOUR = intPreferencesKey("wind_down_end_hour")
         val CONTROL_CENTER_ENABLED = booleanPreferencesKey("control_center_enabled")
         val CUSTOM_APP_SWITCHER_ENABLED = booleanPreferencesKey("custom_app_switcher_enabled")
         val GESTURE_HAPTICS_ENABLED = booleanPreferencesKey("gesture_haptics_enabled")
@@ -77,7 +89,12 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val DAILY_REBOOT_MINUTE = intPreferencesKey("daily_reboot_minute")
         val SOCIAL_TIMER_ENABLED = booleanPreferencesKey("social_timer_enabled")
         val SOCIAL_TIMER_LIMIT_MINUTES = intPreferencesKey("social_timer_limit_minutes")
+        val SOCIAL_TIMER_DAILY_CAP_MINUTES = intPreferencesKey("social_timer_daily_cap_minutes")
+        val SOCIAL_TIMER_BREATH_PAUSE = booleanPreferencesKey("social_timer_breath_pause")
+        val SOCIAL_TIMER_EXPLICITLY_EMPTY = booleanPreferencesKey("social_timer_explicitly_empty")
         val SOCIAL_TIMER_PACKAGES = stringPreferencesKey("social_timer_packages")
+        val LOCKED_APP_PACKAGES = stringPreferencesKey("locked_app_packages")
+        val LOCK_HIDDEN_VAULT = booleanPreferencesKey("lock_hidden_vault")
         val CONTACT_BIRTHDAYS_ENABLED = booleanPreferencesKey("contact_birthdays_enabled")
         val BIRTHDAY_AUTO_SEND_SMS = booleanPreferencesKey("birthday_auto_send_sms")
         val BIRTHDAY_WISH_HOUR = intPreferencesKey("birthday_wish_hour")
@@ -89,6 +106,9 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val OWNER_BIRTHDAY_DAY = intPreferencesKey("owner_birthday_day")
         val OWNER_NAME = stringPreferencesKey("owner_name")
         val LAST_OWNER_BIRTHDAY_YEAR = intPreferencesKey("last_owner_birthday_year")
+        val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val SHOW_WORK_PROFILE_APPS = booleanPreferencesKey("show_work_profile_apps")
+        val SHOW_HYDRATION_HOME_CARD = booleanPreferencesKey("show_hydration_home_card")
         val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
         val SWIPE_UP_ACTION = stringPreferencesKey("swipe_up_action")
         val SWIPE_DOWN_ACTION = stringPreferencesKey("swipe_down_action")
@@ -116,6 +136,10 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
                 useDynamicColor = prefs[Keys.USE_DYNAMIC_COLOR] ?: true,
                 liquidGlassEnabled = prefs[Keys.LIQUID_GLASS_ENABLED] ?: true,
                 glassIconStyle = prefs[Keys.GLASS_ICON_STYLE].toEnumOrDefault(GlassIconStyle.CRYSTAL_LENS),
+                appIconShape = prefs[Keys.APP_ICON_SHAPE].toEnumOrDefault(AppIconShape.ADAPTIVE),
+                glassFrostLevel = (prefs[Keys.GLASS_FROST_LEVEL] ?: 1.0f).coerceIn(0.55f, 1.35f),
+                dynamicSkyAccent = prefs[Keys.DYNAMIC_SKY_ACCENT] ?: false,
+                iconPackPackage = prefs[Keys.ICON_PACK_PACKAGE] ?: "",
                 tiltEffectsEnabled = prefs[Keys.TILT_EFFECTS_ENABLED] ?: true,
                 multiPageHomeEnabled = prefs[Keys.MULTI_PAGE_HOME] ?: true,
                 weatherBackdropMode = prefs[Keys.WEATHER_BACKDROP_MODE].toEnumOrDefault(WeatherBackdropMode.LIVE),
@@ -125,11 +149,13 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
                 clockStyle = prefs[Keys.CLOCK_STYLE].toEnumOrDefault(ClockStyle.MINIMAL),
                 use24HourClock = prefs[Keys.USE_24_HOUR_CLOCK] ?: false,
                 showDate = prefs[Keys.SHOW_DATE] ?: true,
-                showBatteryWidget = prefs[Keys.SHOW_BATTERY_WIDGET] ?: true,
+                showBatteryWidget = prefs[Keys.SHOW_BATTERY_WIDGET] ?: false,
+                showSmartGlassCard = prefs[Keys.SHOW_SMART_GLASS_CARD] ?: true,
                 showQuickNotesWidget = prefs[Keys.SHOW_QUICK_NOTES_WIDGET] ?: true,
                 showFrequentAppsDock = prefs[Keys.SHOW_FREQUENT_APPS_DOCK] ?: true,
                 showNowPlayingPill = prefs[Keys.SHOW_NOW_PLAYING_PILL] ?: true,
                 showNotificationDots = prefs[Keys.SHOW_NOTIFICATION_DOTS] ?: true,
+                showUnreadBadgeCount = prefs[Keys.SHOW_UNREAD_BADGE_COUNT] ?: false,
                 showNotificationPreviews = prefs[Keys.SHOW_NOTIFICATION_PREVIEWS] ?: true,
                 showRecentAppsInDrawer = prefs[Keys.SHOW_RECENT_APPS_IN_DRAWER] ?: true,
                 showVoiceMicOnDock = prefs[Keys.SHOW_VOICE_MIC_ON_DOCK] ?: true,
@@ -144,6 +170,11 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
                 autoOpenKeyboardInDrawer = prefs[Keys.AUTO_OPEN_KEYBOARD] ?: true,
                 autoLaunchSingleResult = prefs[Keys.AUTO_LAUNCH_SINGLE] ?: false,
                 activeFocusMode = prefs[Keys.ACTIVE_FOCUS_MODE].toEnumOrDefault(FocusMode.STANDARD),
+                autoFocusScheduleEnabled = prefs[Keys.AUTO_FOCUS_SCHEDULE_ENABLED] ?: false,
+                workFocusStartHour = (prefs[Keys.WORK_FOCUS_START_HOUR] ?: 9).coerceIn(0, 23),
+                workFocusEndHour = (prefs[Keys.WORK_FOCUS_END_HOUR] ?: 17).coerceIn(0, 23),
+                windDownStartHour = (prefs[Keys.WIND_DOWN_START_HOUR] ?: 22).coerceIn(0, 23),
+                windDownEndHour = (prefs[Keys.WIND_DOWN_END_HOUR] ?: 7).coerceIn(0, 23),
                 controlCenterEnabled = prefs[Keys.CONTROL_CENTER_ENABLED] ?: true,
                 customAppSwitcherEnabled = prefs[Keys.CUSTOM_APP_SWITCHER_ENABLED] ?: true,
                 gestureHapticsEnabled = prefs[Keys.GESTURE_HAPTICS_ENABLED] ?: true,
@@ -152,7 +183,12 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
                 dailyRebootMinute = (prefs[Keys.DAILY_REBOOT_MINUTE] ?: 0).coerceIn(0, 59),
                 socialTimerEnabled = prefs[Keys.SOCIAL_TIMER_ENABLED] ?: false,
                 socialTimerLimitMinutes = (prefs[Keys.SOCIAL_TIMER_LIMIT_MINUTES] ?: 15).coerceIn(1, 240),
+                socialTimerDailyCapMinutes = (prefs[Keys.SOCIAL_TIMER_DAILY_CAP_MINUTES] ?: 0).coerceIn(0, 360),
+                socialTimerBreathPauseEnabled = prefs[Keys.SOCIAL_TIMER_BREATH_PAUSE] ?: false,
+                socialTimerExplicitlyEmpty = prefs[Keys.SOCIAL_TIMER_EXPLICITLY_EMPTY] ?: false,
                 socialTimerPackages = SettingsCodec.decodeList(prefs[Keys.SOCIAL_TIMER_PACKAGES]).toSet(),
+                lockedAppPackages = SettingsCodec.decodeList(prefs[Keys.LOCKED_APP_PACKAGES]).toSet(),
+                lockHiddenVault = prefs[Keys.LOCK_HIDDEN_VAULT] ?: false,
                 contactBirthdaysEnabled = prefs[Keys.CONTACT_BIRTHDAYS_ENABLED] ?: true,
                 birthdayAutoSendSms = prefs[Keys.BIRTHDAY_AUTO_SEND_SMS] ?: true,
                 birthdayWishHour = (prefs[Keys.BIRTHDAY_WISH_HOUR] ?: 9).coerceIn(0, 23),
@@ -164,6 +200,9 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
                 ownerBirthdayDay = (prefs[Keys.OWNER_BIRTHDAY_DAY] ?: 0).coerceIn(0, 31),
                 ownerName = prefs[Keys.OWNER_NAME] ?: "",
                 lastOwnerBirthdayCelebratedYear = prefs[Keys.LAST_OWNER_BIRTHDAY_YEAR] ?: 0,
+                onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
+                showWorkProfileApps = prefs[Keys.SHOW_WORK_PROFILE_APPS] ?: true,
+                showHydrationHomeCard = prefs[Keys.SHOW_HYDRATION_HOME_CARD] ?: true,
                 autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
                 swipeUpAction = prefs[Keys.SWIPE_UP_ACTION].toEnumOrDefault(GestureAction.APP_DRAWER),
                 swipeDownAction = prefs[Keys.SWIPE_DOWN_ACTION].toEnumOrDefault(GestureAction.CONTROL_CENTER),
@@ -186,6 +225,12 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     suspend fun setUseDynamicColor(enabled: Boolean) = editPref { it[Keys.USE_DYNAMIC_COLOR] = enabled }
     suspend fun setLiquidGlassEnabled(enabled: Boolean) = editPref { it[Keys.LIQUID_GLASS_ENABLED] = enabled }
     suspend fun setGlassIconStyle(style: GlassIconStyle) = editPref { it[Keys.GLASS_ICON_STYLE] = style.name }
+    suspend fun setAppIconShape(shape: AppIconShape) = editPref { it[Keys.APP_ICON_SHAPE] = shape.name }
+    suspend fun setGlassFrostLevel(level: Float) = editPref {
+        it[Keys.GLASS_FROST_LEVEL] = level.coerceIn(0.55f, 1.35f)
+    }
+    suspend fun setDynamicSkyAccent(enabled: Boolean) = editPref { it[Keys.DYNAMIC_SKY_ACCENT] = enabled }
+    suspend fun setIconPackPackage(packPackage: String) = editPref { it[Keys.ICON_PACK_PACKAGE] = packPackage.trim() }
     suspend fun setTiltEffectsEnabled(enabled: Boolean) = editPref { it[Keys.TILT_EFFECTS_ENABLED] = enabled }
     suspend fun setMultiPageHomeEnabled(enabled: Boolean) = editPref { it[Keys.MULTI_PAGE_HOME] = enabled }
     suspend fun setWeatherBackdropMode(mode: WeatherBackdropMode) = editPref { it[Keys.WEATHER_BACKDROP_MODE] = mode.name }
@@ -198,10 +243,15 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     suspend fun setUse24HourClock(enabled: Boolean) = editPref { it[Keys.USE_24_HOUR_CLOCK] = enabled }
     suspend fun setShowDate(enabled: Boolean) = editPref { it[Keys.SHOW_DATE] = enabled }
     suspend fun setShowBatteryWidget(enabled: Boolean) = editPref { it[Keys.SHOW_BATTERY_WIDGET] = enabled }
+    suspend fun setShowSmartGlassCard(enabled: Boolean) = editPref { it[Keys.SHOW_SMART_GLASS_CARD] = enabled }
+    suspend fun setShowWorkProfileApps(enabled: Boolean) = editPref { it[Keys.SHOW_WORK_PROFILE_APPS] = enabled }
+    suspend fun setOnboardingCompleted(completed: Boolean) = editPref { it[Keys.ONBOARDING_COMPLETED] = completed }
+    suspend fun setShowHydrationHomeCard(enabled: Boolean) = editPref { it[Keys.SHOW_HYDRATION_HOME_CARD] = enabled }
     suspend fun setShowQuickNotesWidget(enabled: Boolean) = editPref { it[Keys.SHOW_QUICK_NOTES_WIDGET] = enabled }
     suspend fun setShowFrequentAppsDock(enabled: Boolean) = editPref { it[Keys.SHOW_FREQUENT_APPS_DOCK] = enabled }
     suspend fun setShowNowPlayingPill(enabled: Boolean) = editPref { it[Keys.SHOW_NOW_PLAYING_PILL] = enabled }
     suspend fun setShowNotificationDots(enabled: Boolean) = editPref { it[Keys.SHOW_NOTIFICATION_DOTS] = enabled }
+    suspend fun setShowUnreadBadgeCount(enabled: Boolean) = editPref { it[Keys.SHOW_UNREAD_BADGE_COUNT] = enabled }
     suspend fun setShowNotificationPreviews(enabled: Boolean) = editPref { it[Keys.SHOW_NOTIFICATION_PREVIEWS] = enabled }
     suspend fun setShowRecentAppsInDrawer(enabled: Boolean) = editPref { it[Keys.SHOW_RECENT_APPS_IN_DRAWER] = enabled }
     suspend fun setShowVoiceMicOnDock(enabled: Boolean) = editPref { it[Keys.SHOW_VOICE_MIC_ON_DOCK] = enabled }
@@ -216,6 +266,15 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     suspend fun setAutoOpenKeyboard(enabled: Boolean) = editPref { it[Keys.AUTO_OPEN_KEYBOARD] = enabled }
     suspend fun setAutoLaunchSingleResult(enabled: Boolean) = editPref { it[Keys.AUTO_LAUNCH_SINGLE] = enabled }
     suspend fun setActiveFocusMode(mode: FocusMode) = editPref { it[Keys.ACTIVE_FOCUS_MODE] = mode.name }
+    suspend fun setAutoFocusScheduleEnabled(enabled: Boolean) = editPref { it[Keys.AUTO_FOCUS_SCHEDULE_ENABLED] = enabled }
+    suspend fun setWorkFocusHours(startHour: Int, endHour: Int) = editPref {
+        it[Keys.WORK_FOCUS_START_HOUR] = startHour.coerceIn(0, 23)
+        it[Keys.WORK_FOCUS_END_HOUR] = endHour.coerceIn(0, 23)
+    }
+    suspend fun setWindDownHours(startHour: Int, endHour: Int) = editPref {
+        it[Keys.WIND_DOWN_START_HOUR] = startHour.coerceIn(0, 23)
+        it[Keys.WIND_DOWN_END_HOUR] = endHour.coerceIn(0, 23)
+    }
     suspend fun setControlCenterEnabled(enabled: Boolean) = editPref { it[Keys.CONTROL_CENTER_ENABLED] = enabled }
     suspend fun setCustomAppSwitcherEnabled(enabled: Boolean) = editPref { it[Keys.CUSTOM_APP_SWITCHER_ENABLED] = enabled }
     suspend fun setGestureHapticsEnabled(enabled: Boolean) = editPref { it[Keys.GESTURE_HAPTICS_ENABLED] = enabled }
@@ -228,8 +287,23 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     suspend fun setSocialTimerLimitMinutes(minutes: Int) = editPref {
         it[Keys.SOCIAL_TIMER_LIMIT_MINUTES] = minutes.coerceIn(1, 240)
     }
-    suspend fun setSocialTimerPackages(packages: Set<String>) = editPref {
+    suspend fun setSocialTimerDailyCapMinutes(minutes: Int) = editPref {
+        it[Keys.SOCIAL_TIMER_DAILY_CAP_MINUTES] = minutes.coerceIn(0, 360)
+    }
+    suspend fun setSocialTimerBreathPauseEnabled(enabled: Boolean) = editPref {
+        it[Keys.SOCIAL_TIMER_BREATH_PAUSE] = enabled
+    }
+    suspend fun setSocialTimerPackages(packages: Set<String>, explicitlyEmpty: Boolean = false) = editPref {
         it[Keys.SOCIAL_TIMER_PACKAGES] = SettingsCodec.encodeList(packages.toList().sorted())
+        it[Keys.SOCIAL_TIMER_EXPLICITLY_EMPTY] = packages.isEmpty() && explicitlyEmpty
+    }
+    suspend fun toggleLockedAppPackage(packageName: String) = editPref { prefs ->
+        val set = SettingsCodec.decodeList(prefs[Keys.LOCKED_APP_PACKAGES]).toMutableSet()
+        if (!set.add(packageName)) set.remove(packageName)
+        prefs[Keys.LOCKED_APP_PACKAGES] = SettingsCodec.encodeList(set.toList().sorted())
+    }
+    suspend fun setLockHiddenVault(enabled: Boolean) = editPref {
+        it[Keys.LOCK_HIDDEN_VAULT] = enabled
     }
     suspend fun setContactBirthdaysEnabled(enabled: Boolean) = editPref {
         it[Keys.CONTACT_BIRTHDAYS_ENABLED] = enabled
@@ -403,6 +477,26 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         prefs[Keys.QUICK_NOTES] = SettingsCodec.encodeNotes(notes)
     }
 
+    suspend fun updateQuickNoteText(noteId: String, newText: String) = editPref { prefs ->
+        val trimmed = newText.trim()
+        if (trimmed.isEmpty()) return@editPref
+        val notes = SettingsCodec.decodeNotes(prefs[Keys.QUICK_NOTES]).map { note ->
+            if (note.id == noteId) note.copy(text = trimmed) else note
+        }
+        prefs[Keys.QUICK_NOTES] = SettingsCodec.encodeNotes(notes)
+    }
+
+    suspend fun togglePinQuickNote(noteId: String) = editPref { prefs ->
+        val notes = SettingsCodec.decodeNotes(prefs[Keys.QUICK_NOTES]).map { note ->
+            if (note.id == noteId) note.copy(pinned = !note.pinned) else note
+        }
+        prefs[Keys.QUICK_NOTES] = SettingsCodec.encodeNotes(notes)
+    }
+
+    suspend fun restoreQuickNotes(notes: List<QuickNote>) = editPref { prefs ->
+        prefs[Keys.QUICK_NOTES] = SettingsCodec.encodeNotes(notes)
+    }
+
     suspend fun deleteQuickNote(noteId: String) = editPref { prefs ->
         val notes = SettingsCodec.decodeNotes(prefs[Keys.QUICK_NOTES]).filterNot { it.id == noteId }
         prefs[Keys.QUICK_NOTES] = SettingsCodec.encodeNotes(notes)
@@ -505,6 +599,10 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         prefs[Keys.USE_DYNAMIC_COLOR] = backup.useDynamicColor
         prefs[Keys.LIQUID_GLASS_ENABLED] = backup.liquidGlassEnabled
         prefs[Keys.GLASS_ICON_STYLE] = backup.glassIconStyle.name
+        prefs[Keys.APP_ICON_SHAPE] = backup.appIconShape.name
+        prefs[Keys.GLASS_FROST_LEVEL] = backup.glassFrostLevel.coerceIn(0.55f, 1.35f)
+        prefs[Keys.DYNAMIC_SKY_ACCENT] = backup.dynamicSkyAccent
+        prefs[Keys.ICON_PACK_PACKAGE] = backup.iconPackPackage
         prefs[Keys.TILT_EFFECTS_ENABLED] = backup.tiltEffectsEnabled
         prefs[Keys.MULTI_PAGE_HOME] = backup.multiPageHomeEnabled
         prefs[Keys.WEATHER_BACKDROP_MODE] = backup.weatherBackdropMode.name
@@ -515,10 +613,12 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         prefs[Keys.USE_24_HOUR_CLOCK] = backup.use24HourClock
         prefs[Keys.SHOW_DATE] = backup.showDate
         prefs[Keys.SHOW_BATTERY_WIDGET] = backup.showBatteryWidget
+        prefs[Keys.SHOW_SMART_GLASS_CARD] = backup.showSmartGlassCard
         prefs[Keys.SHOW_QUICK_NOTES_WIDGET] = backup.showQuickNotesWidget
         prefs[Keys.SHOW_FREQUENT_APPS_DOCK] = backup.showFrequentAppsDock
         prefs[Keys.SHOW_NOW_PLAYING_PILL] = backup.showNowPlayingPill
         prefs[Keys.SHOW_NOTIFICATION_DOTS] = backup.showNotificationDots
+        prefs[Keys.SHOW_UNREAD_BADGE_COUNT] = backup.showUnreadBadgeCount
         prefs[Keys.SHOW_NOTIFICATION_PREVIEWS] = backup.showNotificationPreviews
         prefs[Keys.SHOW_RECENT_APPS_IN_DRAWER] = backup.showRecentAppsInDrawer
         prefs[Keys.SHOW_VOICE_MIC_ON_DOCK] = backup.showVoiceMicOnDock
@@ -533,6 +633,11 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         prefs[Keys.AUTO_OPEN_KEYBOARD] = backup.autoOpenKeyboardInDrawer
         prefs[Keys.AUTO_LAUNCH_SINGLE] = backup.autoLaunchSingleResult
         prefs[Keys.ACTIVE_FOCUS_MODE] = backup.activeFocusMode.name
+        prefs[Keys.AUTO_FOCUS_SCHEDULE_ENABLED] = backup.autoFocusScheduleEnabled
+        prefs[Keys.WORK_FOCUS_START_HOUR] = backup.workFocusStartHour.coerceIn(0, 23)
+        prefs[Keys.WORK_FOCUS_END_HOUR] = backup.workFocusEndHour.coerceIn(0, 23)
+        prefs[Keys.WIND_DOWN_START_HOUR] = backup.windDownStartHour.coerceIn(0, 23)
+        prefs[Keys.WIND_DOWN_END_HOUR] = backup.windDownEndHour.coerceIn(0, 23)
         prefs[Keys.CONTROL_CENTER_ENABLED] = backup.controlCenterEnabled
         prefs[Keys.CUSTOM_APP_SWITCHER_ENABLED] = backup.customAppSwitcherEnabled
         prefs[Keys.GESTURE_HAPTICS_ENABLED] = backup.gestureHapticsEnabled
@@ -541,7 +646,12 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         prefs[Keys.DAILY_REBOOT_MINUTE] = backup.dailyRebootMinute.coerceIn(0, 59)
         prefs[Keys.SOCIAL_TIMER_ENABLED] = backup.socialTimerEnabled
         prefs[Keys.SOCIAL_TIMER_LIMIT_MINUTES] = backup.socialTimerLimitMinutes.coerceIn(1, 240)
+        prefs[Keys.SOCIAL_TIMER_DAILY_CAP_MINUTES] = backup.socialTimerDailyCapMinutes.coerceIn(0, 360)
+        prefs[Keys.SOCIAL_TIMER_BREATH_PAUSE] = backup.socialTimerBreathPauseEnabled
+        prefs[Keys.SOCIAL_TIMER_EXPLICITLY_EMPTY] = backup.socialTimerExplicitlyEmpty
         prefs[Keys.SOCIAL_TIMER_PACKAGES] = SettingsCodec.encodeList(backup.socialTimerPackages.toList().sorted())
+        prefs[Keys.LOCKED_APP_PACKAGES] = SettingsCodec.encodeList(backup.lockedAppPackages.toList().sorted())
+        prefs[Keys.LOCK_HIDDEN_VAULT] = backup.lockHiddenVault
         prefs[Keys.CONTACT_BIRTHDAYS_ENABLED] = backup.contactBirthdaysEnabled
         prefs[Keys.BIRTHDAY_AUTO_SEND_SMS] = backup.birthdayAutoSendSms
         prefs[Keys.BIRTHDAY_WISH_HOUR] = backup.birthdayWishHour.coerceIn(0, 23)
@@ -551,6 +661,8 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         prefs[Keys.OWNER_BIRTHDAY_MONTH] = backup.ownerBirthdayMonth.coerceIn(0, 12)
         prefs[Keys.OWNER_BIRTHDAY_DAY] = backup.ownerBirthdayDay.coerceIn(0, 31)
         prefs[Keys.OWNER_NAME] = backup.ownerName
+        prefs[Keys.SHOW_WORK_PROFILE_APPS] = backup.showWorkProfileApps
+        prefs[Keys.SHOW_HYDRATION_HOME_CARD] = backup.showHydrationHomeCard
         prefs[Keys.AUTO_CHECK_UPDATES] = backup.autoCheckUpdates
         prefs[Keys.SWIPE_UP_ACTION] = backup.swipeUpAction.name
         prefs[Keys.SWIPE_DOWN_ACTION] = backup.swipeDownAction.name

@@ -1,6 +1,7 @@
 package com.zenith.launcher.data
 
 import com.zenith.launcher.model.AppFolder
+import com.zenith.launcher.model.AppIconShape
 import com.zenith.launcher.model.AppLabelFontSize
 import com.zenith.launcher.model.ClockStyle
 import com.zenith.launcher.model.FocusMode
@@ -20,7 +21,7 @@ import com.zenith.launcher.model.WeatherBackdropMode
  */
 object LauncherBackupCodec {
 
-    const val BACKUP_VERSION = 2
+    const val BACKUP_VERSION = 3
 
     fun exportToJson(settings: LauncherSettings): String {
         val sb = StringBuilder(2048)
@@ -30,6 +31,10 @@ object LauncherBackupCodec {
         sb.append("  \"useDynamicColor\": ").append(settings.useDynamicColor).append(",\n")
         sb.append("  \"liquidGlassEnabled\": ").append(settings.liquidGlassEnabled).append(",\n")
         sb.append("  \"glassIconStyle\": ").append(q(settings.glassIconStyle.name)).append(",\n")
+        sb.append("  \"appIconShape\": ").append(q(settings.appIconShape.name)).append(",\n")
+        sb.append("  \"glassFrostLevel\": ").append(settings.glassFrostLevel).append(",\n")
+        sb.append("  \"dynamicSkyAccent\": ").append(settings.dynamicSkyAccent).append(",\n")
+        sb.append("  \"iconPackPackage\": ").append(q(settings.iconPackPackage)).append(",\n")
         sb.append("  \"tiltEffectsEnabled\": ").append(settings.tiltEffectsEnabled).append(",\n")
         sb.append("  \"multiPageHomeEnabled\": ").append(settings.multiPageHomeEnabled).append(",\n")
         sb.append("  \"weatherBackdropMode\": ").append(q(settings.weatherBackdropMode.name)).append(",\n")
@@ -40,10 +45,12 @@ object LauncherBackupCodec {
         sb.append("  \"use24HourClock\": ").append(settings.use24HourClock).append(",\n")
         sb.append("  \"showDate\": ").append(settings.showDate).append(",\n")
         sb.append("  \"showBatteryWidget\": ").append(settings.showBatteryWidget).append(",\n")
+        sb.append("  \"showSmartGlassCard\": ").append(settings.showSmartGlassCard).append(",\n")
         sb.append("  \"showQuickNotesWidget\": ").append(settings.showQuickNotesWidget).append(",\n")
         sb.append("  \"showFrequentAppsDock\": ").append(settings.showFrequentAppsDock).append(",\n")
         sb.append("  \"showNowPlayingPill\": ").append(settings.showNowPlayingPill).append(",\n")
         sb.append("  \"showNotificationDots\": ").append(settings.showNotificationDots).append(",\n")
+        sb.append("  \"showUnreadBadgeCount\": ").append(settings.showUnreadBadgeCount).append(",\n")
         sb.append("  \"showNotificationPreviews\": ").append(settings.showNotificationPreviews).append(",\n")
         sb.append("  \"showRecentAppsInDrawer\": ").append(settings.showRecentAppsInDrawer).append(",\n")
         sb.append("  \"showVoiceMicOnDock\": ").append(settings.showVoiceMicOnDock).append(",\n")
@@ -58,6 +65,11 @@ object LauncherBackupCodec {
         sb.append("  \"autoOpenKeyboardInDrawer\": ").append(settings.autoOpenKeyboardInDrawer).append(",\n")
         sb.append("  \"autoLaunchSingleResult\": ").append(settings.autoLaunchSingleResult).append(",\n")
         sb.append("  \"activeFocusMode\": ").append(q(settings.activeFocusMode.name)).append(",\n")
+        sb.append("  \"autoFocusScheduleEnabled\": ").append(settings.autoFocusScheduleEnabled).append(",\n")
+        sb.append("  \"workFocusStartHour\": ").append(settings.workFocusStartHour).append(",\n")
+        sb.append("  \"workFocusEndHour\": ").append(settings.workFocusEndHour).append(",\n")
+        sb.append("  \"windDownStartHour\": ").append(settings.windDownStartHour).append(",\n")
+        sb.append("  \"windDownEndHour\": ").append(settings.windDownEndHour).append(",\n")
         sb.append("  \"controlCenterEnabled\": ").append(settings.controlCenterEnabled).append(",\n")
         sb.append("  \"customAppSwitcherEnabled\": ").append(settings.customAppSwitcherEnabled).append(",\n")
         sb.append("  \"gestureHapticsEnabled\": ").append(settings.gestureHapticsEnabled).append(",\n")
@@ -66,7 +78,12 @@ object LauncherBackupCodec {
         sb.append("  \"dailyRebootMinute\": ").append(settings.dailyRebootMinute).append(",\n")
         sb.append("  \"socialTimerEnabled\": ").append(settings.socialTimerEnabled).append(",\n")
         sb.append("  \"socialTimerLimitMinutes\": ").append(settings.socialTimerLimitMinutes).append(",\n")
+        sb.append("  \"socialTimerDailyCapMinutes\": ").append(settings.socialTimerDailyCapMinutes).append(",\n")
+        sb.append("  \"socialTimerBreathPauseEnabled\": ").append(settings.socialTimerBreathPauseEnabled).append(",\n")
+        sb.append("  \"socialTimerExplicitlyEmpty\": ").append(settings.socialTimerExplicitlyEmpty).append(",\n")
         sb.append("  \"socialTimerPackages\": ").append(strList(settings.socialTimerPackages.toList())).append(",\n")
+        sb.append("  \"lockedAppPackages\": ").append(strList(settings.lockedAppPackages.toList())).append(",\n")
+        sb.append("  \"lockHiddenVault\": ").append(settings.lockHiddenVault).append(",\n")
         sb.append("  \"contactBirthdaysEnabled\": ").append(settings.contactBirthdaysEnabled).append(",\n")
         sb.append("  \"birthdayAutoSendSms\": ").append(settings.birthdayAutoSendSms).append(",\n")
         sb.append("  \"birthdayWishHour\": ").append(settings.birthdayWishHour).append(",\n")
@@ -76,6 +93,9 @@ object LauncherBackupCodec {
         sb.append("  \"ownerBirthdayMonth\": ").append(settings.ownerBirthdayMonth).append(",\n")
         sb.append("  \"ownerBirthdayDay\": ").append(settings.ownerBirthdayDay).append(",\n")
         sb.append("  \"ownerName\": ").append(q(settings.ownerName)).append(",\n")
+        sb.append("  \"showWorkProfileApps\": ").append(settings.showWorkProfileApps).append(",\n")
+        sb.append("  \"onboardingCompleted\": ").append(settings.onboardingCompleted).append(",\n")
+        sb.append("  \"showHydrationHomeCard\": ").append(settings.showHydrationHomeCard).append(",\n")
         sb.append("  \"autoCheckUpdates\": ").append(settings.autoCheckUpdates).append(",\n")
         sb.append("  \"swipeUpAction\": ").append(q(settings.swipeUpAction.name)).append(",\n")
         sb.append("  \"swipeDownAction\": ").append(q(settings.swipeDownAction.name)).append(",\n")
@@ -104,6 +124,11 @@ object LauncherBackupCodec {
             useDynamicColor = (root["useDynamicColor"] as? Boolean) ?: defaults.useDynamicColor,
             liquidGlassEnabled = (root["liquidGlassEnabled"] as? Boolean) ?: defaults.liquidGlassEnabled,
             glassIconStyle = (root["glassIconStyle"] as? String).enumOr(defaults.glassIconStyle),
+            appIconShape = (root["appIconShape"] as? String).enumOr(defaults.appIconShape),
+            glassFrostLevel = ((root["glassFrostLevel"] as? Number)?.toFloat() ?: defaults.glassFrostLevel)
+                .coerceIn(0.55f, 1.35f),
+            dynamicSkyAccent = (root["dynamicSkyAccent"] as? Boolean) ?: defaults.dynamicSkyAccent,
+            iconPackPackage = (root["iconPackPackage"] as? String) ?: defaults.iconPackPackage,
             tiltEffectsEnabled = (root["tiltEffectsEnabled"] as? Boolean) ?: defaults.tiltEffectsEnabled,
             multiPageHomeEnabled = (root["multiPageHomeEnabled"] as? Boolean) ?: defaults.multiPageHomeEnabled,
             weatherBackdropMode = (root["weatherBackdropMode"] as? String).enumOr(defaults.weatherBackdropMode),
@@ -115,10 +140,12 @@ object LauncherBackupCodec {
             use24HourClock = (root["use24HourClock"] as? Boolean) ?: defaults.use24HourClock,
             showDate = (root["showDate"] as? Boolean) ?: defaults.showDate,
             showBatteryWidget = (root["showBatteryWidget"] as? Boolean) ?: defaults.showBatteryWidget,
+            showSmartGlassCard = (root["showSmartGlassCard"] as? Boolean) ?: defaults.showSmartGlassCard,
             showQuickNotesWidget = (root["showQuickNotesWidget"] as? Boolean) ?: defaults.showQuickNotesWidget,
             showFrequentAppsDock = (root["showFrequentAppsDock"] as? Boolean) ?: defaults.showFrequentAppsDock,
             showNowPlayingPill = (root["showNowPlayingPill"] as? Boolean) ?: defaults.showNowPlayingPill,
             showNotificationDots = (root["showNotificationDots"] as? Boolean) ?: defaults.showNotificationDots,
+            showUnreadBadgeCount = (root["showUnreadBadgeCount"] as? Boolean) ?: defaults.showUnreadBadgeCount,
             showNotificationPreviews = (root["showNotificationPreviews"] as? Boolean) ?: defaults.showNotificationPreviews,
             showRecentAppsInDrawer = (root["showRecentAppsInDrawer"] as? Boolean) ?: defaults.showRecentAppsInDrawer,
             showVoiceMicOnDock = (root["showVoiceMicOnDock"] as? Boolean) ?: defaults.showVoiceMicOnDock,
@@ -136,6 +163,15 @@ object LauncherBackupCodec {
             autoOpenKeyboardInDrawer = (root["autoOpenKeyboardInDrawer"] as? Boolean) ?: defaults.autoOpenKeyboardInDrawer,
             autoLaunchSingleResult = (root["autoLaunchSingleResult"] as? Boolean) ?: defaults.autoLaunchSingleResult,
             activeFocusMode = (root["activeFocusMode"] as? String).enumOr(defaults.activeFocusMode),
+            autoFocusScheduleEnabled = (root["autoFocusScheduleEnabled"] as? Boolean) ?: defaults.autoFocusScheduleEnabled,
+            workFocusStartHour = ((root["workFocusStartHour"] as? Number)?.toInt() ?: defaults.workFocusStartHour)
+                .coerceIn(0, 23),
+            workFocusEndHour = ((root["workFocusEndHour"] as? Number)?.toInt() ?: defaults.workFocusEndHour)
+                .coerceIn(0, 23),
+            windDownStartHour = ((root["windDownStartHour"] as? Number)?.toInt() ?: defaults.windDownStartHour)
+                .coerceIn(0, 23),
+            windDownEndHour = ((root["windDownEndHour"] as? Number)?.toInt() ?: defaults.windDownEndHour)
+                .coerceIn(0, 23),
             controlCenterEnabled = (root["controlCenterEnabled"] as? Boolean) ?: defaults.controlCenterEnabled,
             customAppSwitcherEnabled = (root["customAppSwitcherEnabled"] as? Boolean) ?: defaults.customAppSwitcherEnabled,
             gestureHapticsEnabled = (root["gestureHapticsEnabled"] as? Boolean) ?: defaults.gestureHapticsEnabled,
@@ -147,9 +183,19 @@ object LauncherBackupCodec {
             socialTimerEnabled = (root["socialTimerEnabled"] as? Boolean) ?: defaults.socialTimerEnabled,
             socialTimerLimitMinutes = ((root["socialTimerLimitMinutes"] as? Number)?.toInt()
                 ?: defaults.socialTimerLimitMinutes).coerceIn(1, 240),
+            socialTimerDailyCapMinutes = ((root["socialTimerDailyCapMinutes"] as? Number)?.toInt()
+                ?: defaults.socialTimerDailyCapMinutes).coerceIn(0, 360),
+            socialTimerBreathPauseEnabled = (root["socialTimerBreathPauseEnabled"] as? Boolean)
+                ?: defaults.socialTimerBreathPauseEnabled,
+            socialTimerExplicitlyEmpty = (root["socialTimerExplicitlyEmpty"] as? Boolean)
+                ?: defaults.socialTimerExplicitlyEmpty,
             socialTimerPackages = (root["socialTimerPackages"] as? List<*>)
                 ?.filterIsInstance<String>()
                 ?.toSet() ?: defaults.socialTimerPackages,
+            lockedAppPackages = (root["lockedAppPackages"] as? List<*>)
+                ?.filterIsInstance<String>()
+                ?.toSet() ?: defaults.lockedAppPackages,
+            lockHiddenVault = (root["lockHiddenVault"] as? Boolean) ?: defaults.lockHiddenVault,
             contactBirthdaysEnabled = (root["contactBirthdaysEnabled"] as? Boolean) ?: defaults.contactBirthdaysEnabled,
             birthdayAutoSendSms = (root["birthdayAutoSendSms"] as? Boolean) ?: defaults.birthdayAutoSendSms,
             birthdayWishHour = ((root["birthdayWishHour"] as? Number)?.toInt() ?: defaults.birthdayWishHour)
@@ -167,6 +213,9 @@ object LauncherBackupCodec {
             ownerBirthdayDay = ((root["ownerBirthdayDay"] as? Number)?.toInt() ?: defaults.ownerBirthdayDay)
                 .coerceIn(0, 31),
             ownerName = (root["ownerName"] as? String) ?: defaults.ownerName,
+            showWorkProfileApps = (root["showWorkProfileApps"] as? Boolean) ?: defaults.showWorkProfileApps,
+            onboardingCompleted = (root["onboardingCompleted"] as? Boolean) ?: defaults.onboardingCompleted,
+            showHydrationHomeCard = (root["showHydrationHomeCard"] as? Boolean) ?: defaults.showHydrationHomeCard,
             autoCheckUpdates = (root["autoCheckUpdates"] as? Boolean) ?: defaults.autoCheckUpdates,
             swipeUpAction = (root["swipeUpAction"] as? String).enumOr(defaults.swipeUpAction),
             swipeDownAction = (root["swipeDownAction"] as? String).enumOr(defaults.swipeDownAction),
@@ -212,7 +261,8 @@ object LauncherBackupCodec {
             val text = (obj["text"] as? String)?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
             val completed = (obj["completed"] as? Boolean) ?: false
             val createdAt = (obj["createdAtMillis"] as? Number)?.toLong() ?: 0L
-            QuickNote(id = id, text = text, completed = completed, createdAtMillis = createdAt)
+            val pinned = (obj["pinned"] as? Boolean) ?: false
+            QuickNote(id = id, text = text, completed = completed, createdAtMillis = createdAt, pinned = pinned)
         }
     }
 
@@ -258,7 +308,7 @@ object LauncherBackupCodec {
 
     private fun notesJson(notes: List<QuickNote>): String =
         notes.joinToString(prefix = "[", postfix = "]", separator = ", ") { n ->
-            "{\"id\": ${q(n.id)}, \"text\": ${q(n.text)}, \"completed\": ${n.completed}, \"createdAtMillis\": ${n.createdAtMillis}}"
+            "{\"id\": ${q(n.id)}, \"text\": ${q(n.text)}, \"completed\": ${n.completed}, \"createdAtMillis\": ${n.createdAtMillis}, \"pinned\": ${n.pinned}}"
         }
 
     /** Minimal RFC 8259 JSON parser for pure-Kotlin JVM + Android backup import. */

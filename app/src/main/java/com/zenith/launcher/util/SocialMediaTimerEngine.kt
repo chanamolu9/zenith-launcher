@@ -58,13 +58,17 @@ object SocialMediaTimerEngine {
             pkg.contains("bluesky")
     }
 
-    fun isMonitoredApp(packageName: String, customPackages: Set<String>): Boolean {
+    fun isMonitoredApp(
+        packageName: String,
+        customPackages: Set<String>,
+        explicitlyEmpty: Boolean = false,
+    ): Boolean {
         val pkg = packageName.trim()
         if (pkg.isEmpty()) return false
-        return if (customPackages.isNotEmpty()) {
-            pkg in customPackages
-        } else {
-            isDefaultSocialMediaApp(pkg)
+        return when {
+            customPackages.isNotEmpty() -> pkg in customPackages
+            explicitlyEmpty -> false
+            else -> isDefaultSocialMediaApp(pkg)
         }
     }
 
@@ -76,8 +80,18 @@ object SocialMediaTimerEngine {
             pkg.contains("keyboard")
     }
 
+    fun isDailyCapReached(dailyUsedSeconds: Long, dailyCapMinutes: Int): Boolean {
+        if (dailyCapMinutes <= 0) return false
+        return dailyUsedSeconds >= dailyCapMinutes * 60L
+    }
+
+    fun remainingDailySeconds(dailyUsedSeconds: Long, dailyCapMinutes: Int): Long {
+        if (dailyCapMinutes <= 0) return Long.MAX_VALUE
+        return (dailyCapMinutes * 60L - dailyUsedSeconds).coerceAtLeast(0L)
+    }
+
     fun formatLimitLabel(minutes: Int): String {
-        val safe = minutes.coerceIn(1, 240)
+        val safe = minutes.coerceIn(1, 360)
         return when {
             safe < 60 -> "$safe min"
             safe % 60 == 0 -> {
@@ -85,6 +99,20 @@ object SocialMediaTimerEngine {
                 if (hrs == 1) "1 hr" else "$hrs hrs"
             }
             else -> "${safe / 60} hr ${safe % 60} min"
+        }
+    }
+
+    fun formatUsageDuration(totalSeconds: Long): String {
+        val safe = totalSeconds.coerceAtLeast(0L)
+        val totalMinutes = (safe / 60L).toInt()
+        return when {
+            safe < 60L -> "${safe}s"
+            totalMinutes < 60 -> "${totalMinutes}m"
+            else -> {
+                val h = totalMinutes / 60
+                val m = totalMinutes % 60
+                if (m == 0) "${h}h" else "${h}h ${m}m"
+            }
         }
     }
 }

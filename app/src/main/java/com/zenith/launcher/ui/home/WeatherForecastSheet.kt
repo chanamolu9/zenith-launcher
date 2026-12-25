@@ -12,11 +12,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,6 +45,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zenith.launcher.model.DailyForecastItem
@@ -82,7 +85,9 @@ fun LiquidGlassWeatherSheet(
                 indication = null,
                 onClick = onDismiss,
             )
-            .padding(horizontal = 18.dp, vertical = 32.dp),
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 18.dp, vertical = 18.dp),
     ) {
         LiquidGlassSurface(
             shape = RoundedCornerShape(30.dp),
@@ -116,6 +121,8 @@ fun LiquidGlassWeatherSheet(
                             },
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Row(verticalAlignment = Alignment.Bottom) {
                             Text(
@@ -125,13 +132,20 @@ fun LiquidGlassWeatherSheet(
                                     letterSpacing = (-1.2).sp,
                                 ),
                                 color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1,
                             )
                             Spacer(modifier = Modifier.width(10.dp))
-                            Column(modifier = Modifier.padding(bottom = 6.dp)) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .padding(bottom = 6.dp),
+                            ) {
                                 Text(
                                     text = activeCondition.label,
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.90f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                                 val hi = weatherState.formattedHigh(useFahrenheit)
                                 val lo = weatherState.formattedLow(useFahrenheit)
@@ -145,6 +159,8 @@ fun LiquidGlassWeatherSheet(
                                         text = subParts.joinToString(" · "),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             }
@@ -234,11 +250,20 @@ fun LiquidGlassWeatherSheet(
                         modifier = Modifier.weight(1f),
                     )
                     if (weatherState.sunriseLabel != null || weatherState.sunsetLabel != null) {
+                        val sunLabel = if (weatherState.isDay) {
+                            if (weatherState.sunsetLabel != null) "Sunset" else "Sunrise"
+                        } else {
+                            if (weatherState.sunriseLabel != null) "Sunrise" else "Sunset"
+                        }
+                        val sunValue = if (weatherState.isDay) {
+                            weatherState.sunsetLabel ?: weatherState.sunriseLabel ?: "--"
+                        } else {
+                            weatherState.sunriseLabel ?: weatherState.sunsetLabel ?: "--"
+                        }
                         WeatherStatChip(
                             icon = Icons.Rounded.WbSunny,
-                            label = if (weatherState.isDay) "Sunset" else "Sunrise",
-                            value = (if (weatherState.isDay) weatherState.sunsetLabel else weatherState.sunriseLabel)
-                                ?: "--",
+                            label = sunLabel,
+                            value = sunValue,
                             liquidGlassEnabled = liquidGlassEnabled,
                             modifier = Modifier.weight(1f),
                         )
@@ -259,7 +284,10 @@ fun LiquidGlassWeatherSheet(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         contentPadding = PaddingValues(horizontal = 2.dp),
                     ) {
-                        items(weatherState.hourlyForecast) { item ->
+                        itemsIndexed(
+                            items = weatherState.hourlyForecast,
+                            key = { idx, item -> "${item.hourLabel}_$idx" },
+                        ) { _, item ->
                             HourlyPill(
                                 item = item,
                                 useFahrenheit = useFahrenheit,
@@ -282,9 +310,11 @@ fun LiquidGlassWeatherSheet(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    val globalMin = weatherState.dailyForecast.minOf { it.minTempC }
-                    val globalMax = weatherState.dailyForecast.maxOf { it.maxTempC }
-                    val range = (globalMax - globalMin).coerceAtLeast(1.0)
+                    val (globalMin, range) = remember(weatherState.dailyForecast) {
+                        val min = weatherState.dailyForecast.minOf { it.minTempC }
+                        val max = weatherState.dailyForecast.maxOf { it.maxTempC }
+                        min to (max - min).coerceAtLeast(1.0)
+                    }
 
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         weatherState.dailyForecast.forEach { day ->

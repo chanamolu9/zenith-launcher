@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,7 +62,7 @@ fun HomeUpdateBannerPill(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(start = 13.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
+            modifier = Modifier.padding(start = 13.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
         ) {
             Icon(
                 imageVector = Icons.Rounded.SystemUpdate,
@@ -79,16 +80,16 @@ fun HomeUpdateBannerPill(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(4.dp))
             Icon(
                 imageVector = Icons.Rounded.Close,
                 contentDescription = "Dismiss update banner",
                 tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                 modifier = Modifier
-                    .size(18.dp)
+                    .size(26.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .clickable(onClick = onDismissBanner)
-                    .padding(2.dp),
+                    .padding(5.dp),
             )
         }
     }
@@ -112,6 +113,7 @@ fun AppUpdateDialog(
     onRetryCheck: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val activeRelease: AppUpdateRelease? = when (status) {
         is AppUpdateStatus.Available -> status.release
         is AppUpdateStatus.Downloading -> status.release
@@ -147,6 +149,7 @@ fun AppUpdateDialog(
         subtitle = subtitle,
         icon = Icons.Rounded.SystemUpdate,
         liquidGlassEnabled = liquidGlassEnabled,
+        showCloseButton = status !is AppUpdateStatus.Downloading,
         onDismissRequest = {
             if (status !is AppUpdateStatus.Downloading) onDismiss()
         },
@@ -287,7 +290,11 @@ fun AppUpdateDialog(
                             "APK verified! First allow \"Install unknown apps\" for Zenith in Android Settings, then tap Install Now."
                         },
                         style = MaterialTheme.typography.bodyMedium,
-                        color = if (canInstallPackages) Color(0xFF81C784) else MaterialTheme.colorScheme.primary,
+                        color = if (canInstallPackages) {
+                            if (isDark) Color(0xFF6EE7B7) else Color(0xFF047857)
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
                     )
                 }
                 is AppUpdateStatus.Failed -> {

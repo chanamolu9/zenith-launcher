@@ -2,6 +2,7 @@ package com.zenith.launcher.ui.home
 
 import android.graphics.Rect
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
@@ -32,12 +34,16 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,23 +58,23 @@ import com.zenith.launcher.ui.components.AppIconView
 import com.zenith.launcher.ui.components.LiquidGlassProminence
 import com.zenith.launcher.ui.components.LiquidGlassSurface
 import com.zenith.launcher.ui.components.springPressScale
+import com.zenith.launcher.ui.components.toAndroidRect
 import com.zenith.launcher.util.LoadedAppIcon
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 private val SwitcherBadgeBlue = Color(0xFF284B8C)
-private val SwitcherCrimsonBg = Color(0xFF2B141A)
-private val SwitcherCrimsonText = Color(0xFFEF4444)
+private val SwitcherCrimsonBgDark = Color(0xFF2B141A)
+private val SwitcherCrimsonBgLight = Color(0xFFFEE2E2)
+private val SwitcherCrimsonTextDark = Color(0xFFEF4444)
+private val SwitcherCrimsonTextLight = Color(0xFFB91C1C)
 
 /**
- * Custom Liquid Glass App Switcher Overlay matching Figma Frame 3:
- * - Header: "Recent Apps" + soft-crimson "Clear All" pill
- * - Peeking HorizontalPager carousel of recent app cards showing:
- *     - App icon, title, and glowing "N unread" badge
- *     - Live notification/message preview rows (or native Android Quick Shortcuts)
- *     - Bottom card actions: Split (system recents), Info, Close (crimson)
- * - Bottom "1-TAP QUICK JUMP" dock with 5 circular shortcuts + "Jump to any app… Search" bar
+ * Custom Liquid Glass App Switcher Overlay:
+ * - Adaptive Light & Dark Theme support
+ * - Peeking HorizontalPager carousel of recent app cards keyed by componentKey
+ * - Real shortcut icons, real launch Rect bounds, 24h clock format support, working Close on fallback cards
  */
 @Composable
 fun AppSwitcherOverlay(
@@ -85,16 +91,27 @@ fun AppSwitcherOverlay(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val primaryText = if (isDark) Color.White else MaterialTheme.colorScheme.onBackground
+    val secondaryText = if (isDark) Color.White.copy(alpha = 0.66f) else MaterialTheme.colorScheme.onSurfaceVariant
+    val scrimColor = if (isDark) Color(0xFF060C1A).copy(alpha = 0.62f) else Color(0xFFEAF2FF).copy(alpha = 0.72f)
+    val crimsonBg = if (isDark) SwitcherCrimsonBgDark else SwitcherCrimsonBgLight
+    val crimsonText = if (isDark) SwitcherCrimsonTextDark else SwitcherCrimsonTextLight
+
     val glassEnabled = uiState.settings.liquidGlassEnabled
     val effectiveIconStyle = if (glassEnabled) uiState.settings.glassIconStyle else GlassIconStyle.STANDARD
+    val use24HourClock = uiState.settings.use24HourClock
 
-    // Prefer recorded recent apps; fall back gracefully to frequent/favorite apps if recents are empty
-    val cards = remember(uiState.recentApps, uiState.frequentApps, uiState.favoriteApps) {
-        when {
+    // Track cards dismissed during this switcher session so fallback cards also disappear immediately on Close
+    var dismissedSessionKeys by remember { mutableStateOf(setOf<String>()) }
+
+    val cards = remember(uiState.recentApps, uiState.frequentApps, uiState.favoriteApps, dismissedSessionKeys) {
+        val source = when {
             uiState.recentApps.isNotEmpty() -> uiState.recentApps
             uiState.frequentApps.isNotEmpty() -> uiState.frequentApps
             else -> uiState.favoriteApps.take(8)
         }
+        source.filterNot { it.componentKey in dismissedSessionKeys }
     }
     val quickJumpApps = remember(uiState.frequentApps, uiState.favoriteApps, uiState.visibleApps) {
         (uiState.frequentApps + uiState.favoriteApps + uiState.visibleApps)
@@ -107,8 +124,8 @@ fun AppSwitcherOverlay(
     }
 
     Surface(
-        color = Color(0xFF060C1A).copy(alpha = 0.62f),
-        contentColor = MaterialTheme.colorScheme.onBackground,
+        color = scrimColor,
+        contentColor = primaryText,
         modifier = modifier
             .fillMaxSize()
             .clickable(
@@ -138,25 +155,25 @@ fun AppSwitcherOverlay(
                         fontWeight = FontWeight.Bold,
                         letterSpacing = (-0.3).sp,
                     ),
-                    color = Color.White,
+                    color = primaryText,
                 )
 
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
-                        .background(SwitcherCrimsonBg)
-                        .border(1.dp, SwitcherCrimsonText.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
+                        .background(crimsonBg)
+                        .border(1.dp, crimsonText.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
                         .clickable {
                             onClearAll()
                             onDismiss()
                         }
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
                 ) {
                     Text(
                         text = "Clear All",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = SwitcherCrimsonText,
+                        color = crimsonText,
                     )
                 }
             }
@@ -177,7 +194,12 @@ fun AppSwitcherOverlay(
                         enabled = glassEnabled,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 28.dp),
+                            .padding(horizontal = 28.dp)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = {},
+                            ),
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -188,12 +210,12 @@ fun AppSwitcherOverlay(
                                 text = "No recent apps",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = Color.White,
+                                color = primaryText,
                             )
                             Text(
                                 text = "Apps you launch from Zenith will appear here with live unread previews and 1-tap actions.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.68f),
+                                color = secondaryText,
                                 textAlign = TextAlign.Center,
                             )
                         }
@@ -202,6 +224,7 @@ fun AppSwitcherOverlay(
                     val pagerState = rememberPagerState(pageCount = { cards.size })
                     HorizontalPager(
                         state = pagerState,
+                        key = { index -> cards.getOrNull(index)?.componentKey ?: index },
                         contentPadding = PaddingValues(horizontal = 36.dp),
                         pageSpacing = 16.dp,
                         modifier = Modifier.fillMaxSize(),
@@ -214,15 +237,20 @@ fun AppSwitcherOverlay(
                             app = app,
                             unreadCount = unreadCount,
                             notifications = appNotifs,
+                            isDark = isDark,
+                            use24HourClock = use24HourClock,
                             glassEnabled = glassEnabled,
                             glassIconStyle = effectiveIconStyle,
                             loadAppIcon = loadAppIcon,
                             loadAppShortcuts = loadAppShortcuts,
-                            onLaunchApp = { onAppClick(app, null) },
+                            onLaunchApp = { bounds -> onAppClick(app, bounds) },
                             onShortcutClick = onShortcutClick,
                             onSplitClick = onSplitClick,
                             onInfoClick = { onAppInfoClick(app) },
-                            onCloseClick = { onCloseCard(app) },
+                            onCloseClick = {
+                                dismissedSessionKeys = dismissedSessionKeys + app.componentKey
+                                onCloseCard(app)
+                            },
                         )
                     }
                 }
@@ -230,12 +258,17 @@ fun AppSwitcherOverlay(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Bottom 1-TAP QUICK JUMP Dock + Search Bar
+            // Bottom 1-TAP QUICK JUMP Dock + Search Bar (consume non-item taps so dock doesn't accidentally dismiss!)
             Column(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp),
+                    .padding(horizontal = 18.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {},
+                    ),
             ) {
                 if (quickJumpApps.isNotEmpty()) {
                     LiquidGlassSurface(
@@ -256,7 +289,7 @@ fun AppSwitcherOverlay(
                                     letterSpacing = 1.1.sp,
                                     fontWeight = FontWeight.SemiBold,
                                 ),
-                                color = Color.White.copy(alpha = 0.64f),
+                                color = secondaryText,
                                 modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
                             )
                             Row(
@@ -265,16 +298,18 @@ fun AppSwitcherOverlay(
                             ) {
                                 quickJumpApps.forEach { app ->
                                     val interaction = remember(app.componentKey) { MutableInteractionSource() }
+                                    val boundsRef = remember(app.componentKey) { arrayOfNulls<Rect>(1) }
                                     Column(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         modifier = Modifier
                                             .weight(1f)
+                                            .onGloballyPositioned { coords -> boundsRef[0] = coords.toAndroidRect() }
                                             .springPressScale(interaction, pressedScale = 0.91f)
                                             .clip(RoundedCornerShape(14.dp))
                                             .clickable(
                                                 interactionSource = interaction,
                                                 indication = null,
-                                                onClick = { onAppClick(app, null) },
+                                                onClick = { onAppClick(app, boundsRef[0]) },
                                             )
                                             .padding(vertical = 2.dp),
                                     ) {
@@ -288,7 +323,7 @@ fun AppSwitcherOverlay(
                                         Text(
                                             text = app.displayLabel,
                                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                            color = Color.White.copy(alpha = 0.88f),
+                                            color = primaryText.copy(alpha = 0.90f),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             textAlign = TextAlign.Center,
@@ -320,21 +355,21 @@ fun AppSwitcherOverlay(
                         Icon(
                             imageVector = Icons.Rounded.Search,
                             contentDescription = "Search",
-                            tint = Color.White.copy(alpha = 0.65f),
+                            tint = secondaryText,
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             text = "Jump to any app…",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = 0.64f),
+                            color = secondaryText,
                             modifier = Modifier.weight(1f),
                         )
                         Text(
                             text = "Search",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF60A5FA),
+                            color = MaterialTheme.colorScheme.primary,
                         )
                     }
                 }
@@ -348,23 +383,36 @@ private fun RecentAppCarouselCard(
     app: AppInfo,
     unreadCount: Int,
     notifications: List<ActiveNotificationItem>,
+    isDark: Boolean,
+    use24HourClock: Boolean,
     glassEnabled: Boolean,
     glassIconStyle: GlassIconStyle,
     loadAppIcon: suspend (AppInfo) -> LoadedAppIcon?,
     loadAppShortcuts: suspend (AppInfo) -> List<AppRepository.AppShortcutItem>,
-    onLaunchApp: () -> Unit,
+    onLaunchApp: (Rect?) -> Unit,
     onShortcutClick: (AppRepository.AppShortcutItem) -> Unit,
     onSplitClick: () -> Unit,
     onInfoClick: () -> Unit,
     onCloseClick: () -> Unit,
 ) {
+    val primaryText = if (isDark) Color.White else MaterialTheme.colorScheme.onBackground
+    val secondaryText = if (isDark) Color.White.copy(alpha = 0.65f) else MaterialTheme.colorScheme.onSurfaceVariant
+    val panelBg = if (isDark) Color(0xFF070E1E).copy(alpha = 0.78f) else Color.White.copy(alpha = 0.65f)
+    val panelBorder = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f)
+    val rowBg = if (isDark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.05f)
+
+    // Guard shortcut loading when notifications are already showing (saves Binder IPC)
     val shortcuts by produceState<List<AppRepository.AppShortcutItem>>(
         initialValue = emptyList(),
         key1 = app.componentKey,
+        key2 = notifications.isEmpty(),
     ) {
-        value = loadAppShortcuts(app)
+        value = if (notifications.isEmpty()) loadAppShortcuts(app) else emptyList()
     }
-    val timeFmt = remember { SimpleDateFormat("h:mm", Locale.getDefault()) }
+    val timeFmt = remember(use24HourClock) {
+        SimpleDateFormat(if (use24HourClock) "HH:mm" else "h:mm", Locale.getDefault())
+    }
+    val cardBoundsRef = remember(app.componentKey) { arrayOfNulls<Rect>(1) }
 
     LiquidGlassSurface(
         shape = RoundedCornerShape(26.dp),
@@ -372,7 +420,8 @@ private fun RecentAppCarouselCard(
         enabled = glassEnabled,
         modifier = Modifier
             .fillMaxSize()
-            .clickable(onClick = onLaunchApp),
+            .onGloballyPositioned { coords -> cardBoundsRef[0] = coords.toAndroidRect() }
+            .clickable { onLaunchApp(cardBoundsRef[0]) },
     ) {
         Column(
             modifier = Modifier
@@ -395,7 +444,7 @@ private fun RecentAppCarouselCard(
                     text = app.displayLabel,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color.White,
+                    color = primaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -423,8 +472,8 @@ private fun RecentAppCarouselCard(
             // Inner Preview Panel (Live Notifications OR Native Quick Shortcuts)
             Surface(
                 shape = RoundedCornerShape(18.dp),
-                color = Color(0xFF070E1E).copy(alpha = 0.78f),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+                color = panelBg,
+                border = BorderStroke(1.dp, panelBorder),
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
@@ -441,7 +490,7 @@ private fun RecentAppCarouselCard(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(Color.White.copy(alpha = 0.05f))
+                                    .background(rowBg)
                                     .padding(horizontal = 11.dp, vertical = 9.dp),
                             ) {
                                 Row(
@@ -453,7 +502,7 @@ private fun RecentAppCarouselCard(
                                         text = notif.title.ifBlank { app.displayLabel },
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = Color.White,
+                                        color = primaryText,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f),
@@ -462,7 +511,7 @@ private fun RecentAppCarouselCard(
                                     Text(
                                         text = timeFmt.format(Date(notif.postTimeMs)),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White.copy(alpha = 0.50f),
+                                        color = secondaryText,
                                     )
                                 }
                                 if (notif.text.isNotBlank()) {
@@ -470,7 +519,7 @@ private fun RecentAppCarouselCard(
                                     Text(
                                         text = notif.text,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = Color.White.copy(alpha = 0.76f),
+                                        color = primaryText.copy(alpha = 0.78f),
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -484,7 +533,7 @@ private fun RecentAppCarouselCard(
                                 fontSize = 9.5.sp,
                                 letterSpacing = 1.sp,
                             ),
-                            color = Color.White.copy(alpha = 0.56f),
+                            color = secondaryText,
                         )
                         shortcuts.take(4).forEach { sc ->
                             Row(
@@ -492,22 +541,32 @@ private fun RecentAppCarouselCard(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(Color.White.copy(alpha = 0.06f))
+                                    .background(rowBg)
                                     .clickable { onShortcutClick(sc) }
                                     .padding(horizontal = 11.dp, vertical = 10.dp),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Bolt,
-                                    contentDescription = null,
-                                    tint = Color(0xFFF59E0B),
-                                    modifier = Modifier.size(16.dp),
-                                )
+                                if (sc.icon != null) {
+                                    Image(
+                                        bitmap = sc.icon,
+                                        contentDescription = null,
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .clip(CircleShape),
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Bolt,
+                                        contentDescription = null,
+                                        tint = Color(0xFFF59E0B),
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = sc.label,
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Medium,
-                                    color = Color.White.copy(alpha = 0.92f),
+                                    color = primaryText.copy(alpha = 0.92f),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -531,7 +590,7 @@ private fun RecentAppCarouselCard(
                                 Text(
                                     text = "Tap card to resume ${app.displayLabel}",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = 0.65f),
+                                    color = secondaryText,
                                     textAlign = TextAlign.Center,
                                 )
                             }
@@ -542,7 +601,7 @@ private fun RecentAppCarouselCard(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Bottom Card Actions: Split · Info · Close (red)
+            // Bottom Card Actions: Split · Info · Close
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth(),
@@ -550,18 +609,21 @@ private fun RecentAppCarouselCard(
                 SwitcherActionPill(
                     label = "Split",
                     destructive = false,
+                    isDark = isDark,
                     onClick = onSplitClick,
                     modifier = Modifier.weight(1f),
                 )
                 SwitcherActionPill(
                     label = "Info",
                     destructive = false,
+                    isDark = isDark,
                     onClick = onInfoClick,
                     modifier = Modifier.weight(1f),
                 )
                 SwitcherActionPill(
                     label = "Close",
                     destructive = true,
+                    isDark = isDark,
                     onClick = onCloseClick,
                     modifier = Modifier.weight(1f),
                 )
@@ -574,27 +636,34 @@ private fun RecentAppCarouselCard(
 private fun SwitcherActionPill(
     label: String,
     destructive: Boolean,
+    isDark: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val crimsonBg = if (isDark) SwitcherCrimsonBgDark else SwitcherCrimsonBgLight
+    val crimsonText = if (isDark) SwitcherCrimsonTextDark else SwitcherCrimsonTextLight
+    val neutralBg = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
+    val neutralBorder = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.12f)
+    val neutralText = if (isDark) Color.White.copy(alpha = 0.88f) else MaterialTheme.colorScheme.onBackground
+
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .clip(RoundedCornerShape(999.dp))
-            .background(if (destructive) SwitcherCrimsonBg else Color.White.copy(alpha = 0.08f))
+            .background(if (destructive) crimsonBg else neutralBg)
             .border(
                 width = 1.dp,
-                color = if (destructive) SwitcherCrimsonText.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.14f),
+                color = if (destructive) crimsonText.copy(alpha = 0.45f) else neutralBorder,
                 shape = RoundedCornerShape(999.dp),
             )
             .clickable(onClick = onClick)
-            .padding(vertical = 8.dp),
+            .padding(vertical = 9.dp),
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
-            color = if (destructive) SwitcherCrimsonText else Color.White.copy(alpha = 0.88f),
+            color = if (destructive) crimsonText else neutralText,
         )
     }
 }

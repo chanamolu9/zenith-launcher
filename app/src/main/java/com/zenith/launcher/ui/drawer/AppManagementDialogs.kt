@@ -21,14 +21,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.WorkOutline
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,9 +50,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,8 +68,10 @@ import com.zenith.launcher.ui.components.AppIconView
 
 private val SheetAccentBlue = Color(0xFF1F3E7A)
 private val SheetAccentBlueBorder = Color(0xFF3B82F6)
-private val SheetCrimsonBg = Color(0xFF2B141A)
-private val SheetCrimsonText = Color(0xFFEF4444)
+private val SheetCrimsonBgDark = Color(0xFF2B141A)
+private val SheetCrimsonBgLight = Color(0xFFFEE2E2)
+private val SheetCrimsonTextDark = Color(0xFFEF4444)
+private val SheetCrimsonTextLight = Color(0xFFB91C1C)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -68,8 +79,11 @@ fun AppActionsBottomSheet(
     app: AppInfo,
     favoriteCount: Int,
     currentFolderName: String?,
+    currentFolderId: String? = null,
     folders: List<ResolvedFolder> = emptyList(),
     notificationPreview: NotificationPreview? = null,
+    isAppLocked: Boolean = false,
+    onToggleAppLock: (() -> Unit)? = null,
     loadAppIcon: suspend (AppInfo) -> com.zenith.launcher.util.LoadedAppIcon?,
     loadAppShortcuts: suspend (AppInfo) -> List<AppRepository.AppShortcutItem> = { emptyList() },
     onShortcutClick: (AppRepository.AppShortcutItem) -> Unit = {},
@@ -86,6 +100,7 @@ fun AppActionsBottomSheet(
     onAppInfo: () -> Unit,
     onUninstall: () -> Unit,
 ) {
+    val haptics = LocalHapticFeedback.current
     val shortcuts by produceState<List<AppRepository.AppShortcutItem>>(
         initialValue = emptyList(),
         key1 = app.componentKey,
@@ -93,16 +108,14 @@ fun AppActionsBottomSheet(
         value = loadAppShortcuts(app)
     }
 
-    val sheetDark = MaterialTheme.colorScheme.background.red * 0.299f +
-        MaterialTheme.colorScheme.background.green * 0.587f +
-        MaterialTheme.colorScheme.background.blue * 0.114f < 0.45f
+    val sheetDark = MaterialTheme.colorScheme.background.luminance() < 0.45f
     val primaryText = if (sheetDark) Color.White else MaterialTheme.colorScheme.onBackground
     val secondaryText = if (sheetDark) Color.White.copy(alpha = 0.62f) else MaterialTheme.colorScheme.onSurfaceVariant
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = if (sheetDark) Color(0xFF0A1224).copy(alpha = 0.90f) else Color(0xFFF6F9FF).copy(alpha = 0.96f),
+        containerColor = if (sheetDark) Color(0xFF0A1224).copy(alpha = 0.92f) else Color(0xFFF6F9FF).copy(alpha = 0.97f),
         contentColor = primaryText,
     ) {
         Column(
@@ -126,14 +139,43 @@ fun AppActionsBottomSheet(
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = app.displayLabel,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = primaryText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = app.displayLabel,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = primaryText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (app.isWorkProfile) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
+                                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.WorkOutline,
+                                    contentDescription = "Work Profile",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(12.dp),
+                                )
+                                Text(
+                                    text = "Work",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    }
                     Text(
                         text = if (app.isRenamed) {
                             "${app.originalLabel} · ${app.packageName}"
@@ -148,7 +190,7 @@ fun AppActionsBottomSheet(
                 }
             }
 
-            // Inline Notification Preview Card (Figma Frame 5 blue-tinted pill)
+            // Inline Notification Preview Card
             if (notificationPreview != null) {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
@@ -192,12 +234,12 @@ fun AppActionsBottomSheet(
                 }
             }
 
-            // 5-Column 1-Tap Action Tiles: Pin · Rename · Hide · Info · Delete (Figma Frame 5)
+            // 1-Tap Action Tiles: Pin · Rename · Hide · Info · Uninstall (Surface(onClick) for reliable hits!)
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 14.dp),
+                    .padding(bottom = 10.dp),
             ) {
                 CompactActionTile(
                     icon = Icons.Rounded.PushPin,
@@ -206,6 +248,7 @@ fun AppActionsBottomSheet(
                     destructive = false,
                     dark = sheetDark,
                     onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onToggleFavorite()
                         onDismiss()
                     },
@@ -217,7 +260,10 @@ fun AppActionsBottomSheet(
                     active = false,
                     destructive = false,
                     dark = sheetDark,
-                    onClick = onRename,
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onRename()
+                    },
                     modifier = Modifier.weight(1f),
                 )
                 CompactActionTile(
@@ -226,7 +272,10 @@ fun AppActionsBottomSheet(
                     active = false,
                     destructive = false,
                     dark = sheetDark,
-                    onClick = onHide,
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onHide()
+                    },
                     modifier = Modifier.weight(1f),
                 )
                 CompactActionTile(
@@ -235,23 +284,75 @@ fun AppActionsBottomSheet(
                     active = false,
                     destructive = false,
                     dark = sheetDark,
-                    onClick = onAppInfo,
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onAppInfo()
+                    },
                     modifier = Modifier.weight(1f),
                 )
                 if (!app.isSystemApp) {
                     CompactActionTile(
                         icon = Icons.Rounded.DeleteOutline,
-                        label = "Delete",
+                        label = "Uninstall",
                         active = false,
                         destructive = true,
                         dark = sheetDark,
-                        onClick = onUninstall,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onUninstall()
+                        },
                         modifier = Modifier.weight(1f),
                     )
                 }
             }
 
-            // QUICK SHORTCUTS — 2×2 pill grid (Figma Frame 5)
+            // Biometric App Lock 1-tap toggle pill
+            if (onToggleAppLock != null) {
+                Surface(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onToggleAppLock()
+                        onDismiss()
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (isAppLocked) {
+                        SheetAccentBlue.copy(alpha = if (sheetDark) 0.72f else 0.16f)
+                    } else if (sheetDark) {
+                        Color.White.copy(alpha = 0.06f)
+                    } else {
+                        Color.Black.copy(alpha = 0.05f)
+                    },
+                    border = BorderStroke(
+                        1.dp,
+                        if (isAppLocked) SheetAccentBlueBorder else if (sheetDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.10f),
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 14.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (isAppLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                            contentDescription = null,
+                            tint = if (isAppLocked) SheetAccentBlueBorder else secondaryText,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = if (isAppLocked) "Biometric Lock Active · Tap to Unlock" else "Require Biometric / PIN to Open",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = primaryText,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+
+            // QUICK SHORTCUTS — 2×2 pill grid
             if (shortcuts.isNotEmpty()) {
                 Text(
                     text = "QUICK SHORTCUTS",
@@ -276,18 +377,18 @@ fun AppActionsBottomSheet(
                         ) {
                             pair.forEach { shortcut ->
                                 Surface(
+                                    onClick = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onShortcutClick(shortcut)
+                                        onDismiss()
+                                    },
                                     shape = RoundedCornerShape(14.dp),
                                     color = if (sheetDark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.05f),
                                     border = BorderStroke(
                                         1.dp,
                                         if (sheetDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.10f),
                                     ),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clickable {
-                                            onShortcutClick(shortcut)
-                                            onDismiss()
-                                        },
+                                    modifier = Modifier.weight(1f),
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -350,17 +451,21 @@ fun AppActionsBottomSheet(
             ) {
                 InlineFolderChip(
                     label = "None",
-                    selected = currentFolderName == null,
+                    selected = currentFolderId == null && currentFolderName == null,
                     dark = sheetDark,
                     onClick = {
-                        if (currentFolderName != null) {
+                        if (currentFolderId != null || currentFolderName != null) {
                             onRemoveFromFolderDirect()
                         }
                         onDismiss()
                     },
                 )
                 folders.forEach { folder ->
-                    val isCurrent = folder.name == currentFolderName
+                    val isCurrent = if (currentFolderId != null) {
+                        folder.id == currentFolderId
+                    } else {
+                        folder.name == currentFolderName
+                    }
                     InlineFolderChip(
                         label = if (isCurrent) "${folder.name} ✓" else folder.name,
                         selected = isCurrent,
@@ -423,31 +528,30 @@ private fun CompactActionTile(
     modifier: Modifier = Modifier,
 ) {
     val bg = when {
-        destructive -> SheetCrimsonBg
+        destructive -> if (dark) SheetCrimsonBgDark else SheetCrimsonBgLight
         active -> SheetAccentBlue.copy(alpha = 0.85f)
         dark -> Color.White.copy(alpha = 0.07f)
         else -> Color.Black.copy(alpha = 0.05f)
     }
     val borderColor = when {
-        destructive -> SheetCrimsonText.copy(alpha = 0.45f)
+        destructive -> (if (dark) SheetCrimsonTextDark else SheetCrimsonTextLight).copy(alpha = 0.45f)
         active -> SheetAccentBlueBorder
         dark -> Color.White.copy(alpha = 0.13f)
         else -> Color.Black.copy(alpha = 0.10f)
     }
     val contentColor = when {
-        destructive -> SheetCrimsonText
+        destructive -> if (dark) SheetCrimsonTextDark else SheetCrimsonTextLight
         active -> Color.White
         dark -> Color.White.copy(alpha = 0.90f)
         else -> MaterialTheme.colorScheme.onBackground
     }
 
     Surface(
+        onClick = onClick,
         shape = RoundedCornerShape(14.dp),
         color = bg,
         border = BorderStroke(1.dp, borderColor),
-        modifier = modifier
-            .height(58.dp)
-            .clickable(onClick = onClick),
+        modifier = modifier.height(58.dp),
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -467,6 +571,7 @@ private fun CompactActionTile(
                 fontWeight = FontWeight.SemiBold,
                 color = contentColor,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -516,15 +621,26 @@ private fun InlineFolderChip(
 @Composable
 fun RenameAppDialog(
     app: AppInfo,
+    liquidGlassEnabled: Boolean = true,
     onDismiss: () -> Unit,
     onSave: (String?) -> Unit,
 ) {
     var text by remember(app.componentKey) { mutableStateOf(app.displayLabel) }
 
+    fun commitRename() {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty() || trimmed == app.originalLabel) {
+            onSave(null)
+        } else {
+            onSave(trimmed)
+        }
+    }
+
     com.zenith.launcher.ui.components.LiquidGlassDialog(
         title = "Rename App",
         subtitle = "Original name: ${app.originalLabel}",
         icon = Icons.Rounded.DriveFileRenameOutline,
+        liquidGlassEnabled = liquidGlassEnabled,
         onDismissRequest = onDismiss,
         actions = {
             if (app.isRenamed) {
@@ -540,14 +656,7 @@ fun RenameAppDialog(
             com.zenith.launcher.ui.components.LiquidGlassDialogButton(
                 label = "Save",
                 primary = true,
-                onClick = {
-                    val trimmed = text.trim()
-                    if (trimmed.isEmpty() || trimmed == app.originalLabel) {
-                        onSave(null)
-                    } else {
-                        onSave(trimmed)
-                    }
-                },
+                onClick = ::commitRename,
             )
         },
     ) {
@@ -556,6 +665,8 @@ fun RenameAppDialog(
             onValueChange = { text = it },
             label = "Display name",
             placeholder = app.originalLabel,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { commitRename() }),
         )
     }
 }

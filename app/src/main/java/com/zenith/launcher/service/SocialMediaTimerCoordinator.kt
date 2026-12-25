@@ -9,56 +9,83 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.zenith.launcher.R
 import com.zenith.launcher.util.SocialMediaTimerEngine
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.util.Calendar
 
 /**
- * Coordinates continuous foreground viewing timers for monitored social media apps.
+ * Coordinates continuous foreground viewing timers AND daily cumulative usage tracking
+ * for monitored social media apps.
  * Runs inside [ZenithAccessibilityService] using package-name window-state changes only
- * (zero screen-content reading) and exits to Home when the user's chosen limit expires.
+ * (zero screen-content reading) and exits to Home when the session or daily cap expires.
  */
 object SocialMediaTimerCoordinator {
 
     private const val PREFS_NAME = "zenith_social_timer_mirror"
     private const val KEY_ENABLED = "enabled"
     private const val KEY_LIMIT_MINUTES = "limit_minutes"
+    private const val KEY_DAILY_CAP_MINUTES = "daily_cap_minutes"
+    private const val KEY_EXPLICITLY_EMPTY = "explicitly_empty"
     private const val KEY_PACKAGES = "packages"
+    private const val KEY_USAGE_DAY = "usage_day"
+    private const val KEY_USAGE_SECONDS = "usage_seconds"
     private const val CHANNEL_ID = "zenith_social_timer"
     private const val WARNING_NOTIFICATION_ID = 4220
     private const val CLOSED_NOTIFICATION_ID = 4221
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var activePackage: String? = null
+    private var activeSessionStartedElapsedMs: Long = 0L
     private var activeWarningRunnable: Runnable? = null
     private var activeExpireRunnable: Runnable? = null
 
     private val _closedEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val closedEvents: SharedFlow<String> = _closedEvents.asSharedFlow()
 
+    private val _dailyUsageSeconds = MutableStateFlow(0L)
+    val dailyUsageSeconds: StateFlow<Long> = _dailyUsageSeconds.asStateFlow()
+
     fun syncSettings(
         context: Context,
         enabled: Boolean,
         limitMinutes: Int,
         customPackages: Set<String>,
+        dailyCapMinutes: Int = 0,
+        explicitlyEmpty: Boolean = false,
     ) {
         val appCtx = context.applicationContext
         val safeMinutes = limitMinutes.coerceIn(1, 240)
-        appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
+        val safeDailyCap = dailyCapMinutes.coerceIn(0, 360)
+        val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit()
             .putBoolean(KEY_ENABLED, enabled)
             .putInt(KEY_LIMIT_MINUTES, safeMinutes)
+            .putInt(KEY_DAILY_CAP_MINUTES, safeDailyCap)
+            .putBoolean(KEY_EXPLICITLY_EMPTY, explicitlyEmpty)
             .putStringSet(KEY_PACKAGES, customPackages.toSet())
             .apply()
 
+        _dailyUsageSeconds.value = readDailyUsageSeconds(prefs)
+
         if (!enabled) {
-            clearActiveSession()
+            clearActiveSession(appCtx)
         }
+    }
+
+    fun refreshDailyUsage(context: Context) {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        _dailyUsageSeconds.value = readDailyUsageSeconds(prefs)
     }
 
     internal fun onForegroundPackageChanged(service: AccessibilityService, rawPackage: String?) {
@@ -70,16 +97,18 @@ object SocialMediaTimerCoordinator {
         val prefs = service.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val enabled = prefs.getBoolean(KEY_ENABLED, false)
         if (!enabled) {
-            clearActiveSession()
+            clearActiveSession(service)
             return
         }
 
         val limitMinutes = prefs.getInt(KEY_LIMIT_MINUTES, 15).coerceIn(1, 240)
+        val dailyCapMinutes = prefs.getInt(KEY_DAILY_CAP_MINUTES, 0).coerceIn(0, 360)
+        val explicitlyEmpty = prefs.getBoolean(KEY_EXPLICITLY_EMPTY, false)
         val customPackages = prefs.getStringSet(KEY_PACKAGES, emptySet()).orEmpty()
 
-        // Leaving a social app (e.g. returning to Zenith or opening another app) resets the session
-        if (pkg == service.packageName || !SocialMediaTimerEngine.isMonitoredApp(pkg, customPackages)) {
-            clearActiveSession()
+        // Leaving a social app commits elapsed session seconds to today's total & resets session countdown
+        if (pkg == service.packageName || !SocialMediaTimerEngine.isMonitoredApp(pkg, customPackages, explicitlyEmpty)) {
+            clearActiveSession(service)
             return
         }
 
@@ -88,52 +117,129 @@ object SocialMediaTimerCoordinator {
             return
         }
 
-        clearActiveSession()
-        activePackage = pkg
+        clearActiveSession(service)
 
+        val usedTodaySec = readDailyUsageSeconds(prefs)
         val appLabel = resolveAppLabel(service, pkg)
-        val limitMs = limitMinutes * 60_000L
 
-        if (limitMinutes >= 3) {
+        // If daily cumulative cap is already reached, immediately send user home gently
+        if (SocialMediaTimerEngine.isDailyCapReached(usedTodaySec, dailyCapMinutes)) {
+            service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+            val capText = SocialMediaTimerEngine.formatLimitLabel(dailyCapMinutes)
+            val msg = "Daily social cap reached ($capText) — closed $appLabel"
+            _closedEvents.tryEmit(msg)
+            postNotification(
+                context = service,
+                notificationId = CLOSED_NOTIFICATION_ID,
+                title = "Daily Social Cap Reached",
+                body = "You've reached your $capText daily social limit. Enjoy a break!",
+            )
+            return
+        }
+
+        activePackage = pkg
+        activeSessionStartedElapsedMs = SystemClock.elapsedRealtime()
+
+        val sessionLimitMs = limitMinutes * 60_000L
+        val remainingDailyMs = if (dailyCapMinutes > 0) {
+            SocialMediaTimerEngine.remainingDailySeconds(usedTodaySec, dailyCapMinutes) * 1000L
+        } else {
+            Long.MAX_VALUE
+        }
+        val effectiveLimitMs = minOf(sessionLimitMs, remainingDailyMs).coerceAtLeast(1000L)
+        val hitDailyCap = dailyCapMinutes > 0 && remainingDailyMs <= sessionLimitMs
+
+        if (effectiveLimitMs >= 180_000L) {
             val warningRunnable = Runnable {
-                if (activePackage == pkg) {
+                if (activePackage == pkg && isScreenInteractive(service)) {
+                    val label = if (hitDailyCap) {
+                        "${SocialMediaTimerEngine.formatLimitLabel(dailyCapMinutes)} daily cap"
+                    } else {
+                        "${SocialMediaTimerEngine.formatLimitLabel(limitMinutes)} limit"
+                    }
                     postNotification(
                         context = service,
                         notificationId = WARNING_NOTIFICATION_ID,
                         title = "1 minute left in $appLabel",
-                        body = "Zenith will close $appLabel in 1 minute (${SocialMediaTimerEngine.formatLimitLabel(limitMinutes)} limit).",
+                        body = "Zenith will close $appLabel in 1 minute ($label).",
                     )
                 }
             }
             activeWarningRunnable = warningRunnable
-            mainHandler.postDelayed(warningRunnable, limitMs - 60_000L)
+            mainHandler.postDelayed(warningRunnable, effectiveLimitMs - 60_000L)
         }
 
         val expireRunnable = Runnable {
             if (activePackage == pkg) {
-                clearActiveSession()
+                if (!isScreenInteractive(service)) {
+                    // Screen was locked while in the app — clear session without counting idle lock time
+                    clearActiveSession(context = null)
+                    return@Runnable
+                }
+                clearActiveSession(service)
                 service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
-                val limitText = SocialMediaTimerEngine.formatLimitLabel(limitMinutes)
-                val message = "Time's up — closed $appLabel ($limitText limit)"
+                val limitText = if (hitDailyCap) {
+                    "${SocialMediaTimerEngine.formatLimitLabel(dailyCapMinutes)} daily cap"
+                } else {
+                    "${SocialMediaTimerEngine.formatLimitLabel(limitMinutes)} limit"
+                }
+                val message = "Time's up — closed $appLabel ($limitText)"
                 _closedEvents.tryEmit(message)
                 postNotification(
                     context = service,
                     notificationId = CLOSED_NOTIFICATION_ID,
-                    title = "Social Media Limit Reached",
-                    body = "Closed $appLabel after $limitText. Take a quick break!",
+                    title = if (hitDailyCap) "Daily Social Cap Reached" else "Social Media Limit Reached",
+                    body = "Closed $appLabel ($limitText). Take a quick break!",
                 )
             }
         }
         activeExpireRunnable = expireRunnable
-        mainHandler.postDelayed(expireRunnable, limitMs)
+        mainHandler.postDelayed(expireRunnable, effectiveLimitMs)
     }
 
-    internal fun clearActiveSession() {
+    internal fun clearActiveSession(context: Context? = null) {
+        if (context != null && activePackage != null && activeSessionStartedElapsedMs > 0L) {
+            val elapsedSec = ((SystemClock.elapsedRealtime() - activeSessionStartedElapsedMs) / 1000L)
+                .coerceIn(0L, 4L * 3600L)
+            if (elapsedSec > 0L) {
+                addDailyUsageSeconds(context.applicationContext, elapsedSec)
+            }
+        }
         activeWarningRunnable?.let { mainHandler.removeCallbacks(it) }
         activeExpireRunnable?.let { mainHandler.removeCallbacks(it) }
         activeWarningRunnable = null
         activeExpireRunnable = null
         activePackage = null
+        activeSessionStartedElapsedMs = 0L
+    }
+
+    private fun isScreenInteractive(context: Context): Boolean {
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return true
+        return pm.isInteractive
+    }
+
+    private fun todayDayStamp(): Int {
+        val cal = Calendar.getInstance()
+        return cal.get(Calendar.YEAR) * 1000 + cal.get(Calendar.DAY_OF_YEAR)
+    }
+
+    private fun readDailyUsageSeconds(prefs: android.content.SharedPreferences): Long {
+        val today = todayDayStamp()
+        val storedDay = prefs.getInt(KEY_USAGE_DAY, -1)
+        if (storedDay != today) return 0L
+        return prefs.getLong(KEY_USAGE_SECONDS, 0L).coerceAtLeast(0L)
+    }
+
+    private fun addDailyUsageSeconds(context: Context, deltaSec: Long) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val today = todayDayStamp()
+        val current = readDailyUsageSeconds(prefs)
+        val updated = current + deltaSec
+        prefs.edit()
+            .putInt(KEY_USAGE_DAY, today)
+            .putLong(KEY_USAGE_SECONDS, updated)
+            .apply()
+        _dailyUsageSeconds.value = updated
     }
 
     private fun resolveAppLabel(context: Context, packageName: String): String {

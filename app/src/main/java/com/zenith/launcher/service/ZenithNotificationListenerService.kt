@@ -62,6 +62,8 @@ class ZenithNotificationListenerService : NotificationListenerService() {
     private var mediaSessionManager: MediaSessionManager? = null
     private var activeController: MediaController? = null
     private val pendingIntents = linkedMapOf<String, PendingIntent>()
+    private var cachedAlbumArtKey: String = ""
+    private var cachedAlbumArt: ImageBitmap? = null
 
     private val controllerCallback = object : MediaController.Callback() {
         override fun onPlaybackStateChanged(state: PlaybackState?) {
@@ -235,14 +237,24 @@ class ZenithNotificationListenerService : NotificationListenerService() {
 
         val rawArt = meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
             ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)
-        val scaledArt = rawArt?.let { bmp ->
+        val artCacheKey = "${controller.packageName}|$title|$artist|${rawArt?.width}x${rawArt?.height}"
+        val scaledArt = if (rawArt == null) {
+            cachedAlbumArtKey = ""
+            cachedAlbumArt = null
+            null
+        } else if (artCacheKey == cachedAlbumArtKey && cachedAlbumArt != null) {
+            cachedAlbumArt
+        } else {
             runCatching {
                 val target = 96
-                if (bmp.width > target || bmp.height > target) {
-                    Bitmap.createScaledBitmap(bmp, target, target, true).asImageBitmap()
+                val bmp = if (rawArt.width > target || rawArt.height > target) {
+                    Bitmap.createScaledBitmap(rawArt, target, target, true).asImageBitmap()
                 } else {
-                    bmp.asImageBitmap()
+                    rawArt.asImageBitmap()
                 }
+                cachedAlbumArtKey = artCacheKey
+                cachedAlbumArt = bmp
+                bmp
             }.getOrNull()
         }
 

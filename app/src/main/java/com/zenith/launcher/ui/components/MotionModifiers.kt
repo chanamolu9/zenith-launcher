@@ -14,10 +14,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -51,8 +52,8 @@ fun Modifier.springPressScale(
  * Reactive Liquid Glass touch feedback:
  * - Tracks the exact finger contact point passively on [PointerEventPass.Initial] so it never
  *   steals clicks, long-presses, drags, or pager swipes.
- * - Combines damped spring press compression with a soft radial specular light bloom following
- *   the touch position inside buttons, chips, cards, and submenu rows.
+ * - Combines damped spring press compression with a zero-allocation cached radial specular
+ *   light bloom positioned at the touch point.
  */
 fun Modifier.reactiveGlassTouch(
     enabled: Boolean = true,
@@ -118,23 +119,31 @@ fun Modifier.reactiveGlassTouch(
             scaleX = s
             scaleY = s
         }
-        .drawWithContent {
-            drawContent()
-            val bloom = bloomState.value
-            val origin = touchOriginRef[0]
-            if (bloom > 0.01f && origin != null) {
-                val radius = (size.maxDimension * (0.45f + bloom * 0.45f)).coerceAtLeast(36f)
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            glowColor.copy(alpha = glowAlpha * bloom),
-                            glowColor.copy(alpha = glowAlpha * 0.25f * bloom),
-                            Color.Transparent,
-                        ),
-                        center = origin,
-                        radius = radius,
-                    ),
-                )
+        .drawWithCache {
+            val radius = (size.maxDimension * 0.85f).coerceAtLeast(36f)
+            val cachedBloomBrush = Brush.radialGradient(
+                colors = listOf(
+                    glowColor.copy(alpha = glowAlpha),
+                    glowColor.copy(alpha = glowAlpha * 0.25f),
+                    Color.Transparent,
+                ),
+                center = Offset.Zero,
+                radius = radius,
+            )
+            onDrawWithContent {
+                drawContent()
+                val bloom = bloomState.value
+                val origin = touchOriginRef[0]
+                if (bloom > 0.01f && origin != null) {
+                    translate(left = origin.x, top = origin.y) {
+                        drawCircle(
+                            brush = cachedBloomBrush,
+                            radius = radius,
+                            center = Offset.Zero,
+                            alpha = bloom,
+                        )
+                    }
+                }
             }
         }
 }

@@ -26,6 +26,7 @@ data class ProjectedApps(
     val alphabetSections: List<Char>,
     val sectionStartIndex: Map<Char, Int>,
     val focusHiddenCount: Int = 0,
+    val hasWorkProfileApps: Boolean = false,
 )
 
 object LauncherStateProjector {
@@ -35,11 +36,17 @@ object LauncherStateProjector {
         settings: LauncherSettings,
         searchQuery: String,
     ): ProjectedApps {
+        val hasAnyWorkProfile = rawApps.any { it.isWorkProfile }
+        val profileFilteredApps = if (settings.showWorkProfileApps) {
+            rawApps
+        } else {
+            rawApps.filterNot { it.isWorkProfile }
+        }
         val favoriteIndexMap = settings.favoriteKeys
             .withIndex()
             .associate { (idx, key) -> key to idx }
 
-        val enriched = rawApps.map { app ->
+        val enriched = profileFilteredApps.map { app ->
             val favIdx = favoriteIndexMap[app.componentKey] ?: -1
             app.copy(
                 customLabel = settings.customLabels[app.componentKey],
@@ -217,6 +224,7 @@ object LauncherStateProjector {
             alphabetSections = sectionStartIndex.keys.toList(),
             sectionStartIndex = sectionStartIndex,
             focusHiddenCount = focusSuppressedKeys.size,
+            hasWorkProfileApps = hasAnyWorkProfile,
         )
     }
 

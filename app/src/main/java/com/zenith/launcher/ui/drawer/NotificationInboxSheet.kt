@@ -1,8 +1,9 @@
 package com.zenith.launcher.ui.drawer
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,35 +30,37 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.zenith.launcher.service.ActiveNotificationItem
-import com.zenith.launcher.ui.components.reactiveGlassTouch
+import com.zenith.launcher.ui.components.LiquidGlassProminence
+import com.zenith.launcher.ui.components.LiquidGlassSurface
 
 /**
- * Clean inline Liquid Glass Notification Inbox (inspired by Niagara & One UI Now Bar)
- * giving 1-tap Open, Dismiss, and Clear All without pulling down the stock shade.
+ * Clean inline Liquid Glass Notification Inbox giving 1-tap Open, Dismiss,
+ * relative timestamps, and Clear All without pulling down the stock shade.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotificationInboxSheet(
     notifications: List<ActiveNotificationItem>,
+    liquidGlassEnabled: Boolean = true,
     onOpen: (ActiveNotificationItem) -> Unit,
     onDismissItem: (String) -> Unit,
     onClearAll: () -> Unit,
     onDismissSheet: () -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
-    val sheetDark = MaterialTheme.colorScheme.background.red * 0.299f +
-        MaterialTheme.colorScheme.background.green * 0.587f +
-        MaterialTheme.colorScheme.background.blue * 0.114f < 0.45f
+    val sheetDark = MaterialTheme.colorScheme.background.luminance() < 0.45f
+    val nowMs = remember(notifications) { System.currentTimeMillis() }
 
     ModalBottomSheet(
         onDismissRequest = onDismissSheet,
@@ -74,7 +77,9 @@ fun NotificationInboxSheet(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 10.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
@@ -104,7 +109,9 @@ fun NotificationInboxSheet(
             if (notifications.isEmpty()) {
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.fillMaxWidth().height(120.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(120.dp),
                 ) {
                     Text(
                         text = "All caught up",
@@ -115,53 +122,97 @@ fun NotificationInboxSheet(
             } else {
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp),
                 ) {
-                    items(notifications, key = { it.key }) { item ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
+                    items(
+                        items = notifications,
+                        key = { it.key },
+                        contentType = { "notif_row" },
+                    ) { item ->
+                        val interaction = remember(item.key) { MutableInteractionSource() }
+                        val relTime = remember(item.postTimeMs, nowMs) {
+                            formatRelativeNotificationTime(item.postTimeMs, nowMs)
+                        }
+                        val appLabel = remember(item.packageName) {
+                            item.packageName.substringAfterLast('.')
+                                .replaceFirstChar { it.uppercase() }
+                        }
+
+                        LiquidGlassSurface(
+                            shape = RoundedCornerShape(18.dp),
+                            prominence = LiquidGlassProminence.SUBTLE,
+                            enabled = liquidGlassEnabled,
+                            interactive = true,
+                            interactionSource = interaction,
+                            contentAlignment = Alignment.CenterStart,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f))
-                                .border(
-                                    width = 1.dp,
-                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f),
-                                    shape = RoundedCornerShape(16.dp),
+                                .animateItem(
+                                    placementSpec = spring(
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = Spring.StiffnessMediumLow,
+                                    ),
                                 )
-                                .reactiveGlassTouch(pressedScale = 0.97f, glowColor = MaterialTheme.colorScheme.primary)
-                                .clickable {
+                                .clickable(
+                                    interactionSource = interaction,
+                                    indication = null,
+                                ) {
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onOpen(item)
                                     onDismissSheet()
-                                }
-                                .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+                                },
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = item.title.ifEmpty { item.packageName.substringAfterLast('.') },
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                if (item.text.isNotEmpty()) {
-                                    Text(
-                                        text = item.text,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Text(
+                                            text = item.title.ifEmpty { appLabel },
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = relTime,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    if (item.text.isNotEmpty()) {
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = item.text,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                                IconButton(
+                                    onClick = { onDismissItem(item.key) },
+                                    modifier = Modifier.size(38.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "Dismiss notification",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
                                     )
                                 }
-                            }
-                            IconButton(onClick = { onDismissItem(item.key) }) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Dismiss notification",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
-                                )
                             }
                         }
                     }
@@ -169,5 +220,15 @@ fun NotificationInboxSheet(
             }
             Spacer(modifier = Modifier.height(16.dp))
         }
+    }
+}
+
+private fun formatRelativeNotificationTime(postTimeMs: Long, nowMs: Long): String {
+    val diffSec = ((nowMs - postTimeMs) / 1000L).coerceAtLeast(0L)
+    return when {
+        diffSec < 60L -> "now"
+        diffSec < 3600L -> "${diffSec / 60L}m ago"
+        diffSec < 86_400L -> "${diffSec / 3600L}h ago"
+        else -> "${diffSec / 86_400L}d ago"
     }
 }

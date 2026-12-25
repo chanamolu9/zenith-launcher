@@ -26,6 +26,10 @@ private val ZenithLightColorScheme = lightColorScheme(
     onSecondary = Color(0xFFFFFFFF),
     secondaryContainer = Color(0xFFE5EAF2),
     onSecondaryContainer = Color(0xFF1B2432),
+    tertiary = Color(0xFF2B7A78),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFCDEEEB),
+    onTertiaryContainer = Color(0xFF0A2F2D),
     background = Color(0xFFF6F7FA),
     onBackground = Color(0xFF10131A),
     surface = Color(0xFFF6F7FA),
@@ -45,6 +49,10 @@ private val ZenithDarkColorScheme = darkColorScheme(
     onSecondary = Color(0xFF1F2938),
     secondaryContainer = Color(0xFF252B36),
     onSecondaryContainer = Color(0xFFE6ECF6),
+    tertiary = Color(0xFF7DD3C8),
+    onTertiary = Color(0xFF072B27),
+    tertiaryContainer = Color(0xFF144741),
+    onTertiaryContainer = Color(0xFFCFF5F0),
     background = Color(0xFF0E1117),
     onBackground = Color(0xFFFAFBFD),
     surface = Color(0xFF0E1117),
@@ -73,6 +81,13 @@ val ZenithTypography = Typography(
         fontSize = 58.sp,
         lineHeight = 62.sp,
         letterSpacing = (-1.2).sp,
+    ),
+    displaySmall = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Light,
+        fontSize = 36.sp,
+        lineHeight = 42.sp,
+        letterSpacing = (-0.5).sp,
     ),
     headlineMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
@@ -109,6 +124,13 @@ val ZenithTypography = Typography(
         lineHeight = 21.sp,
         letterSpacing = 0.15.sp,
     ),
+    bodySmall = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Normal,
+        fontSize = 12.5.sp,
+        lineHeight = 18.sp,
+        letterSpacing = 0.2.sp,
+    ),
     labelLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
@@ -122,6 +144,13 @@ val ZenithTypography = Typography(
         fontSize = 12.5.sp,
         lineHeight = 17.sp,
         letterSpacing = 0.25.sp,
+    ),
+    labelSmall = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Medium,
+        fontSize = 11.sp,
+        lineHeight = 15.sp,
+        letterSpacing = 0.35.sp,
     ),
 )
 

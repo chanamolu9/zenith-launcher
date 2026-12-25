@@ -10,17 +10,26 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.HorizontalDivider
@@ -50,8 +59,9 @@ import kotlinx.coroutines.launch
 /**
  * Cohesive Liquid Glass submenu & dialog shell replacing stock Android AlertDialogs
  * across Zenith (Create Folder, Move to Folder, Rename, Pickers, and Disclosures).
- * Features a smooth spring scale+fade reveal and reactive touch pills.
+ * Features a smooth spring scale+fade reveal, IME-safe scrollable body, and reactive touch pills.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LiquidGlassDialog(
     title: String,
@@ -60,6 +70,8 @@ fun LiquidGlassDialog(
     subtitle: String? = null,
     icon: ImageVector? = null,
     liquidGlassEnabled: Boolean = true,
+    showCloseButton: Boolean = true,
+    scrollableBody: Boolean = true,
     actions: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -89,13 +101,19 @@ fun LiquidGlassDialog(
 
     Dialog(
         onDismissRequest = onDismissRequest,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
     ) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 24.dp)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 20.dp, vertical = 20.dp)
                 .graphicsLayer {
                     scaleX = enterScale.value
                     scaleY = enterScale.value
@@ -158,19 +176,21 @@ fun LiquidGlassDialog(
                             }
                         }
 
-                        IconButton(
-                            onClick = onDismissRequest,
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .reactiveGlassTouch(pressedScale = 0.88f),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "Close",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp),
-                            )
+                        if (showCloseButton) {
+                            IconButton(
+                                onClick = onDismissRequest,
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .reactiveGlassTouch(pressedScale = 0.88f),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Close",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
                         }
                     }
 
@@ -180,18 +200,31 @@ fun LiquidGlassDialog(
                     )
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // Body
-                    content()
+                    // Body (internally scrollable on small screens / landscape / IME open)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .then(
+                                if (scrollableBody) Modifier.verticalScroll(rememberScrollState()) else Modifier,
+                            ),
+                        content = content,
+                    )
 
-                    // Action pills row
+                    // Wrapping action pills row so 3+ buttons never clip on compact widths
                     if (actions != null) {
                         Spacer(modifier = Modifier.height(16.dp))
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
-                            verticalAlignment = Alignment.CenterVertically,
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.fillMaxWidth(),
-                            content = actions,
-                        )
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                                verticalAlignment = Alignment.CenterVertically,
+                                content = actions,
+                            )
+                        }
                     }
                 }
             }
@@ -246,13 +279,15 @@ fun LiquidGlassDialogButton(
                     onClick()
                 },
             )
-            .padding(horizontal = 18.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
             color = textColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -268,11 +303,15 @@ fun LiquidGlassTextField(
     label: String? = null,
     placeholder: String? = null,
     singleLine: Boolean = true,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
 ) {
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
         singleLine = singleLine,
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
         label = label?.let { { Text(it, style = MaterialTheme.typography.labelMedium) } },
         placeholder = placeholder?.let { { Text(it, style = MaterialTheme.typography.bodyMedium) } },
         textStyle = MaterialTheme.typography.bodyLarge.copy(

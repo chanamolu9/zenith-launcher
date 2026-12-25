@@ -2,12 +2,18 @@ package com.zenith.launcher
 
 import android.Manifest
 import android.app.Activity
+import android.app.KeyguardManager
 import android.app.WallpaperManager
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color as AndroidColor
+import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricPrompt
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.CancellationSignal
 import android.speech.RecognizerIntent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -33,12 +39,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -51,23 +55,36 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.zenith.launcher.assistant.ChatMessage
+import com.zenith.launcher.assistant.ConversationAssistantDialog
+import com.zenith.launcher.assistant.MessageSender
+import com.zenith.launcher.assistant.SharedAssistantContext
 import com.zenith.launcher.data.TiltSensorMonitor
+import com.zenith.launcher.health.hydration.HydrationCheckInDialog
+import com.zenith.launcher.health.hydration.HydrationHomeCard
+import com.zenith.launcher.health.hydration.HydrationReminderManager
 import com.zenith.launcher.model.FocusMode
 import com.zenith.launcher.model.GestureAction
 import com.zenith.launcher.model.WeatherBackdropMode
+import com.zenith.launcher.model.WeatherCondition
 import com.zenith.launcher.service.ScheduledRebootManager
 import com.zenith.launcher.ui.ActiveOverlay
 import com.zenith.launcher.ui.LauncherEffect
 import com.zenith.launcher.ui.LauncherViewModel
 import com.zenith.launcher.ui.components.AmbientLiquidBackdrop
-import com.zenith.launcher.ui.components.LocalGlassTilt
+import com.zenith.launcher.ui.components.LocalAppIconShape
+import com.zenith.launcher.ui.components.LocalDynamicSkyAccent
+import com.zenith.launcher.ui.components.LocalGlassFrostLevel
 import com.zenith.launcher.ui.components.LocalGlassTiltState
 import com.zenith.launcher.ui.components.LocalGlassWeatherCondition
+import com.zenith.launcher.ui.components.LocalIconPackKey
+import com.zenith.launcher.ui.components.LocalShowUnreadBadgeCount
 import com.zenith.launcher.ui.components.WeatherBackdrop
 import com.zenith.launcher.ui.components.resolveActiveWeatherCondition
 import com.zenith.launcher.ui.drawer.AppActionsBottomSheet
@@ -75,6 +92,8 @@ import com.zenith.launcher.ui.drawer.AppDrawerScreen
 import com.zenith.launcher.ui.drawer.RenameAppDialog
 import com.zenith.launcher.ui.home.HomeScreen
 import com.zenith.launcher.ui.home.LiquidGlassWeatherSheet
+import com.zenith.launcher.ui.home.SocialBreathPauseDialog
+import com.zenith.launcher.ui.home.WelcomeOnboardingDialog
 import com.zenith.launcher.ui.notes.QuickNotesScreen
 import com.zenith.launcher.ui.settings.SettingsScreen
 import com.zenith.launcher.ui.theme.ZenithTheme
@@ -89,11 +108,16 @@ class MainActivity : ComponentActivity() {
     private val viewModel: LauncherViewModel by viewModels {
         val app = application as ZenithApplication
         LauncherViewModel.Factory(
+            appContext = applicationContext,
             appRepository = app.appRepository,
             settingsRepository = app.settingsRepository,
             weatherRepository = app.weatherRepository,
             birthdayRepository = app.birthdayRepository,
             appUpdateRepository = app.appUpdateRepository,
+            smartCardsRepository = app.smartCardsRepository,
+            assistantStore = app.assistantStore,
+            hydrationRepository = app.hydrationRepository,
+            healthConnectHydrationAdapter = app.healthConnectHydrationAdapter,
             deviceStatusMonitor = app.deviceStatusMonitor,
         )
     }
@@ -104,9 +128,10 @@ class MainActivity : ComponentActivity() {
     private val isWindowFocusedFlow = MutableStateFlow(true)
     private val homeResetSignalFlow = MutableStateFlow(0)
     private val wallpaperManager by lazy { WallpaperManager.getInstance(this) }
+    private var pendingDeviceCredentialSuccess: (() -> Unit)? = null
 
     private val userPresentReceiver = object : android.content.BroadcastReceiver() {
-        override fun onReceive(context: android.content.Context?, intent: Intent?) {
+        override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == Intent.ACTION_USER_PRESENT) {
                 viewModel.refreshBirthdays()
                 viewModel.checkOwnerBirthdayOnUnlock()
@@ -129,7 +154,7 @@ class MainActivity : ComponentActivity() {
     ) { granted ->
         viewModel.refreshBirthdays()
         if (granted) {
-            viewModel.showToastMessage("Contacts connected for Birthdays")
+            viewModel.showToastMessage("Contacts connected for Birthdays & Spotlight")
         }
     }
 
@@ -144,6 +169,28 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val calendarPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) viewModel.refreshSmartCardsAndStatus()
+    }
+
+    private val bluetoothPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) viewModel.refreshSmartCardsAndStatus()
+    }
+
+    private val deviceCredentialFallbackLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val callback = pendingDeviceCredentialSuccess
+        pendingDeviceCredentialSuccess = null
+        if (result.resultCode == Activity.RESULT_OK) {
+            callback?.invoke()
+        }
+    }
+
     private val voiceSearchLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
     ) { result ->
@@ -152,6 +199,19 @@ class MainActivity : ComponentActivity() {
             val spoken = matches?.firstOrNull()?.trim().orEmpty()
             if (spoken.isNotEmpty()) {
                 viewModel.handleVoiceSpeechResult(spoken)
+            }
+        }
+    }
+
+    private val voiceNoteLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val matches = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            val spoken = matches?.firstOrNull()?.trim().orEmpty()
+            if (spoken.isNotEmpty()) {
+                viewModel.addQuickNote(spoken)
+                viewModel.showToastMessage("Added note: $spoken")
             }
         }
     }
@@ -215,13 +275,28 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(
                 uiState.settings.socialTimerEnabled,
                 uiState.settings.socialTimerLimitMinutes,
+                uiState.settings.socialTimerDailyCapMinutes,
                 uiState.settings.socialTimerPackages,
+                uiState.settings.socialTimerExplicitlyEmpty,
             ) {
                 com.zenith.launcher.service.SocialMediaTimerCoordinator.syncSettings(
                     context = applicationContext,
                     enabled = uiState.settings.socialTimerEnabled,
                     limitMinutes = uiState.settings.socialTimerLimitMinutes,
                     customPackages = uiState.settings.socialTimerPackages,
+                    dailyCapMinutes = uiState.settings.socialTimerDailyCapMinutes,
+                    explicitlyEmpty = uiState.settings.socialTimerExplicitlyEmpty,
+                )
+            }
+
+            LaunchedEffect(
+                uiState.hydrationSnapshot.profile,
+                uiState.hydrationSnapshot.plan.nextReminderMinute,
+            ) {
+                HydrationReminderManager.syncSchedules(
+                    context = applicationContext,
+                    profile = uiState.hydrationSnapshot.profile,
+                    plan = uiState.hydrationSnapshot.plan,
                 )
             }
 
@@ -301,6 +376,8 @@ class MainActivity : ComponentActivity() {
                         smsPermissionLauncher.launch(Manifest.permission.SEND_SMS)
                     },
                     onLaunchVoiceSearch = ::launchVoiceSearch,
+                    onLaunchVoiceNote = ::launchVoiceNote,
+                    onAuthenticateBiometrics = ::authenticateWithBiometrics,
                     onExportBackup = {
                         val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
                         exportBackupLauncher.launch("zenith-backup-$stamp.json")
@@ -339,12 +416,19 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleActionIntent(intent: Intent?): Boolean {
-        if (intent?.getBooleanExtra(ScheduledRebootManager.EXTRA_OPEN_POWER_DIALOG, false) == true) {
+        if (intent == null) return false
+
+        if (intent.getBooleanExtra(ScheduledRebootManager.EXTRA_OPEN_POWER_DIALOG, false)) {
             intent.removeExtra(ScheduledRebootManager.EXTRA_OPEN_POWER_DIALOG)
             viewModel.openPowerMenuNow()
             return true
         }
-        val birthdayContactId = intent?.getStringExtra(
+        if (intent.getBooleanExtra(HydrationReminderManager.EXTRA_OPEN_HYDRATION_CHECKIN, false)) {
+            intent.removeExtra(HydrationReminderManager.EXTRA_OPEN_HYDRATION_CHECKIN)
+            viewModel.openHydrationCheckIn()
+            return true
+        }
+        val birthdayContactId = intent.getStringExtra(
             com.zenith.launcher.service.BirthdayReminderManager.EXTRA_CONTACT_ID
         )
         if (!birthdayContactId.isNullOrBlank()) {
@@ -356,20 +440,103 @@ class MainActivity : ComponentActivity() {
             viewModel.openBirthdayWishById(birthdayContactId, fallbackName)
             return true
         }
+        if (intent.action == Intent.ACTION_SEND) {
+            val mime = intent.type.orEmpty()
+            if (mime.startsWith("text/")) {
+                val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
+                if (sharedText.isNotEmpty()) {
+                    val lines = sharedText.lines().map { it.trim() }.filter { it.isNotEmpty() }.takeLast(10)
+                    val msgs = lines.map { ChatMessage(MessageSender.OTHER, it) }
+                    viewModel.openConversationAssistant(
+                        SharedAssistantContext(
+                            conversationLines = msgs,
+                            sourceLabel = "Shared Chat Text",
+                        )
+                    )
+                    intent.action = null
+                    return true
+                }
+            } else if (mime.startsWith("image/")) {
+                val imageUri: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableExtra(Intent.EXTRA_STREAM)
+                }
+                viewModel.openConversationAssistant(
+                    SharedAssistantContext(
+                        screenshotUriString = imageUri?.toString(),
+                        sourceLabel = "Shared Chat Screenshot",
+                    )
+                )
+                intent.action = null
+                return true
+            }
+        }
         return false
+    }
+
+    private fun authenticateWithBiometrics(
+        title: String,
+        subtitle: String,
+        onSuccess: () -> Unit,
+    ) {
+        val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        if (km?.isDeviceSecure != true) {
+            onSuccess()
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val ok = runCatching {
+                val builder = BiometricPrompt.Builder(this)
+                    .setTitle(title)
+                    .setSubtitle(subtitle)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    builder.setAllowedAuthenticators(
+                        BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                            BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                            BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                    )
+                } else if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
+                    @Suppress("DEPRECATION")
+                    builder.setDeviceCredentialAllowed(true)
+                } else {
+                    builder.setNegativeButton("Cancel", mainExecutor) { _, _ -> }
+                }
+                builder.build().authenticate(
+                    CancellationSignal(),
+                    mainExecutor,
+                    object : BiometricPrompt.AuthenticationCallback() {
+                        override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
+                            onSuccess()
+                        }
+                    },
+                )
+                true
+            }.getOrDefault(false)
+            if (ok) return
+        }
+        @Suppress("DEPRECATION")
+        val confirmIntent = km.createConfirmDeviceCredentialIntent(title, subtitle)
+        if (confirmIntent != null) {
+            pendingDeviceCredentialSuccess = onSuccess
+            deviceCredentialFallbackLauncher.launch(confirmIntent)
+        } else {
+            onSuccess()
+        }
     }
 
     private fun registerUserPresentReceiver() {
         val filter = android.content.IntentFilter(Intent.ACTION_USER_PRESENT)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(userPresentReceiver, filter, android.content.Context.RECEIVER_NOT_EXPORTED)
+            registerReceiver(userPresentReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
             registerReceiver(userPresentReceiver, filter)
         }
     }
 
     private fun checkOwnerBirthdayIfUnlocked() {
-        val km = getSystemService(android.content.Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager
+        val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
         val isLocked = km?.isKeyguardLocked == true
         if (!isLocked) {
             viewModel.checkOwnerBirthdayOnUnlock()
@@ -389,6 +556,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun launchVoiceNote() {
+        val voiceIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak a quick note to save…")
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        }
+        try {
+            voiceNoteLauncher.launch(voiceIntent)
+        } catch (_: ActivityNotFoundException) {
+            viewModel.showToastMessage("Voice dictation unavailable on this device")
+        }
+    }
+
     private fun requestNotificationPermissionIfNeeded() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -402,6 +582,7 @@ class MainActivity : ComponentActivity() {
         // skipping redundant full app rescans here eliminates unlock/home lag spikes!
         viewModel.refreshWeather(force = false)
         viewModel.refreshBirthdays()
+        viewModel.refreshSmartCardsAndStatus()
         checkOwnerBirthdayIfUnlocked()
     }
 
@@ -467,6 +648,18 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private fun skyAccentFor(condition: WeatherCondition?, isDay: Boolean): Color? = when (condition) {
+    null -> null
+    WeatherCondition.CLEAR_DAY -> Color(0xFF38BDF8)
+    WeatherCondition.CLEAR_NIGHT -> Color(0xFF818CF8)
+    WeatherCondition.PARTLY_CLOUDY -> if (isDay) Color(0xFF60A5FA) else Color(0xFF818CF8)
+    WeatherCondition.CLOUDY -> Color(0xFF94A3B8)
+    WeatherCondition.RAIN -> Color(0xFF38BDF8)
+    WeatherCondition.SNOW -> Color(0xFFBAE6FD)
+    WeatherCondition.THUNDERSTORM -> Color(0xFFA78BFA)
+    WeatherCondition.FOG -> Color(0xFFCBD5E1)
+}
+
 @Composable
 private fun ZenithLauncherRoot(
     viewModel: LauncherViewModel,
@@ -480,6 +673,8 @@ private fun ZenithLauncherRoot(
     onRequestContactsPermission: () -> Unit,
     onRequestSmsPermission: () -> Unit,
     onLaunchVoiceSearch: () -> Unit,
+    onLaunchVoiceNote: () -> Unit,
+    onAuthenticateBiometrics: (title: String, subtitle: String, onSuccess: () -> Unit) -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
 ) {
@@ -494,6 +689,20 @@ private fun ZenithLauncherRoot(
     var promptedSmsOnce by remember { mutableStateOf(false) }
 
     var liveHomeDragProgress by remember { mutableFloatStateOf(0f) }
+
+    val launchAppWithBiometricGate: (com.zenith.launcher.model.AppInfo, android.graphics.Rect?) -> Unit =
+        { app, bounds ->
+            if (viewModel.isAppBiometricallyLocked(app)) {
+                onAuthenticateBiometrics(
+                    "Unlock ${app.displayLabel}",
+                    "Authenticate to open this protected app",
+                ) {
+                    viewModel.launchApp(app, bounds, hostView)
+                }
+            } else {
+                viewModel.launchApp(app, bounds, hostView)
+            }
+        }
 
     LaunchedEffect(uiState.settings.autoCheckUpdates) {
         if (uiState.settings.autoCheckUpdates) {
@@ -571,7 +780,17 @@ private fun ZenithLauncherRoot(
         mode = uiState.settings.weatherBackdropMode,
         liveState = uiState.weatherState,
     )
+    val effectiveIsDay = when (uiState.settings.weatherBackdropMode) {
+        WeatherBackdropMode.CLEAR_NIGHT -> false
+        WeatherBackdropMode.CLEAR_DAY -> true
+        else -> uiState.weatherState.isDay
+    }
     val showWeatherBackdrop = activeWeather != null && !uiState.settings.showWallpaper
+    val dynamicSkyAccent = if (uiState.settings.dynamicSkyAccent && showWeatherBackdrop) {
+        skyAccentFor(activeWeather, effectiveIsDay)
+    } else {
+        null
+    }
 
     val targetHomeScale = when {
         isOverlayOpen -> 0.96f
@@ -658,6 +877,11 @@ private fun ZenithLauncherRoot(
     CompositionLocalProvider(
         LocalGlassTiltState provides tiltState,
         LocalGlassWeatherCondition provides activeWeather,
+        LocalGlassFrostLevel provides uiState.settings.glassFrostLevel,
+        LocalDynamicSkyAccent provides dynamicSkyAccent,
+        LocalAppIconShape provides uiState.settings.appIconShape,
+        LocalIconPackKey provides uiState.settings.iconPackPackage,
+        LocalShowUnreadBadgeCount provides uiState.settings.showUnreadBadgeCount,
     ) {
         Box(
             modifier = Modifier
@@ -666,11 +890,6 @@ private fun ZenithLauncherRoot(
         ) {
             // Live Location-Based Animated Weather Backdrop with zero-recomposition 3D tilt parallax
             if (showWeatherBackdrop) {
-                val effectiveIsDay = when (uiState.settings.weatherBackdropMode) {
-                    WeatherBackdropMode.CLEAR_NIGHT -> false
-                    WeatherBackdropMode.CLEAR_DAY -> true
-                    else -> uiState.weatherState.isDay
-                }
                 WeatherBackdrop(
                     condition = activeWeather,
                     isDay = effectiveIsDay,
@@ -707,7 +926,7 @@ private fun ZenithLauncherRoot(
                     uiState = uiState,
                     homeResetSignal = homeResetSignal,
                     loadAppIcon = viewModel::loadAppIcon,
-                    onAppClick = { app, bounds -> viewModel.launchApp(app, bounds, hostView) },
+                    onAppClick = launchAppWithBiometricGate,
                     onAppLongClick = viewModel::showAppActions,
                     onFolderClick = viewModel::openFolder,
                     onFolderLongClick = viewModel::openEditFolderApps,
@@ -738,13 +957,27 @@ private fun ZenithLauncherRoot(
                     onOpenSearch = { viewModel.openDrawer(focusSearch = true) },
                     onGeminiClick = viewModel::openGeminiAssistant,
                     onVoiceSearchClick = onLaunchVoiceSearch,
-                    onOpenSettings = viewModel::openSettings,
+                    onOpenSettings = { viewModel.openSettings() },
                     onOpenQuickNotes = viewModel::openQuickNotes,
                     onOpenControlCenter = { viewModel.triggerGesture(GestureAction.CONTROL_CENTER) },
                     onOpenAppSwitcher = { viewModel.triggerGesture(GestureAction.APP_SWITCHER) },
                     onToggleQuickNote = viewModel::toggleQuickNote,
                     onTriggerGesture = viewModel::triggerGesture,
                     onDragProgressChanged = { liveHomeDragProgress = it },
+                    onOpenSocialWellbeing = { viewModel.openSettings("FOCUS_SOCIAL_TIMER") },
+                    hydrationWidgetSlot = if (uiState.settings.showHydrationHomeCard && uiState.hydrationSnapshot.profile.enabled) {
+                        {
+                            HydrationHomeCard(
+                                snapshot = uiState.hydrationSnapshot,
+                                use24HourClock = uiState.settings.use24HourClock,
+                                liquidGlassEnabled = glassEnabled,
+                                onQuickLog = viewModel::logHydrationWater,
+                                onOpenCheckIn = viewModel::openHydrationCheckIn,
+                            )
+                        }
+                    } else {
+                        null
+                    },
                     isOverlayOpen = isOverlayOpen,
                 )
             }
@@ -798,7 +1031,7 @@ private fun ZenithLauncherRoot(
                         loadAppIcon = viewModel::loadAppIcon,
                         onAppClick = { app, bounds ->
                             viewModel.closeFolder()
-                            viewModel.launchApp(app, bounds, hostView)
+                            launchAppWithBiometricGate(app, bounds)
                         },
                         onAppLongClick = viewModel::showAppActions,
                         onRenameFolder = { newName -> viewModel.renameFolder(folder.id, newName) },
@@ -810,7 +1043,7 @@ private fun ZenithLauncherRoot(
                 }
             }
 
-            // Spotlight Universal Search & App Drawer overlay
+            // Spotlight Universal Search & App Drawer overlay (Contacts, Notes, Settings, Work Profile, Polish Tile)
             AnimatedVisibility(
                 visible = uiState.activeOverlay == ActiveOverlay.APP_DRAWER,
                 enter = slideInVertically(animationSpec = overlaySlideSpec, initialOffsetY = { it / 14 }) +
@@ -828,13 +1061,24 @@ private fun ZenithLauncherRoot(
                     onGeminiClick = viewModel::openGeminiAssistant,
                     onVoiceSearchClick = onLaunchVoiceSearch,
                     onLaunchTopMatch = viewModel::launchTopSearchMatch,
-                    onAppClick = { app, bounds -> viewModel.launchApp(app, bounds, hostView) },
+                    onAppClick = launchAppWithBiometricGate,
                     onAppLongClick = viewModel::showAppActions,
                     onWebSearch = viewModel::openWebSearch,
                     onPlayStoreSearch = viewModel::openPlayStoreSearch,
                     onCopySpotlightAnswer = { value -> viewModel.showToastMessage("Copied $value") },
+                    onCallContact = viewModel::callPhoneNumber,
+                    onSmsContact = viewModel::sendSmsToPhoneNumber,
+                    onWhatsAppContact = viewModel::openWhatsAppForPhoneNumber,
+                    onOpenQuickNotes = viewModel::openQuickNotes,
+                    onOpenSettingsSubmenu = { key -> viewModel.openSettings(key) },
+                    onOpenReplyAssistant = {
+                        viewModel.openConversationAssistant(
+                            SharedAssistantContext(sourceLabel = "Polish / Draft from Screenshot or Text")
+                        )
+                    },
+                    onOpenNotification = viewModel::openNotification,
                     onClearFocusMode = { viewModel.setActiveFocusMode(FocusMode.STANDARD) },
-                    onOpenSettings = viewModel::openSettings,
+                    onOpenSettings = { viewModel.openSettings() },
                     onOpenAppSwitcher = { viewModel.triggerGesture(GestureAction.APP_SWITCHER) },
                     onDismiss = viewModel::openHome,
                 )
@@ -858,9 +1102,9 @@ private fun ZenithLauncherRoot(
                     onMediaNext = viewModel::mediaSkipNext,
                     onRestartClick = viewModel::openPowerMenuNow,
                     onLockClick = { viewModel.triggerGesture(GestureAction.LOCK_SCREEN) },
-                    onOpenSettings = viewModel::openSettings,
+                    onOpenSettings = { viewModel.openSettings() },
                     onOpenNotificationAccess = viewModel::openNotificationListenerSettings,
-                    onLaunchPackage = viewModel::launchPackage,
+                    onOpenNotification = viewModel::openNotification,
                     onDismissNotification = viewModel::dismissNotification,
                     onClearAllNotifications = viewModel::clearAllNotifications,
                     onDismiss = viewModel::openHome,
@@ -879,7 +1123,7 @@ private fun ZenithLauncherRoot(
                     uiState = uiState,
                     loadAppIcon = viewModel::loadAppIcon,
                     loadAppShortcuts = viewModel::loadAppShortcuts,
-                    onAppClick = { app, bounds -> viewModel.launchApp(app, bounds, hostView) },
+                    onAppClick = launchAppWithBiometricGate,
                     onShortcutClick = viewModel::launchAppShortcut,
                     onSplitClick = viewModel::openSystemRecentsFallback,
                     onAppInfoClick = viewModel::openAppInfo,
@@ -890,7 +1134,7 @@ private fun ZenithLauncherRoot(
                 )
             }
 
-            // Quick Notes overlay
+            // Quick Notes 2.0 overlay (timestamps, voice-to-note, inline edit, pin-to-top, Undo)
             AnimatedVisibility(
                 visible = uiState.activeOverlay == ActiveOverlay.QUICK_NOTES,
                 enter = fadeIn(animationSpec = overlayFadeSpec) +
@@ -902,15 +1146,20 @@ private fun ZenithLauncherRoot(
                 QuickNotesScreen(
                     notes = uiState.settings.quickNotes,
                     liquidGlassEnabled = glassEnabled,
+                    use24HourClock = uiState.settings.use24HourClock,
                     onAddNote = viewModel::addQuickNote,
                     onToggleNote = viewModel::toggleQuickNote,
+                    onEditNote = viewModel::editQuickNote,
+                    onTogglePinNote = viewModel::togglePinQuickNote,
                     onDeleteNote = viewModel::deleteQuickNote,
                     onClearCompleted = viewModel::clearCompletedNotes,
+                    onRestoreNotes = viewModel::restoreQuickNotes,
+                    onVoiceNoteClick = onLaunchVoiceNote,
                     onBack = viewModel::openHome,
                 )
             }
 
-            // Settings overlay (2-Level Translucent Settings Hub & 8 Submenus)
+            // Settings overlay (2-Level Translucent Settings Hub & 10 Submenus)
             AnimatedVisibility(
                 visible = uiState.activeOverlay == ActiveOverlay.SETTINGS,
                 enter = fadeIn(animationSpec = overlayFadeSpec) +
@@ -928,6 +1177,7 @@ private fun ZenithLauncherRoot(
                     onRequestNotificationPermission = onRequestNotificationPermission,
                     onRequestContactsPermission = onRequestContactsPermission,
                     onRequestSmsPermission = onRequestSmsPermission,
+                    onAuthenticateBiometrics = onAuthenticateBiometrics,
                     onExportBackup = onExportBackup,
                     onImportBackup = onImportBackup,
                     onBack = viewModel::openHome,
@@ -975,18 +1225,81 @@ private fun ZenithLauncherRoot(
         }
     }
 
-    // Long-press 1-Tap App Actions Sheet (Figma Frame 5) with inline folder chips & Quick Shortcuts
+    // First-Install Welcome Onboarding (captures Name & Birthday upfront for Birthday surprise & Hydration DOB)
+    if (!uiState.settings.onboardingCompleted && !uiState.isLoadingApps && uiState.settings.ownerBirthdayMonth == 0) {
+        WelcomeOnboardingDialog(
+            liquidGlassEnabled = glassEnabled,
+            onComplete = viewModel::completeOnboarding,
+            onSkip = viewModel::skipOnboarding,
+        )
+    }
+
+    // 5-Second "Take a Breath" Mindful Pause Modal before monitored social apps
+    uiState.pendingBreathPauseApp?.let { breathApp ->
+        SocialBreathPauseDialog(
+            app = breathApp,
+            dailyUsageMinutes = (uiState.socialDailyUsageSeconds / 60L).toInt(),
+            dailyCapMinutes = uiState.settings.socialTimerDailyCapMinutes,
+            liquidGlassEnabled = glassEnabled,
+            onContinueToApp = viewModel::confirmBreathPauseLaunch,
+            onCancel = viewModel::dismissBreathPause,
+        )
+    }
+
+    // Context-Aware Conversation Assistant & Grammar Polisher Sheet (Manual / ACTION_SEND Share)
+    uiState.sharedAssistantContext?.let { sharedCtx ->
+        val engine = remember(uiState.assistantSettings) { viewModel.getAssistantEngine() }
+        ConversationAssistantDialog(
+            initialContext = sharedCtx,
+            defaultTone = uiState.assistantSettings.defaultTone,
+            engine = engine,
+            liquidGlassEnabled = glassEnabled,
+            onDismiss = viewModel::dismissConversationAssistant,
+        )
+    }
+
+    // Interactive Smart Adaptive Hydration Daily Check-In Sheet
+    if (uiState.showHydrationCheckIn) {
+        HydrationCheckInDialog(
+            snapshot = uiState.hydrationSnapshot,
+            use24HourClock = uiState.settings.use24HourClock,
+            liquidGlassEnabled = glassEnabled,
+            onSubmitCheckIn = { totalMl, agoMin ->
+                viewModel.submitHydrationCheckIn(totalMl, agoMin)
+                viewModel.dismissHydrationCheckIn()
+            },
+            onToggleModifier = viewModel::toggleHydrationModifier,
+            onOpenSettings = { viewModel.openSettings("HYDRATION_HEALTH") },
+            onDismiss = viewModel::dismissHydrationCheckIn,
+        )
+    }
+
+    // Long-press 1-Tap App Actions Sheet (Figma Frame 5) with Biometric Lock, inline folder chips & Quick Shortcuts
     uiState.selectedAppForSheet?.let { selectedApp ->
-        val folderName = uiState.folders
+        val currentFolder = uiState.folders
             .firstOrNull { f -> f.apps.any { it.componentKey == selectedApp.componentKey } }
-            ?.name
         val preview = uiState.notificationPreviews[selectedApp.packageName]
+        val isLocked = viewModel.isAppBiometricallyLocked(selectedApp)
         AppActionsBottomSheet(
             app = selectedApp,
             favoriteCount = uiState.favoriteApps.size,
-            currentFolderName = folderName,
+            currentFolderName = currentFolder?.name,
+            currentFolderId = currentFolder?.id,
             folders = uiState.folders,
             notificationPreview = preview,
+            isAppLocked = isLocked,
+            onToggleAppLock = {
+                if (isLocked) {
+                    onAuthenticateBiometrics(
+                        "Unlock ${selectedApp.displayLabel}",
+                        "Authenticate to remove Biometric Lock",
+                    ) {
+                        viewModel.toggleAppBiometricLock(selectedApp)
+                    }
+                } else {
+                    viewModel.toggleAppBiometricLock(selectedApp)
+                }
+            },
             loadAppIcon = viewModel::loadAppIcon,
             loadAppShortcuts = viewModel::loadAppShortcuts,
             onShortcutClick = viewModel::launchAppShortcut,
@@ -1011,6 +1324,7 @@ private fun ZenithLauncherRoot(
             app = app,
             folders = uiState.folders,
             suggestedFolders = uiState.suggestedFolders,
+            liquidGlassEnabled = glassEnabled,
             onMoveToFolder = { folder -> viewModel.moveAppToFolder(app, folder) },
             onRemoveFromFolder = { viewModel.removeAppFromFolder(app) },
             onCreateNewFolder = { viewModel.openCreateFolderDialog(seedApp = app) },
@@ -1035,6 +1349,7 @@ private fun ZenithLauncherRoot(
             initialSelectedKeys = if (seedKey != null) setOf(seedKey) else emptySet(),
             initialOnHomePage = true,
             showHomePageToggle = true,
+            liquidGlassEnabled = glassEnabled,
             allVisibleApps = uiState.visibleApps,
             loadAppIcon = viewModel::loadAppIcon,
             onSave = { name, keys, onHome -> viewModel.createFolder(name, keys, onHome) },
@@ -1050,6 +1365,7 @@ private fun ZenithLauncherRoot(
             initialSelectedKeys = folder.apps.map { it.componentKey }.toSet(),
             initialOnHomePage = folder.onHomePage,
             showHomePageToggle = true,
+            liquidGlassEnabled = glassEnabled,
             allVisibleApps = uiState.visibleApps,
             loadAppIcon = viewModel::loadAppIcon,
             onSave = { name, keys, onHome ->
@@ -1065,6 +1381,7 @@ private fun ZenithLauncherRoot(
     uiState.renameDialogApp?.let { appToRename ->
         RenameAppDialog(
             app = appToRename,
+            liquidGlassEnabled = glassEnabled,
             onDismiss = viewModel::dismissRenameDialog,
             onSave = { newName -> viewModel.renameApp(appToRename, newName) },
         )
@@ -1127,7 +1444,7 @@ private fun ZenithLauncherRoot(
     if (showAccessibilityDialog) {
         com.zenith.launcher.ui.components.LiquidGlassDialog(
             title = "Accessibility Service",
-            subtitle = "Optional permission for system actions & app timer",
+            subtitle = "Optional permission for system actions, app timer & opt-in reply polish",
             liquidGlassEnabled = glassEnabled,
             onDismissRequest = { showAccessibilityDialog = false },
             actions = {
@@ -1146,11 +1463,11 @@ private fun ZenithLauncherRoot(
             },
         ) {
             Text(
-                text = "Zenith Launcher uses Android's optional AccessibilityService solely for actions you turn on:\n\n" +
-                    "• Lock your screen or expand notifications\n" +
-                    "• Open the App Switcher or Restart menu\n" +
-                    "• Close timed Social Media apps when your selected viewing limit expires (checks only the active app's package name)\n\n" +
-                    "Zenith keeps window-content reading disabled, never sees text, messages, or passwords, and collects zero accessibility data.",
+                text = "Zenith Launcher uses Android's optional AccessibilityService solely for features you turn on:\n\n" +
+                    "• Lock your screen, expand notifications, or open the App Switcher / Restart menu\n" +
+                    "• Close timed Social Media apps when your session or daily limit expires\n" +
+                    "• Opt-in Reply & Grammar Assistant: only when enabled by you and only inside your allow-listed messaging apps, reads visible chat lines & draft box in memory to check grammar and replace text on tap\n\n" +
+                    "Zenith strictly blocks password fields, banking apps, and auth screens, and never saves or logs your conversations.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.92f),
             )

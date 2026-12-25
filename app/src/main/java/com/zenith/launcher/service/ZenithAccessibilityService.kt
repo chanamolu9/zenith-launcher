@@ -17,13 +17,18 @@ class ZenithAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // Privacy-preserving: reads only event.packageName (never screen text or window content).
         if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             SocialMediaTimerCoordinator.onForegroundPackageChanged(
                 service = this,
                 rawPackage = event.packageName?.toString(),
             )
         }
+        // Strictly opt-in & allow-listed: ConversationAssistantCoordinator immediately returns
+        // unless the user explicitly enabled it and is inside an allow-listed messaging app.
+        com.zenith.launcher.assistant.ConversationAssistantCoordinator.onAccessibilityEvent(
+            service = this,
+            event = event,
+        )
     }
 
     override fun onInterrupt() {
@@ -32,6 +37,7 @@ class ZenithAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         SocialMediaTimerCoordinator.clearActiveSession()
+        com.zenith.launcher.assistant.ConversationAssistantCoordinator.clearSession()
         if (instanceRef?.get() === this) {
             instanceRef = null
         }

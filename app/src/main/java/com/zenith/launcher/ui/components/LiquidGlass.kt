@@ -6,16 +6,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -33,22 +25,37 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.drawscope.translate
+import com.zenith.launcher.model.AppIconShape
 import com.zenith.launcher.model.WeatherCondition
-
-/** Normalized (-1..1) phone tilt vector powering tilt-reactive Liquid Glass specular highlights. */
-val LocalGlassTilt = compositionLocalOf { Offset.Zero }
 
 /** Draw-phase tilt state so tilt updates NEVER trigger composition across icons/cards. */
 val LocalGlassTiltState = compositionLocalOf<State<Offset>> { mutableStateOf(Offset.Zero) }
 
 /** Active weather condition for subtle raindrop / frost micro-glints on Liquid Glass rims. */
 val LocalGlassWeatherCondition = compositionLocalOf<WeatherCondition?> { null }
+
+/** Live Liquid Glass Studio frost intensity multiplier (0.55f..1.35f). */
+val LocalGlassFrostLevel = compositionLocalOf { 1.0f }
+
+/** Live Liquid Glass Studio dynamic sky accent tint (null when disabled). */
+val LocalDynamicSkyAccent = compositionLocalOf<Color?> { null }
+
+/** Live Liquid Glass Studio global app icon corner shape override. */
+val LocalAppIconShape = compositionLocalOf { AppIconShape.ADAPTIVE }
+
+/** Active icon pack package key so AppIconView re-fetches icons when pack changes. */
+val LocalIconPackKey = compositionLocalOf { "" }
+
+/** Whether unread notification badges show numeric counts instead of a subtle dot. */
+val LocalShowUnreadBadgeCount = compositionLocalOf { false }
+
+private val RainBeadPositions = floatArrayOf(0.18f, 0.44f, 0.76f)
 
 /**
  * Optical prominence tiers inspired by iOS 26 Liquid Glass design guidelines,
@@ -66,15 +73,7 @@ enum class LiquidGlassProminence {
 }
 
 /**
- * Core Liquid Glass modifier.
- *
- * Guidelines applied:
- * - Apply after layout/size modifiers so clipping and specular rims align crisply.
- * - Enable [interactive] only for tappable or focusable controls to provide tactile
- *   spring compression and specular touch illumination.
- * - Uses consistent translucent depth following the 4-tier Liquid Glass Sky Matrix,
- *   tilt-reactive directional specular rim highlights, weather-aware micro-glints,
- *   and inner top-edge refraction sheen.
+ * Core Liquid Glass modifier — zero per-frame Brush/Shader allocations at 120Hz.
  */
 @Composable
 fun Modifier.liquidGlass(
@@ -89,44 +88,58 @@ fun Modifier.liquidGlass(
     val isDark = colorScheme.background.luminance() < 0.45f
     val tiltState = LocalGlassTiltState.current
     val weatherCondition = LocalGlassWeatherCondition.current
-    val isPressed = if (interactive && interactionSource != null) {
-        interactionSource.collectIsPressedAsState().value
+    val frostLevel = LocalGlassFrostLevel.current.coerceIn(0.55f, 1.35f)
+    val skyAccent = LocalDynamicSkyAccent.current
+    val hasInteractionPress = interactive && interactionSource != null
+    val isPressed = if (hasInteractionPress) {
+        interactionSource!!.collectIsPressedAsState().value
     } else {
         false
     }
 
-    val pressScale = animateFloatAsState(
-        targetValue = if (isPressed) 0.968f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium,
-        ),
-        label = "glassPressScale",
-    )
-    val pressGlow = animateFloatAsState(
-        targetValue = if (isPressed) 1f else 0f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium,
-        ),
-        label = "glassPressGlow",
-    )
+    val pressScale = if (hasInteractionPress) {
+        animateFloatAsState(
+            targetValue = if (isPressed) 0.968f else 1f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMedium,
+            ),
+            label = "glassPressScale",
+        )
+    } else {
+        null
+    }
+    val pressGlow = if (hasInteractionPress) {
+        animateFloatAsState(
+            targetValue = if (isPressed) 1f else 0f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMedium,
+            ),
+            label = "glassPressGlow",
+        )
+    } else {
+        null
+    }
 
     if (!enabled) {
-        // Clean non-glass fallback surface
         val fallbackFill by animateColorAsState(
             targetValue = tint?.copy(alpha = 0.16f)
                 ?: colorScheme.onBackground.copy(alpha = if (isPressed) 0.09f else 0.05f),
             label = "fallbackFill",
         )
         return this
-            .graphicsLayer {
-                if (interactive) {
-                    val s = pressScale.value
-                    scaleX = s
-                    scaleY = s
+            .then(
+                if (pressScale != null) {
+                    Modifier.graphicsLayer {
+                        val s = pressScale.value
+                        scaleX = s
+                        scaleY = s
+                    }
+                } else {
+                    Modifier
                 }
-            }
+            )
             .clip(shape)
             .drawWithCache {
                 val outline = shape.createOutline(size, layoutDirection, this)
@@ -139,21 +152,21 @@ fun Modifier.liquidGlass(
     val baseHighlight = Color.White
     val baseShadow = if (isDark) Color.Black else colorScheme.onBackground
     val frostedBackdrop = if (isDark) {
-        val alpha = when (prominence) {
+        val baseAlpha = when (prominence) {
             LiquidGlassProminence.CLEAR -> 0.16f
             LiquidGlassProminence.SUBTLE -> 0.38f
             LiquidGlassProminence.REGULAR -> 0.62f
             LiquidGlassProminence.PROMINENT -> 0.86f
         }
-        Color(0xFF0A1224).copy(alpha = alpha)
+        Color(0xFF0A1224).copy(alpha = (baseAlpha * frostLevel).coerceIn(0.08f, 0.95f))
     } else {
-        val alpha = when (prominence) {
+        val baseAlpha = when (prominence) {
             LiquidGlassProminence.CLEAR -> 0.42f
             LiquidGlassProminence.SUBTLE -> 0.62f
             LiquidGlassProminence.REGULAR -> 0.78f
             LiquidGlassProminence.PROMINENT -> 0.92f
         }
-        Color(0xFFF6F9FF).copy(alpha = alpha)
+        Color(0xFFF6F9FF).copy(alpha = (baseAlpha * frostLevel).coerceIn(0.24f, 0.97f))
     }
 
     val topFillAlpha = when (prominence) {
@@ -181,21 +194,26 @@ fun Modifier.liquidGlass(
         LiquidGlassProminence.PROMINENT -> if (isDark) 0.20f else 0.30f
     }
 
-    val tintOverlay = tint ?: colorScheme.primary
+    val tintOverlay = tint ?: skyAccent ?: colorScheme.primary
     val tintAlpha = when {
         tint != null && prominence == LiquidGlassProminence.PROMINENT -> if (isDark) 0.24f else 0.20f
         tint != null -> if (isDark) 0.18f else 0.14f
+        skyAccent != null -> if (isDark) 0.10f else 0.08f
         else -> if (isDark) 0.035f else 0.03f
     }
 
     return this
-        .graphicsLayer {
-            if (interactive) {
-                val s = pressScale.value
-                scaleX = s
-                scaleY = s
+        .then(
+            if (pressScale != null) {
+                Modifier.graphicsLayer {
+                    val s = pressScale.value
+                    scaleX = s
+                    scaleY = s
+                }
+            } else {
+                Modifier
             }
-        }
+        )
         .clip(shape)
         .then(
             if (interactive && interactionSource == null) {
@@ -237,6 +255,24 @@ fun Modifier.liquidGlass(
                 ),
             )
 
+            val cachedPressGlowBrush = Brush.radialGradient(
+                colors = listOf(
+                    baseHighlight.copy(alpha = 0.18f),
+                    Color.Transparent,
+                ),
+                center = Offset(size.width * 0.5f, size.height * 0.5f),
+                radius = (size.maxDimension * 0.72f).coerceAtLeast(1f),
+            )
+
+            val cachedTiltSheenBrush = Brush.radialGradient(
+                colors = listOf(
+                    (skyAccent ?: baseHighlight).copy(alpha = if (isDark) 0.14f else 0.22f),
+                    Color.Transparent,
+                ),
+                center = Offset(size.width * 0.5f, size.height * 0.25f),
+                radius = (size.maxDimension * 0.58f).coerceAtLeast(1f),
+            )
+
             val staticRimGradient = Brush.linearGradient(
                 colorStops = arrayOf(
                     0.0f to baseHighlight.copy(alpha = rimTopAlpha.coerceAtMost(1f)),
@@ -264,56 +300,33 @@ fun Modifier.liquidGlass(
                 weatherCondition == WeatherCondition.SNOW
 
             onDrawBehind {
-                // Read dynamic tilt & pressGlow ONLY in draw phase -> zero cache rebuilds & zero recompositions!
+                // Zero per-frame Brush/Array allocations at 120Hz!
                 val tilt = tiltState.value
-                val glow = pressGlow.value
+                val glow = pressGlow?.value ?: 0f
 
                 // 0. Smoked / frosted readability backing behind optical glass
                 drawOutline(outline = outline, color = frostedBackdrop)
                 // 1. Translucent optical body
                 drawOutline(outline = outline, brush = bodyGradient)
-                // 2. Subtle Material You / accent tint refraction
+                // 2. Subtle Material You / Dynamic Sky accent tint refraction
                 drawOutline(outline = outline, brush = tintGradient)
-                // 3. Upper surface light sheen
+                // 3. Upper surface light sheen + tilt-reactive translated highlight (0 shader allocs!)
                 drawOutline(outline = outline, brush = topSheen)
-                // 4. Interactive radial touch glow when pressed
+                if (tilt.x != 0f || tilt.y != 0f) {
+                    translate(left = tilt.x * size.width * 0.24f, top = tilt.y * size.height * 0.18f) {
+                        drawRect(brush = cachedTiltSheenBrush)
+                    }
+                }
+                // 4. Interactive radial touch glow when pressed (cached brush + alpha)
                 if (glow > 0.01f) {
-                    val glowBrush = Brush.radialGradient(
-                        colors = listOf(
-                            baseHighlight.copy(alpha = 0.18f * glow),
-                            Color.Transparent,
-                        ),
-                        center = Offset(size.width * 0.5f, size.height * 0.5f),
-                        radius = size.maxDimension * 0.72f,
-                    )
-                    drawOutline(outline = outline, brush = glowBrush)
+                    drawOutline(outline = outline, brush = cachedPressGlowBrush, alpha = glow)
                 }
-                // 5. Crisp directional specular rim border (uses cached brush when flat)
-                if (tilt.x == 0f && tilt.y == 0f && glow <= 0.01f) {
-                    drawOutline(outline = outline, brush = staticRimGradient, style = rimStroke)
-                } else {
-                    val shiftX = tilt.x * size.width * 0.36f
-                    val shiftY = tilt.y * size.height * 0.30f
-                    val dynamicRim = Brush.linearGradient(
-                        colorStops = arrayOf(
-                            0.0f to baseHighlight.copy(alpha = (rimTopAlpha + glow * 0.18f).coerceAtMost(1f)),
-                            0.38f to baseHighlight.copy(alpha = rimTopAlpha * 0.28f),
-                            0.72f to baseShadow.copy(alpha = if (isDark) 0.12f else 0.08f),
-                            1.0f to baseHighlight.copy(alpha = rimBottomAlpha + glow * 0.10f),
-                        ),
-                        start = Offset(
-                            x = shiftX.coerceIn(-size.width * 0.35f, size.width * 0.65f),
-                            y = shiftY.coerceIn(-size.height * 0.30f, size.height * 0.55f),
-                        ),
-                        end = Offset(size.width + shiftX * 0.6f, size.height + shiftY * 0.6f),
-                    )
-                    drawOutline(outline = outline, brush = dynamicRim, style = rimStroke)
-                }
+                // 5. Crisp directional specular rim border (cached brush -> 0 allocations!)
+                drawOutline(outline = outline, brush = staticRimGradient, style = rimStroke)
                 // 6. Weather-reactive micro-glints along upper glass edge
                 if (showRainGlints && size.width > 90f) {
                     val beadY = 2.5.dp.toPx()
-                    val beadPositions = floatArrayOf(0.18f, 0.44f, 0.76f)
-                    for (frac in beadPositions) {
+                    for (frac in RainBeadPositions) {
                         val bx = size.width * frac + tilt.x * 4.dp.toPx()
                         drawCircle(
                             color = Color(0xFFD8EEFF).copy(alpha = 0.24f),
@@ -331,41 +344,6 @@ fun Modifier.liquidGlass(
                 }
             }
         }
-}
-
-/**
- * Composable container implementing the `GlassEffectContainer` pattern:
- * groups multiple related Liquid Glass elements with consistent spacing.
- */
-@Composable
-fun LiquidGlassRowContainer(
-    modifier: Modifier = Modifier,
-    spacing: Dp = 10.dp,
-    verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
-    horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(spacing),
-    content: @Composable RowScope.() -> Unit,
-) {
-    Row(
-        modifier = modifier,
-        verticalAlignment = verticalAlignment,
-        horizontalArrangement = horizontalArrangement,
-        content = content,
-    )
-}
-
-@Composable
-fun LiquidGlassColumnContainer(
-    modifier: Modifier = Modifier,
-    spacing: Dp = 10.dp,
-    horizontalAlignment: Alignment.Horizontal = Alignment.Start,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = horizontalAlignment,
-        verticalArrangement = Arrangement.spacedBy(spacing),
-        content = content,
-    )
 }
 
 /**
@@ -393,28 +371,6 @@ fun LiquidGlassSurface(
             interactive = interactive,
             interactionSource = interactionSource,
         ),
-        content = content,
-    )
-}
-
-/**
- * Framed Liquid Glass icon badge used for home list view icons and recent apps.
- */
-@Composable
-fun LiquidGlassIconBadge(
-    enabled: Boolean,
-    modifier: Modifier = Modifier,
-    badgeSize: Dp = 42.dp,
-    shape: Shape = CircleShape,
-    content: @Composable BoxScope.() -> Unit,
-) {
-    LiquidGlassSurface(
-        shape = shape,
-        prominence = LiquidGlassProminence.SUBTLE,
-        enabled = enabled,
-        interactive = false,
-        contentAlignment = Alignment.Center,
-        modifier = modifier.size(badgeSize),
         content = content,
     )
 }

@@ -3,9 +3,11 @@ package com.zenith.launcher.ui.notes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,7 +23,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -29,12 +33,17 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,32 +51,70 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.zenith.launcher.model.QuickNote
+import com.zenith.launcher.ui.components.LiquidGlassDialog
+import com.zenith.launcher.ui.components.LiquidGlassDialogButton
+import com.zenith.launcher.ui.components.LiquidGlassProminence
+import com.zenith.launcher.ui.components.LiquidGlassSurface
+import com.zenith.launcher.ui.components.LiquidGlassTextField
+import com.zenith.launcher.ui.home.formatQuickNoteTimestamp
+import kotlinx.coroutines.launch
 
+/**
+ * Liquid Glass Quick Notes 2.0 screen:
+ * - Translucent over the animated live Weather backdrop
+ * - Every note displays its formatted creation date & time stamp
+ * - Supports Voice-to-Note mic button, Pin-to-Home star, inline Edit, and Undo snackbar
+ */
 @Composable
 fun QuickNotesScreen(
     notes: List<QuickNote>,
     liquidGlassEnabled: Boolean,
+    use24HourClock: Boolean,
     onAddNote: (String) -> Unit,
     onToggleNote: (String) -> Unit,
+    onEditNote: (String, String) -> Unit,
+    onTogglePinNote: (String) -> Unit,
     onDeleteNote: (String) -> Unit,
     onClearCompleted: () -> Unit,
+    onRestoreNotes: (List<QuickNote>) -> Unit,
+    onVoiceNoteClick: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val haptics = LocalHapticFeedback.current
-    var draft by remember { mutableStateOf("") }
-    val hasCompleted = notes.any { it.completed }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    var draft by rememberSaveable { mutableStateOf("") }
+    var editingNote by remember { mutableStateOf<QuickNote?>(null) }
+
+    val sortedNotes = remember(notes) {
+        notes.sortedWith(
+            compareBy<QuickNote> { it.completed }
+                .thenByDescending { it.pinned }
+                .thenByDescending { it.createdAtMillis }
+        )
+    }
+    val hasCompleted = remember(notes) { notes.any { it.completed } }
 
     fun submitDraft() {
         val trimmed = draft.trim()
@@ -78,174 +125,399 @@ fun QuickNotesScreen(
         }
     }
 
+    fun showUndoSnackbar(message: String, snapshotBefore: List<QuickNote>) {
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = snackbarHostState.showSnackbar(
+                message = message,
+                actionLabel = "Undo",
+                duration = SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                onRestoreNotes(snapshotBefore)
+            }
+        }
+    }
+
     Surface(
-        color = MaterialTheme.colorScheme.background.copy(alpha = 0.94f),
+        color = MaterialTheme.colorScheme.background.copy(alpha = if (liquidGlassEnabled) 0.72f else 0.94f),
         contentColor = MaterialTheme.colorScheme.onBackground,
         modifier = modifier.fillMaxSize(),
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .imePadding(),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 12.dp),
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Back",
-                    )
-                }
-                Text(
-                    text = "Quick Notes",
-                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Light),
-                    modifier = Modifier.weight(1f),
-                )
-                if (hasCompleted) {
-                    TextButton(onClick = onClearCompleted) {
-                        Text("Clear done")
+            Column(modifier = Modifier.fillMaxSize()) {
+                // Header
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                ) {
+                    IconButton(
+                        onClick = {
+                            keyboard?.hide()
+                            onBack()
+                        },
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back",
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Quick Notes",
+                            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Light),
+                        )
+                        val openCount = remember(notes) { notes.count { !it.completed } }
+                        if (notes.isNotEmpty()) {
+                            Text(
+                                text = "$openCount open · ${notes.size} total",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.56f),
+                            )
+                        }
+                    }
+                    if (hasCompleted) {
+                        TextButton(
+                            onClick = {
+                                val snapshot = notes
+                                onClearCompleted()
+                                showUndoSnackbar("Cleared completed notes", snapshot)
+                            },
+                        ) {
+                            Text("Clear done")
+                        }
                     }
                 }
-            }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 6.dp),
-            ) {
-                OutlinedTextField(
-                    value = draft,
-                    onValueChange = { draft = it },
-                    placeholder = { Text("Add a focus task or note…") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(18.dp),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { submitDraft() }),
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                FilledIconButton(
-                    onClick = { submitDraft() },
-                    enabled = draft.isNotBlank(),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = "Add note",
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            if (notes.isEmpty()) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
+                // Liquid Glass Input Bar + Voice Mic + Add Button
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier
-                        .weight(1f)
                         .fillMaxWidth()
-                        .padding(32.dp),
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
                 ) {
-                    Text(
-                        text = "Your scratchpad is clear",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.78f),
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "Notes added here stay calmly visible on your home screen.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.48f),
-                    )
-                }
-            } else {
-                LazyColumn(
-                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    items(notes, key = { it.id }) { note ->
-                        val checkColor by animateColorAsState(
-                            targetValue = if (note.completed) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onBackground.copy(alpha = 0.45f)
-                            },
-                            label = "quickNoteCheck",
-                        )
-                        val textColor by animateColorAsState(
-                            targetValue = MaterialTheme.colorScheme.onBackground.copy(
-                                alpha = if (note.completed) 0.40f else 0.92f,
-                            ),
-                            label = "quickNoteText",
-                        )
-
-                        val rowInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                        com.zenith.launcher.ui.components.LiquidGlassSurface(
-                            shape = RoundedCornerShape(18.dp),
-                            prominence = com.zenith.launcher.ui.components.LiquidGlassProminence.SUBTLE,
-                            enabled = liquidGlassEnabled,
-                            interactive = true,
-                            interactionSource = rowInteraction,
-                            contentAlignment = Alignment.CenterStart,
+                    LiquidGlassSurface(
+                        shape = RoundedCornerShape(22.dp),
+                        prominence = LiquidGlassProminence.REGULAR,
+                        enabled = liquidGlassEnabled,
+                        contentAlignment = Alignment.CenterStart,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(50.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .animateItem(
-                                    placementSpec = spring(
-                                        dampingRatio = Spring.DampingRatioNoBouncy,
-                                        stiffness = Spring.StiffnessMediumLow,
-                                    ),
-                                )
-                                .clickable(
-                                    interactionSource = rowInteraction,
-                                    indication = null,
-                                ) {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onToggleNote(note.id)
-                                },
+                                .padding(start = 16.dp, end = 6.dp),
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+                            Box(
+                                contentAlignment = Alignment.CenterStart,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                if (draft.isEmpty()) {
+                                    Text(
+                                        text = "Add a focus task or note…",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.46f),
+                                    )
+                                }
+                                BasicTextField(
+                                    value = draft,
+                                    onValueChange = { draft = it },
+                                    singleLine = true,
+                                    textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                    ),
+                                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                    keyboardActions = KeyboardActions(onDone = { submitDraft() }),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onVoiceNoteClick()
+                                },
+                                modifier = Modifier.size(38.dp),
                             ) {
                                 Icon(
-                                    imageVector = if (note.completed) {
-                                        Icons.Rounded.CheckCircle
-                                    } else {
-                                        Icons.Rounded.RadioButtonUnchecked
-                                    },
-                                    contentDescription = null,
-                                    tint = checkColor,
-                                    modifier = Modifier.size(21.dp),
+                                    imageVector = Icons.Rounded.Mic,
+                                    contentDescription = "Dictate note by voice",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp),
                                 )
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Text(
-                                    text = note.text,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    textDecoration = if (note.completed) TextDecoration.LineThrough else null,
-                                    color = textColor,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                IconButton(onClick = { onDeleteNote(note.id) }) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = "Delete note",
-                                        tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.48f),
-                                        modifier = Modifier.size(18.dp),
-                                    )
+                            }
+                        }
+                    }
+
+                    val canSubmit = draft.isNotBlank()
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(50.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (canSubmit) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onBackground.copy(alpha = 0.10f)
+                                },
+                            )
+                            .clickable(enabled = canSubmit) { submitDraft() },
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = "Add note",
+                            tint = if (canSubmit) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onBackground.copy(alpha = 0.35f)
+                            },
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                if (sortedNotes.isEmpty()) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(32.dp),
+                    ) {
+                        Text(
+                            text = "Your scratchpad is clear",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.80f),
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Notes are stamped with date & time and pinned notes stay at the top of your Home card.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.54f),
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 72.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        items(
+                            items = sortedNotes,
+                            key = { it.id },
+                            contentType = { "quick_note" },
+                        ) { note ->
+                            val checkColor by animateColorAsState(
+                                targetValue = if (note.completed) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onBackground.copy(alpha = 0.48f)
+                                },
+                                label = "quickNoteCheck",
+                            )
+                            val textColor by animateColorAsState(
+                                targetValue = MaterialTheme.colorScheme.onBackground.copy(
+                                    alpha = if (note.completed) 0.42f else 0.94f,
+                                ),
+                                label = "quickNoteText",
+                            )
+                            val timestampLabel = remember(note.createdAtMillis, use24HourClock) {
+                                formatQuickNoteTimestamp(note.createdAtMillis, use24HourClock)
+                            }
+                            val rowInteraction = remember(note.id) { MutableInteractionSource() }
+
+                            LiquidGlassSurface(
+                                shape = RoundedCornerShape(18.dp),
+                                prominence = if (note.pinned && !note.completed) {
+                                    LiquidGlassProminence.REGULAR
+                                } else {
+                                    LiquidGlassProminence.SUBTLE
+                                },
+                                tint = if (note.pinned && !note.completed) MaterialTheme.colorScheme.primary else null,
+                                enabled = liquidGlassEnabled,
+                                interactive = true,
+                                interactionSource = rowInteraction,
+                                contentAlignment = Alignment.CenterStart,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .animateItem(
+                                        placementSpec = spring(
+                                            dampingRatio = Spring.DampingRatioNoBouncy,
+                                            stiffness = Spring.StiffnessMediumLow,
+                                        ),
+                                    ),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 6.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(CircleShape)
+                                            .semantics {
+                                                contentDescription = if (note.completed) {
+                                                    "Mark ${note.text} incomplete"
+                                                } else {
+                                                    "Mark ${note.text} complete"
+                                                }
+                                            }
+                                            .clickable(role = Role.Checkbox) {
+                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onToggleNote(note.id)
+                                            },
+                                    ) {
+                                        Icon(
+                                            imageVector = if (note.completed) {
+                                                Icons.Rounded.CheckCircle
+                                            } else {
+                                                Icons.Rounded.RadioButtonUnchecked
+                                            },
+                                            contentDescription = null,
+                                            tint = checkColor,
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                    }
+
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable { editingNote = note }
+                                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                                    ) {
+                                        Text(
+                                            text = note.text,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = if (note.pinned && !note.completed) FontWeight.Medium else FontWeight.Normal,
+                                            textDecoration = if (note.completed) TextDecoration.LineThrough else null,
+                                            color = textColor,
+                                        )
+                                        if (timestampLabel.isNotEmpty()) {
+                                            Spacer(modifier = Modifier.height(2.dp))
+                                            Text(
+                                                text = if (note.pinned && !note.completed) {
+                                                    "Pinned · $timestampLabel"
+                                                } else {
+                                                    timestampLabel
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (note.pinned && !note.completed) {
+                                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.86f)
+                                                } else {
+                                                    MaterialTheme.colorScheme.onBackground.copy(alpha = 0.50f)
+                                                },
+                                            )
+                                        }
+                                    }
+
+                                    IconButton(
+                                        onClick = {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onTogglePinNote(note.id)
+                                        },
+                                        modifier = Modifier.size(38.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.PushPin,
+                                            contentDescription = if (note.pinned) "Unpin note" else "Pin note to top",
+                                            tint = if (note.pinned) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onBackground.copy(alpha = 0.38f)
+                                            },
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+
+                                    IconButton(
+                                        onClick = {
+                                            val snapshot = notes
+                                            onDeleteNote(note.id)
+                                            showUndoSnackbar("Note deleted", snapshot)
+                                        },
+                                        modifier = Modifier.size(38.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = "Delete note",
+                                            tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.48f),
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
+
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            )
+        }
+    }
+
+    editingNote?.let { target ->
+        var editedText by remember(target.id) { mutableStateOf(target.text) }
+        LiquidGlassDialog(
+            title = "Edit Note",
+            subtitle = formatQuickNoteTimestamp(target.createdAtMillis, use24HourClock)
+                .takeIf { it.isNotEmpty() }
+                ?.let { "Created $it" },
+            icon = Icons.Rounded.Edit,
+            liquidGlassEnabled = liquidGlassEnabled,
+            onDismissRequest = { editingNote = null },
+            actions = {
+                LiquidGlassDialogButton(label = "Cancel", onClick = { editingNote = null })
+                LiquidGlassDialogButton(
+                    label = "Save",
+                    primary = true,
+                    enabled = editedText.isNotBlank(),
+                    onClick = {
+                        onEditNote(target.id, editedText.trim())
+                        editingNote = null
+                    },
+                )
+            },
+        ) {
+            LiquidGlassTextField(
+                value = editedText,
+                onValueChange = { editedText = it },
+                label = "Note",
+                singleLine = false,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        if (editedText.isNotBlank()) {
+                            onEditNote(target.id, editedText.trim())
+                            editingNote = null
+                        }
+                    },
+                ),
+            )
         }
     }
 }

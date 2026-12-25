@@ -84,6 +84,7 @@ fun NowPlayingGlassPill(
     modifier: Modifier = Modifier,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var isScrubbing by remember { mutableStateOf(false) }
     var progress by remember(media.title, media.positionMs, media.durationMs, media.isPlaying) {
         mutableFloatStateOf(
             ZenithUxMath.computePlaybackProgress(
@@ -99,13 +100,15 @@ fun NowPlayingGlassPill(
     LaunchedEffect(media.isPlaying, media.durationMs, media.positionMs, media.positionUpdatedAtMs) {
         if (!media.isPlaying || media.durationMs <= 0L) return@LaunchedEffect
         while (true) {
-            progress = ZenithUxMath.computePlaybackProgress(
-                positionMs = media.positionMs,
-                durationMs = media.durationMs,
-                updatedAtMs = media.positionUpdatedAtMs,
-                nowMs = SystemClock.elapsedRealtime(),
-                isPlaying = true,
-            )
+            if (!isScrubbing) {
+                progress = ZenithUxMath.computePlaybackProgress(
+                    positionMs = media.positionMs,
+                    durationMs = media.durationMs,
+                    updatedAtMs = media.positionUpdatedAtMs,
+                    nowMs = SystemClock.elapsedRealtime(),
+                    isPlaying = true,
+                )
+            }
             delay(500L)
         }
     }
@@ -144,7 +147,7 @@ fun NowPlayingGlassPill(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 10.dp, end = 6.dp, top = if (expanded) 10.dp else 5.dp, bottom = if (expanded) 6.dp else 5.dp),
+                    .padding(start = 10.dp, end = 6.dp, top = if (expanded) 10.dp else 4.dp, bottom = if (expanded) 6.dp else 4.dp),
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
@@ -194,32 +197,32 @@ fun NowPlayingGlassPill(
                 if (media.isPlaying) {
                     LiveEqualizerBars(
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(end = 6.dp),
+                        modifier = Modifier.padding(end = 4.dp),
                     )
                 }
 
                 if (!expanded) {
                     IconButton(
                         onClick = onTogglePlayPause,
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier.size(40.dp),
                     ) {
                         Icon(
                             imageVector = if (media.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = if (media.isPlaying) "Pause" else "Play",
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(22.dp),
                         )
                     }
                 }
                 IconButton(
                     onClick = { expanded = !expanded },
-                    modifier = Modifier.size(28.dp),
+                    modifier = Modifier.size(36.dp),
                 ) {
                     Icon(
                         imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
                         contentDescription = if (expanded) "Collapse player" else "Expand player",
                         tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.68f),
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             }
@@ -233,16 +236,25 @@ fun NowPlayingGlassPill(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {},
+                        )
                         .padding(horizontal = 14.dp, vertical = 4.dp),
                 ) {
                     if (media.durationMs > 0L) {
                         Slider(
                             value = progress,
-                            onValueChange = { progress = it },
+                            onValueChange = {
+                                isScrubbing = true
+                                progress = it
+                            },
                             onValueChangeFinished = {
+                                isScrubbing = false
                                 ZenithNotificationListenerService.seekTo((progress * media.durationMs).toLong())
                             },
-                            modifier = Modifier.height(26.dp),
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
                     Row(
@@ -258,7 +270,7 @@ fun NowPlayingGlassPill(
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.primary)
                                 .reactiveGlassTouch(pressedScale = 0.90f, glowColor = Color.White)
@@ -307,38 +319,55 @@ private fun LiveEqualizerBars(
     modifier: Modifier = Modifier,
 ) {
     val transition = rememberInfiniteTransition(label = "eqBars")
-    val h1 by transition.animateFloat(
+    val h1 = transition.animateFloat(
         initialValue = 0.30f,
         targetValue = 1.0f,
         animationSpec = infiniteRepeatable(tween(420, easing = LinearEasing), RepeatMode.Reverse),
         label = "eq1",
     )
-    val h2 by transition.animateFloat(
+    val h2 = transition.animateFloat(
         initialValue = 0.90f,
         targetValue = 0.25f,
         animationSpec = infiniteRepeatable(tween(360, easing = LinearEasing), RepeatMode.Reverse),
         label = "eq2",
     )
-    val h3 by transition.animateFloat(
+    val h3 = transition.animateFloat(
         initialValue = 0.45f,
         targetValue = 0.95f,
         animationSpec = infiniteRepeatable(tween(510, easing = LinearEasing), RepeatMode.Reverse),
         label = "eq3",
     )
 
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-        modifier = modifier.height(14.dp),
+    // Draw-phase Canvas -> zero recompositions and zero layout passes at 120Hz!
+    androidx.compose.foundation.Canvas(
+        modifier = modifier.size(width = 12.dp, height = 14.dp),
     ) {
-        listOf(h1, h2, h3).forEach { frac ->
-            Box(
-                modifier = Modifier
-                    .width(2.5.dp)
-                    .height((14f * frac).dp.coerceAtLeast(3.dp))
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(color),
-            )
-        }
+        val barW = 2.5.dp.toPx()
+        val gap = 2.dp.toPx()
+        val corner = androidx.compose.ui.geometry.CornerRadius(barW / 2f, barW / 2f)
+        val minH = 3.dp.toPx()
+
+        val f1 = (size.height * h1.value).coerceAtLeast(minH)
+        val f2 = (size.height * h2.value).coerceAtLeast(minH)
+        val f3 = (size.height * h3.value).coerceAtLeast(minH)
+
+        drawRoundRect(
+            color = color,
+            topLeft = androidx.compose.ui.geometry.Offset(0f, (size.height - f1) / 2f),
+            size = androidx.compose.ui.geometry.Size(barW, f1),
+            cornerRadius = corner,
+        )
+        drawRoundRect(
+            color = color,
+            topLeft = androidx.compose.ui.geometry.Offset(barW + gap, (size.height - f2) / 2f),
+            size = androidx.compose.ui.geometry.Size(barW, f2),
+            cornerRadius = corner,
+        )
+        drawRoundRect(
+            color = color,
+            topLeft = androidx.compose.ui.geometry.Offset((barW + gap) * 2f, (size.height - f3) / 2f),
+            size = androidx.compose.ui.geometry.Size(barW, f3),
+            cornerRadius = corner,
+        )
     }
 }

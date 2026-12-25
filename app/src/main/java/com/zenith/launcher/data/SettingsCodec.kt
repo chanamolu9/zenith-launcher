@@ -58,6 +58,7 @@ object SettingsCodec {
                 if (note.completed) "1" else "0",
                 note.createdAtMillis.toString(),
                 escape(note.text),
+                if (note.pinned) "1" else "0",
             ).joinToString(FIELD_SEP.toString())
         }
 
@@ -66,17 +67,19 @@ object SettingsCodec {
         val notes = mutableListOf<QuickNote>()
         for (record in splitUnescaped(encoded, RECORD_SEP)) {
             val parts = splitUnescaped(record, FIELD_SEP)
-            if (parts.size == 4) {
+            if (parts.size >= 4) {
                 val id = unescape(parts[0])
                 val completed = parts[1] == "1"
                 val createdAt = parts[2].toLongOrNull() ?: 0L
                 val text = unescape(parts[3])
+                val pinned = parts.getOrNull(4) == "1"
                 if (id.isNotEmpty() && text.isNotEmpty()) {
                     notes += QuickNote(
                         id = id,
                         text = text,
                         completed = completed,
                         createdAtMillis = createdAt,
+                        pinned = pinned,
                     )
                 }
             }

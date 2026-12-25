@@ -54,6 +54,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -179,6 +180,17 @@ fun DraggableHomeGrid(
         }
     }
 
+    LaunchedEffect(hoverCandidateKey, draggingKey) {
+        val candidate = hoverCandidateKey
+        val active = draggingKey
+        if (candidate == null || active == null || candidate == active) return@LaunchedEffect
+        kotlinx.coroutines.delay(340L)
+        if (hoverCandidateKey == candidate && draggingKey == active && armedMergeTargetKey != candidate) {
+            armedMergeTargetKey = candidate
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        }
+    }
+
     val mergeTargetItem = armedMergeTargetKey?.let { key ->
         localItems.firstOrNull { it.stableKey == key }
     }
@@ -189,13 +201,16 @@ fun DraggableHomeGrid(
             .onSizeChanged { gridWidthPx = it.width.coerceAtLeast(1) },
     ) {
         val compact = columns >= 4
-        val metrics = remember(maxHeight, targetRows, compact, labelFontSize, verticalSpacingDp) {
+        val fontScale = LocalDensity.current.fontScale
+        val metrics = remember(maxHeight, targetRows, compact, labelFontSize, verticalSpacingDp, fontScale, showIcons) {
             com.zenith.launcher.model.computeAdaptiveGridMetrics(
                 availableHeightDp = maxHeight.value,
                 targetRows = targetRows,
                 compact = compact,
                 labelFontSize = labelFontSize,
                 preferredGapDp = verticalSpacingDp.toFloat(),
+                fontScale = fontScale,
+                showIcons = showIcons,
             )
         }
 
@@ -587,14 +602,42 @@ private fun EdgeTransferBadge(
 }
 
 @Composable
-fun UnreadGlassDot(modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier
-            .size(10.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primary)
-            .border(1.5.dp, Color.White.copy(alpha = 0.85f), CircleShape),
-    )
+fun UnreadGlassDot(
+    modifier: Modifier = Modifier,
+    count: Int = 0,
+) {
+    val showCount = com.zenith.launcher.ui.components.LocalShowUnreadBadgeCount.current && count > 0
+    if (showCount) {
+        val badgeText = if (count > 99) "99+" else count.toString()
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = modifier
+                .clip(RoundedCornerShape(999.dp))
+                .background(MaterialTheme.colorScheme.primary)
+                .border(1.2.dp, Color.White.copy(alpha = 0.88f), RoundedCornerShape(999.dp))
+                .padding(horizontal = if (badgeText.length == 1) 4.5.dp else 5.dp, vertical = 1.dp),
+        ) {
+            Text(
+                text = badgeText,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 9.sp,
+                    lineHeight = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = MaterialTheme.colorScheme.onPrimary,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    } else {
+        Box(
+            modifier = modifier
+                .size(10.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary)
+                .border(1.5.dp, Color.White.copy(alpha = 0.85f), CircleShape),
+        )
+    }
 }
 
 @Composable
@@ -614,6 +657,7 @@ private fun DraggableGridAppCell(
     val interactionSource = remember { MutableInteractionSource() }
     val latestCoords = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
     val iconSize = iconSizeDp.dp
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.45f
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -644,6 +688,7 @@ private fun DraggableGridAppCell(
                 )
                 if (unreadCount > 0) {
                     UnreadGlassDot(
+                        count = unreadCount,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .offset(x = 2.dp, y = (-2).dp),
@@ -659,11 +704,15 @@ private fun DraggableGridAppCell(
                 fontSize = labelFontSize.gridLabelSp(compact).sp,
                 lineHeight = labelFontSize.gridLineHeightSp(compact).sp,
                 fontWeight = FontWeight.SemiBold,
-                shadow = Shadow(
-                    color = Color.Black.copy(alpha = 0.65f),
-                    offset = Offset(0f, 1f),
-                    blurRadius = 2.5f,
-                ),
+                shadow = if (isDark) {
+                    Shadow(
+                        color = Color.Black.copy(alpha = 0.65f),
+                        offset = Offset(0f, 1f),
+                        blurRadius = 2.5f,
+                    )
+                } else {
+                    null
+                },
             ),
             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.98f),
             textAlign = TextAlign.Center,

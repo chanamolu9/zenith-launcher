@@ -9,12 +9,12 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -45,12 +45,23 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Shop
+import androidx.compose.material.icons.rounded.Sms
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ViewCarousel
+import androidx.compose.material.icons.rounded.WorkOutline
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -70,16 +81,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -88,19 +106,31 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.zenith.launcher.data.SpotlightContact
 import com.zenith.launcher.model.AppInfo
+import com.zenith.launcher.model.GlassIconStyle
+import com.zenith.launcher.model.QuickNote
+import com.zenith.launcher.service.ActiveNotificationItem
 import com.zenith.launcher.service.ZenithNotificationListenerService
 import com.zenith.launcher.ui.LauncherUiState
 import com.zenith.launcher.ui.components.AppIconView
+import com.zenith.launcher.ui.components.LiquidGlassProminence
+import com.zenith.launcher.ui.components.LiquidGlassSurface
 import com.zenith.launcher.ui.components.reactiveGlassTouch
 import com.zenith.launcher.ui.components.springPressScale
 import com.zenith.launcher.ui.components.toAndroidRect
 import com.zenith.launcher.util.FuzzyMatchResult
 import com.zenith.launcher.util.FuzzyMatcher
+import com.zenith.launcher.util.SpotlightSettingShortcut
 import com.zenith.launcher.util.ZenithUxMath
 import kotlinx.coroutines.launch
 import kotlin.math.abs
-import kotlin.math.exp
+
+private enum class DrawerProfileFilter(val label: String) {
+    ALL("All"),
+    PERSONAL("Personal"),
+    WORK("Work"),
+}
 
 @Composable
 fun AppDrawerScreen(
@@ -114,6 +144,15 @@ fun AppDrawerScreen(
     onWebSearch: (String) -> Unit,
     onPlayStoreSearch: (String) -> Unit,
     onCopySpotlightAnswer: (String) -> Unit,
+    onCallContact: (String) -> Unit = {},
+    onSmsContact: (String) -> Unit = {},
+    onWhatsAppContact: (String) -> Unit = {},
+    onOpenQuickNotes: () -> Unit = {},
+    onOpenSettingsSubmenu: (String) -> Unit = {},
+    onOpenReplyAssistant: () -> Unit = {},
+    onOpenNotification: (ActiveNotificationItem) -> Unit = { item ->
+        ZenithNotificationListenerService.openNotification(item.key)
+    },
     onClearFocusMode: () -> Unit,
     onGeminiClick: () -> Unit = {},
     onVoiceSearchClick: () -> Unit,
@@ -127,15 +166,46 @@ fun AppDrawerScreen(
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     val haptics = LocalHapticFeedback.current
-    val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
+    @Suppress("DEPRECATION")
+    val clipboardManager = LocalClipboardManager.current
     val dismissThresholdPx = with(LocalDensity.current) { 72.dp.toPx() }
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
     var scrubbingIndex by remember { mutableIntStateOf(-1) }
     var scrubbingLetter by remember { mutableStateOf<Char?>(null) }
     var headerDragY by remember { mutableFloatStateOf(0f) }
     var showNotifInbox by remember { mutableStateOf(false) }
+    var profileFilter by remember { mutableStateOf(DrawerProfileFilter.ALL) }
+
+    val showProfileFilterRow = uiState.searchQuery.isBlank() &&
+        uiState.hasWorkProfileApps &&
+        uiState.settings.showWorkProfileApps
+
+    val filteredDrawerResults = remember(uiState.drawerResults, profileFilter, showProfileFilterRow) {
+        if (!showProfileFilterRow || profileFilter == DrawerProfileFilter.ALL) {
+            uiState.drawerResults
+        } else if (profileFilter == DrawerProfileFilter.WORK) {
+            uiState.drawerResults.filter { it.app.isWorkProfile }
+        } else {
+            uiState.drawerResults.filterNot { it.app.isWorkProfile }
+        }
+    }
+
+    val effectiveSections = remember(filteredDrawerResults, uiState.searchQuery) {
+        if (uiState.searchQuery.isNotBlank()) {
+            emptyList<Char>() to emptyMap<Char, Int>()
+        } else {
+            val map = linkedMapOf<Char, Int>()
+            filteredDrawerResults.forEachIndexed { idx, m ->
+                val sec = FuzzyMatcher.sectionForLabel(m.app.displayLabel)
+                if (sec !in map) map[sec] = idx
+            }
+            map.keys.toList() to map
+        }
+    }
 
     val showNotifPill = uiState.searchQuery.isBlank() && uiState.activeNotifications.isNotEmpty()
+    val showAssistantTile = uiState.searchQuery.isBlank()
     val showFocusBanner = uiState.searchQuery.isBlank() &&
         uiState.settings.activeFocusMode != com.zenith.launcher.model.FocusMode.STANDARD
     val showRecentsStrip = uiState.searchQuery.isBlank() &&
@@ -143,15 +213,23 @@ fun AppDrawerScreen(
         uiState.recentApps.isNotEmpty()
     val showSpotlightCard = uiState.spotlightAnswer != null
     val headerItemsOffset = (if (showNotifPill) 1 else 0) +
+        (if (showAssistantTile) 1 else 0) +
+        (if (showProfileFilterRow) 1 else 0) +
         (if (showFocusBanner) 1 else 0) +
-        (if (showRecentsStrip) 1 else 0) +
-        (if (showSpotlightCard) 1 else 0)
+        (if (showSpotlightCard) 1 else 0) +
+        (if (showRecentsStrip) 1 else 0)
 
     LaunchedEffect(uiState.focusSearchOnDrawerOpen) {
         if (uiState.focusSearchOnDrawerOpen) {
             focusRequester.requestFocus()
             keyboardController?.show()
         }
+    }
+
+    val effectiveIconStyle = if (uiState.settings.liquidGlassEnabled) {
+        uiState.settings.glassIconStyle
+    } else {
+        GlassIconStyle.STANDARD
     }
 
     val drawerScrimAlpha = if (hasWeatherBackdrop) 0.34f else 0.94f
@@ -200,10 +278,10 @@ fun AppDrawerScreen(
                     )
                 }
 
-                // Clean Liquid Glass search bar + Gemini AI + Voice Mic + Settings button
+                // Liquid Glass Universal Spotlight Search Bar + Gemini + Voice Mic + Settings
                 DrawerSearchBar(
                     query = uiState.searchQuery,
-                    resultCount = uiState.drawerResults.size,
+                    resultCount = filteredDrawerResults.size,
                     liquidGlassEnabled = uiState.settings.liquidGlassEnabled,
                     focusRequester = focusRequester,
                     onQueryChange = onSearchQueryChange,
@@ -227,13 +305,15 @@ fun AppDrawerScreen(
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
                 )
 
-                // App list + Spotlight Instant Answer + Web/Play Store fallback + Wave A-Z Scrubber
+                // App list + Universal Spotlight Results + Wave A-Z Scrubber
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    val hasAnyContent = uiState.drawerResults.isNotEmpty() ||
+                    val hasAnySearchHit = filteredDrawerResults.isNotEmpty() ||
                         uiState.spotlightAnswer != null ||
-                        uiState.searchQuery.isNotBlank()
+                        uiState.spotlightContacts.isNotEmpty() ||
+                        uiState.spotlightNotes.isNotEmpty() ||
+                        uiState.spotlightSettings.isNotEmpty()
 
-                    if (!hasAnyContent) {
+                    if (!hasAnySearchHit && uiState.searchQuery.isBlank()) {
                         EmptySearchState(
                             query = uiState.searchQuery,
                             isLoading = uiState.isLoadingApps,
@@ -244,7 +324,7 @@ fun AppDrawerScreen(
                             state = listState,
                             contentPadding = PaddingValues(
                                 start = 18.dp,
-                                end = if (uiState.alphabetSections.isNotEmpty()) 44.dp else 18.dp,
+                                end = if (effectiveSections.first.size > 3) 44.dp else 18.dp,
                                 top = 4.dp,
                                 bottom = 36.dp,
                             ),
@@ -253,14 +333,14 @@ fun AppDrawerScreen(
                         ) {
                             if (showNotifPill) {
                                 item(key = "notif_inbox_pill") {
-                                    com.zenith.launcher.ui.components.LiquidGlassSurface(
+                                    LiquidGlassSurface(
                                         shape = RoundedCornerShape(16.dp),
-                                        prominence = com.zenith.launcher.ui.components.LiquidGlassProminence.SUBTLE,
+                                        prominence = LiquidGlassProminence.SUBTLE,
                                         tint = MaterialTheme.colorScheme.primary,
                                         enabled = uiState.settings.liquidGlassEnabled,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(bottom = 10.dp)
+                                            .padding(bottom = 8.dp)
                                             .clip(RoundedCornerShape(16.dp))
                                             .reactiveGlassTouch(pressedScale = 0.97f, glowColor = MaterialTheme.colorScheme.primary)
                                             .clickable { showNotifInbox = true },
@@ -297,11 +377,89 @@ fun AppDrawerScreen(
                                 }
                             }
 
+                            // 1-tap "Polish / Draft from Screenshot or Text" shortcut tile
+                            if (showAssistantTile) {
+                                item(key = "polish_assistant_tile") {
+                                    LiquidGlassSurface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        prominence = LiquidGlassProminence.SUBTLE,
+                                        enabled = uiState.settings.liquidGlassEnabled,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(bottom = 8.dp)
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .clickable {
+                                                keyboardController?.hide()
+                                                onOpenReplyAssistant()
+                                            },
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 14.dp, vertical = 9.dp),
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.AutoFixHigh,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text(
+                                                    text = "Polish / Draft Reply Assistant",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.90f),
+                                                )
+                                            }
+                                            Text(
+                                                text = "Open ›",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Personal / Work Profile switcher chips (shown automatically when Work Profile apps exist)
+                            if (showProfileFilterRow) {
+                                item(key = "work_profile_filter") {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(bottom = 8.dp),
+                                    ) {
+                                        DrawerProfileFilter.entries.forEach { tab ->
+                                            FilterChip(
+                                                selected = profileFilter == tab,
+                                                onClick = { profileFilter = tab },
+                                                label = { Text(tab.label) },
+                                                leadingIcon = if (tab == DrawerProfileFilter.WORK) {
+                                                    {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.WorkOutline,
+                                                            contentDescription = null,
+                                                            modifier = Modifier.size(15.dp),
+                                                        )
+                                                    }
+                                                } else null,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
                             if (showFocusBanner) {
                                 item(key = "focus_banner") {
-                                    com.zenith.launcher.ui.components.LiquidGlassSurface(
+                                    LiquidGlassSurface(
                                         shape = RoundedCornerShape(16.dp),
-                                        prominence = com.zenith.launcher.ui.components.LiquidGlassProminence.SUBTLE,
+                                        prominence = LiquidGlassProminence.SUBTLE,
                                         tint = MaterialTheme.colorScheme.primary,
                                         enabled = uiState.settings.liquidGlassEnabled,
                                         modifier = Modifier
@@ -338,9 +496,7 @@ fun AppDrawerScreen(
                                         answer = uiState.spotlightAnswer,
                                         liquidGlassEnabled = uiState.settings.liquidGlassEnabled,
                                         onClick = {
-                                            clipboardManager.setText(
-                                                androidx.compose.ui.text.AnnotatedString(uiState.spotlightAnswer.copyText)
-                                            )
+                                            clipboardManager.setText(AnnotatedString(uiState.spotlightAnswer.copyText))
                                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             onCopySpotlightAnswer(uiState.spotlightAnswer.copyText)
                                         },
@@ -354,6 +510,7 @@ fun AppDrawerScreen(
                                     RecentAppsSwitcherStrip(
                                         recentApps = uiState.recentApps,
                                         liquidGlassEnabled = uiState.settings.liquidGlassEnabled,
+                                        glassIconStyle = effectiveIconStyle,
                                         loadAppIcon = loadAppIcon,
                                         onAppClick = { app, bounds ->
                                             keyboardController?.hide()
@@ -373,13 +530,104 @@ fun AppDrawerScreen(
                                 }
                             }
 
+                            // Universal Spotlight 2.0: Contacts Hits (1-tap Call / SMS / WhatsApp)
+                            if (uiState.spotlightContacts.isNotEmpty()) {
+                                item(key = "spotlight_contacts_hdr") {
+                                    Text(
+                                        text = "CONTACTS",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        letterSpacing = 1.sp,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(start = 6.dp, top = 6.dp, bottom = 4.dp),
+                                    )
+                                }
+                                items(
+                                    items = uiState.spotlightContacts,
+                                    key = { "contact_${it.id}" },
+                                    contentType = { "spotlight_contact" },
+                                ) { contact ->
+                                    SpotlightContactRow(
+                                        contact = contact,
+                                        liquidGlassEnabled = uiState.settings.liquidGlassEnabled,
+                                        onCall = {
+                                            keyboardController?.hide()
+                                            onCallContact(contact.phoneNumber)
+                                        },
+                                        onSms = {
+                                            keyboardController?.hide()
+                                            onSmsContact(contact.phoneNumber)
+                                        },
+                                        onWhatsApp = {
+                                            keyboardController?.hide()
+                                            onWhatsAppContact(contact.phoneNumber)
+                                        },
+                                    )
+                                }
+                            }
+
+                            // Universal Spotlight 2.0: Quick Notes Hits
+                            if (uiState.spotlightNotes.isNotEmpty()) {
+                                item(key = "spotlight_notes_hdr") {
+                                    Text(
+                                        text = "QUICK NOTES",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        letterSpacing = 1.sp,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(start = 6.dp, top = 8.dp, bottom = 4.dp),
+                                    )
+                                }
+                                items(
+                                    items = uiState.spotlightNotes,
+                                    key = { "note_hit_${it.id}" },
+                                    contentType = { "spotlight_note" },
+                                ) { note ->
+                                    SpotlightNoteRow(
+                                        note = note,
+                                        liquidGlassEnabled = uiState.settings.liquidGlassEnabled,
+                                        onClick = {
+                                            keyboardController?.hide()
+                                            onOpenQuickNotes()
+                                        },
+                                    )
+                                }
+                            }
+
+                            // Universal Spotlight 2.0: Settings Shortcuts
+                            if (uiState.spotlightSettings.isNotEmpty()) {
+                                item(key = "spotlight_settings_hdr") {
+                                    Text(
+                                        text = "SETTINGS SHORTCUTS",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        letterSpacing = 1.sp,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(start = 6.dp, top = 8.dp, bottom = 4.dp),
+                                    )
+                                }
+                                items(
+                                    items = uiState.spotlightSettings,
+                                    key = { "setting_hit_${it.submenuKey}" },
+                                    contentType = { "spotlight_setting" },
+                                ) { shortcut ->
+                                    SpotlightSettingRow(
+                                        shortcut = shortcut,
+                                        liquidGlassEnabled = uiState.settings.liquidGlassEnabled,
+                                        onClick = {
+                                            keyboardController?.hide()
+                                            onOpenSettingsSubmenu(shortcut.submenuKey)
+                                        },
+                                    )
+                                }
+                            }
+
+                            // App Results
                             itemsIndexed(
-                                items = uiState.drawerResults,
+                                items = filteredDrawerResults,
                                 key = { _, result -> result.app.componentKey },
+                                contentType = { _, _ -> "drawer_app" },
                             ) { index, match ->
                                 val showSectionHeader = uiState.searchQuery.isBlank() &&
                                     (index == 0 || FuzzyMatcher.sectionForLabel(match.app.displayLabel) !=
-                                        FuzzyMatcher.sectionForLabel(uiState.drawerResults[index - 1].app.displayLabel))
+                                        FuzzyMatcher.sectionForLabel(filteredDrawerResults[index - 1].app.displayLabel))
 
                                 Column(
                                     modifier = Modifier.animateItem(
@@ -406,7 +654,8 @@ fun AppDrawerScreen(
                                     DrawerAppRow(
                                         match = match,
                                         showIcon = uiState.settings.showDrawerIcons,
-                                        liquidGlassEnabled = uiState.settings.liquidGlassEnabled,
+                                        isDark = isDark,
+                                        glassIconStyle = effectiveIconStyle,
                                         labelFontSize = uiState.settings.appLabelFontSize,
                                         unreadCount = uiState.unreadCounts[match.app.packageName] ?: 0,
                                         loadAppIcon = loadAppIcon,
@@ -419,6 +668,17 @@ fun AppDrawerScreen(
                                             keyboardController?.hide()
                                             onAppLongClick(match.app)
                                         },
+                                    )
+                                }
+                            }
+
+                            // Inline empty hint when query yielded zero local hits
+                            if (uiState.searchQuery.isNotBlank() && !hasAnySearchHit) {
+                                item(key = "no_local_matches") {
+                                    EmptySearchState(
+                                        query = uiState.searchQuery.trim(),
+                                        isLoading = uiState.isLoadingApps,
+                                        modifier = Modifier.fillMaxWidth(),
                                     )
                                 }
                             }
@@ -443,18 +703,18 @@ fun AppDrawerScreen(
                             }
                         }
 
-                        // Niagara-inspired Wave Alphabet Fast-Scroller
-                        if (uiState.alphabetSections.size > 3) {
+                        // Niagara-inspired Wave Alphabet Fast-Scroller (unified pointer handler, zero idle animations)
+                        if (effectiveSections.first.size > 3) {
                             WaveAlphabetScroller(
-                                sections = uiState.alphabetSections,
+                                sections = effectiveSections.first,
                                 activeIndex = scrubbingIndex,
                                 onSelectIndex = { idx ->
-                                    if (idx != scrubbingIndex) {
+                                    if (idx != scrubbingIndex && idx in effectiveSections.first.indices) {
                                         scrubbingIndex = idx
-                                        val letter = uiState.alphabetSections[idx]
+                                        val letter = effectiveSections.first[idx]
                                         scrubbingLetter = letter
                                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        val targetIndex = uiState.sectionStartIndex[letter]
+                                        val targetIndex = effectiveSections.second[letter]
                                         if (targetIndex != null) {
                                             coroutineScope.launch {
                                                 listState.scrollToItem(targetIndex + headerItemsOffset)
@@ -481,9 +741,9 @@ fun AppDrawerScreen(
                         exit = fadeOut() + scaleOut(targetScale = 0.8f),
                         modifier = Modifier.align(Alignment.Center),
                     ) {
-                        com.zenith.launcher.ui.components.LiquidGlassSurface(
+                        LiquidGlassSurface(
                             shape = CircleShape,
-                            prominence = com.zenith.launcher.ui.components.LiquidGlassProminence.PROMINENT,
+                            prominence = LiquidGlassProminence.PROMINENT,
                             tint = MaterialTheme.colorScheme.primary,
                             enabled = uiState.settings.liquidGlassEnabled,
                             modifier = Modifier.size(80.dp),
@@ -504,11 +764,187 @@ fun AppDrawerScreen(
     if (showNotifInbox) {
         NotificationInboxSheet(
             notifications = uiState.activeNotifications,
-            onOpen = { item -> ZenithNotificationListenerService.openNotification(item.key) },
+            liquidGlassEnabled = uiState.settings.liquidGlassEnabled,
+            onOpen = onOpenNotification,
             onDismissItem = { key -> ZenithNotificationListenerService.dismissNotification(key) },
             onClearAll = { ZenithNotificationListenerService.clearAllNotifications() },
             onDismissSheet = { showNotifInbox = false },
         )
+    }
+}
+
+@Composable
+private fun SpotlightContactRow(
+    contact: SpotlightContact,
+    liquidGlassEnabled: Boolean,
+    onCall: () -> Unit,
+    onSms: () -> Unit,
+    onWhatsApp: () -> Unit,
+) {
+    LiquidGlassSurface(
+        shape = RoundedCornerShape(16.dp),
+        prominence = LiquidGlassProminence.SUBTLE,
+        enabled = liquidGlassEnabled,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Person,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = contact.displayName,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = contact.phoneNumber,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+            IconButton(onClick = onCall, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    imageVector = Icons.Rounded.Call,
+                    contentDescription = "Call ${contact.displayName}",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            IconButton(onClick = onSms, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    imageVector = Icons.Rounded.Sms,
+                    contentDescription = "Text ${contact.displayName}",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            IconButton(onClick = onWhatsApp, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.Chat,
+                    contentDescription = "WhatsApp ${contact.displayName}",
+                    tint = Color(0xFF22C55E),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpotlightNoteRow(
+    note: QuickNote,
+    liquidGlassEnabled: Boolean,
+    onClick: () -> Unit,
+) {
+    LiquidGlassSurface(
+        shape = RoundedCornerShape(16.dp),
+        prominence = LiquidGlassProminence.SUBTLE,
+        enabled = liquidGlassEnabled,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp)
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.EditNote,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = note.text,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SpotlightSettingRow(
+    shortcut: SpotlightSettingShortcut,
+    liquidGlassEnabled: Boolean,
+    onClick: () -> Unit,
+) {
+    LiquidGlassSurface(
+        shape = RoundedCornerShape(16.dp),
+        prominence = LiquidGlassProminence.SUBTLE,
+        enabled = liquidGlassEnabled,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp)
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Tune,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = shortcut.title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = shortcut.subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+            Text(
+                text = "Open ›",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
     }
 }
 
@@ -517,6 +953,7 @@ fun AppDrawerScreen(
 private fun RecentAppsSwitcherStrip(
     recentApps: List<AppInfo>,
     liquidGlassEnabled: Boolean,
+    glassIconStyle: GlassIconStyle,
     loadAppIcon: suspend (AppInfo) -> com.zenith.launcher.util.LoadedAppIcon?,
     onAppClick: (AppInfo, Rect?) -> Unit,
     onAppLongClick: (AppInfo) -> Unit,
@@ -537,9 +974,9 @@ private fun RecentAppsSwitcherStrip(
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.54f),
             )
             val switcherInteraction = remember { MutableInteractionSource() }
-            com.zenith.launcher.ui.components.LiquidGlassSurface(
+            LiquidGlassSurface(
                 shape = RoundedCornerShape(999.dp),
-                prominence = com.zenith.launcher.ui.components.LiquidGlassProminence.SUBTLE,
+                prominence = LiquidGlassProminence.SUBTLE,
                 tint = MaterialTheme.colorScheme.primary,
                 enabled = liquidGlassEnabled,
                 interactive = true,
@@ -577,21 +1014,21 @@ private fun RecentAppsSwitcherStrip(
             contentPadding = PaddingValues(horizontal = 4.dp),
         ) {
             items(recentApps, key = { "recent_${it.componentKey}" }) { app ->
-                val interactionSource = remember { MutableInteractionSource() }
-                var bounds by remember { mutableStateOf<Rect?>(null) }
+                val interactionSource = remember(app.componentKey) { MutableInteractionSource() }
+                val boundsRef = remember(app.componentKey) { arrayOfNulls<Rect>(1) }
 
-                com.zenith.launcher.ui.components.LiquidGlassSurface(
+                LiquidGlassSurface(
                     shape = RoundedCornerShape(16.dp),
-                    prominence = com.zenith.launcher.ui.components.LiquidGlassProminence.SUBTLE,
+                    prominence = LiquidGlassProminence.SUBTLE,
                     enabled = liquidGlassEnabled,
                     interactive = true,
                     interactionSource = interactionSource,
                     modifier = Modifier
-                        .onGloballyPositioned { coords -> bounds = coords.toAndroidRect() }
+                        .onGloballyPositioned { coords -> boundsRef[0] = coords.toAndroidRect() }
                         .combinedClickable(
                             interactionSource = interactionSource,
                             indication = null,
-                            onClick = { onAppClick(app, bounds) },
+                            onClick = { onAppClick(app, boundsRef[0]) },
                             onLongClick = { onAppLongClick(app) },
                         ),
                 ) {
@@ -603,6 +1040,7 @@ private fun RecentAppsSwitcherStrip(
                             app = app,
                             loadIcon = loadAppIcon,
                             size = 22.dp,
+                            glassStyle = glassIconStyle,
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
@@ -633,9 +1071,9 @@ private fun DrawerSearchBar(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    com.zenith.launcher.ui.components.LiquidGlassSurface(
+    LiquidGlassSurface(
         shape = RoundedCornerShape(999.dp),
-        prominence = com.zenith.launcher.ui.components.LiquidGlassProminence.REGULAR,
+        prominence = LiquidGlassProminence.REGULAR,
         enabled = liquidGlassEnabled,
         modifier = modifier.fillMaxWidth(),
     ) {
@@ -658,7 +1096,7 @@ private fun DrawerSearchBar(
             ) {
                 if (query.isEmpty()) {
                     Text(
-                        text = "Search $resultCount apps, math, units…",
+                        text = "Search $resultCount apps, contacts, math…",
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.48f),
                         maxLines = 1,
@@ -681,8 +1119,10 @@ private fun DrawerSearchBar(
                 )
             }
 
-            // Gemini AI shortcut right before Google Voice Mic
-            IconButton(onClick = onGeminiClick) {
+            IconButton(
+                onClick = onGeminiClick,
+                modifier = Modifier.semantics { contentDescription = "Open Gemini AI" },
+            ) {
                 com.zenith.launcher.ui.home.GeminiSparkleIcon(
                     modifier = Modifier.size(19.dp),
                 )
@@ -725,7 +1165,8 @@ private fun DrawerSearchBar(
 private fun DrawerAppRow(
     match: FuzzyMatchResult,
     showIcon: Boolean,
-    liquidGlassEnabled: Boolean,
+    isDark: Boolean,
+    glassIconStyle: GlassIconStyle,
     labelFontSize: com.zenith.launcher.model.AppLabelFontSize,
     unreadCount: Int = 0,
     loadAppIcon: suspend (AppInfo) -> com.zenith.launcher.util.LoadedAppIcon?,
@@ -733,8 +1174,8 @@ private fun DrawerAppRow(
     onLongClick: () -> Unit,
 ) {
     val app = match.app
-    val interactionSource = remember { MutableInteractionSource() }
-    var itemBounds by remember { mutableStateOf<Rect?>(null) }
+    val interactionSource = remember(app.componentKey) { MutableInteractionSource() }
+    val boundsRef = remember(app.componentKey) { arrayOfNulls<Rect>(1) }
     val highlightColor = MaterialTheme.colorScheme.primary
 
     val annotatedLabel = remember(app.displayLabel, match.matchedIndices, highlightColor) {
@@ -765,13 +1206,13 @@ private fun DrawerAppRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .onGloballyPositioned { coords -> itemBounds = coords.toAndroidRect() }
+            .onGloballyPositioned { coords -> boundsRef[0] = coords.toAndroidRect() }
             .springPressScale(interactionSource, pressedScale = 0.97f)
             .clip(RoundedCornerShape(16.dp))
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = null,
-                onClick = { onClick(itemBounds) },
+                onClick = { onClick(boundsRef[0]) },
                 onLongClick = onLongClick,
             )
             .padding(horizontal = 10.dp, vertical = 9.dp),
@@ -781,11 +1222,7 @@ private fun DrawerAppRow(
                 app = app,
                 loadIcon = loadAppIcon,
                 size = 34.dp,
-                glassStyle = if (liquidGlassEnabled) {
-                    com.zenith.launcher.model.GlassIconStyle.CRYSTAL_LENS
-                } else {
-                    com.zenith.launcher.model.GlassIconStyle.STANDARD
-                },
+                glassStyle = glassIconStyle,
             )
             Spacer(modifier = Modifier.width(14.dp))
         }
@@ -797,20 +1234,29 @@ private fun DrawerAppRow(
                     fontSize = labelFontSize.drawerSp.sp,
                     lineHeight = (labelFontSize.drawerSp + labelFontSize.lineHeightExtraSp + 2f).sp,
                     fontWeight = FontWeight.Medium,
-                    shadow = androidx.compose.ui.graphics.Shadow(
-                        color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.60f),
-                        offset = androidx.compose.ui.geometry.Offset(0f, 1.5f),
-                        blurRadius = 5f,
-                    ),
+                    shadow = if (isDark) {
+                        Shadow(
+                            color = Color.Black.copy(alpha = 0.60f),
+                            offset = Offset(0f, 1.5f),
+                            blurRadius = 5f,
+                        )
+                    } else {
+                        Shadow.None
+                    },
                 ),
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.98f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (app.isRenamed) {
+            if (app.isRenamed || app.isWorkProfile) {
+                val sub = buildString {
+                    if (app.isWorkProfile) append("Work Profile")
+                    if (app.isWorkProfile && app.isRenamed) append(" · ")
+                    if (app.isRenamed) append(app.originalLabel)
+                }
                 Text(
-                    text = app.originalLabel,
-                    style = MaterialTheme.typography.labelMedium,
+                    text = sub,
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.62f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -869,69 +1315,74 @@ private fun WaveAlphabetScroller(
             .fillMaxHeight(0.80f)
             .width(30.dp)
             .onSizeChanged { heightPx = it.height }
+            // Single unified pointer handler eliminates tap-vs-drag gesture race
             .pointerInput(sections) {
-                detectTapGestures(
-                    onPress = { offset ->
-                        onSelectIndex(indexForY(offset.y))
-                        tryAwaitRelease()
-                        onRelease()
-                    },
-                )
-            }
-            .pointerInput(sections) {
-                detectVerticalDragGestures(
-                    onDragStart = { offset -> onSelectIndex(indexForY(offset.y)) },
-                    onVerticalDrag = { change, _ ->
-                        change.consume()
-                        onSelectIndex(indexForY(change.position.y))
-                    },
-                    onDragEnd = onRelease,
-                    onDragCancel = onRelease,
-                )
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    onSelectIndex(indexForY(down.position.y))
+                    do {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull()
+                        if (change != null && change.pressed) {
+                            change.consume()
+                            onSelectIndex(indexForY(change.position.y))
+                        }
+                    } while (event.changes.any { it.pressed })
+                    onRelease()
+                }
             }
             .padding(vertical = 6.dp),
     ) {
+        val isScrubbing = activeIndex >= 0
         sections.forEachIndexed { idx, letter ->
-            val distance = if (activeIndex >= 0) abs(idx - activeIndex).toFloat() else 99f
-            val isActive = idx == activeIndex
-            // Prominent Niagara-style wave: keep active letter centered & bold while sweeping
-            // neighboring letters dramatically further outward so the wave silhouette pops!
-            val targetScale = if (activeIndex >= 0) ZenithUxMath.prominentWaveScale(distance, isActive) else 1f
-            val targetShiftX = if (activeIndex >= 0) ZenithUxMath.prominentWaveShiftPx(distance, maxShiftPx = 112f, isCenter = isActive) else 0f
-            val wave = if (activeIndex >= 0) ZenithUxMath.prominentWaveFactor(distance) else 0f
+            if (!isScrubbing) {
+                // Zero idle animation overhead when user isn't scrubbing!
+                Text(
+                    text = letter.toString(),
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.48f),
+                )
+            } else {
+                val distance = abs(idx - activeIndex).toFloat()
+                val isActive = idx == activeIndex
+                val targetScale = ZenithUxMath.prominentWaveScale(distance, isActive)
+                val targetShiftX = ZenithUxMath.prominentWaveShiftPx(distance, maxShiftPx = 112f, isCenter = isActive)
+                val wave = ZenithUxMath.prominentWaveFactor(distance)
 
-            val animatedScale by animateFloatAsState(
-                targetValue = targetScale,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMedium,
-                ),
-                label = "waveScale_$idx",
-            )
-            val animatedShiftX by animateFloatAsState(
-                targetValue = targetShiftX,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMedium,
-                ),
-                label = "waveShift_$idx",
-            )
+                val animatedScale by animateFloatAsState(
+                    targetValue = targetScale,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMedium,
+                    ),
+                    label = "waveScale_$idx",
+                )
+                val animatedShiftX by animateFloatAsState(
+                    targetValue = targetShiftX,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMedium,
+                    ),
+                    label = "waveShift_$idx",
+                )
 
-            Text(
-                text = letter.toString(),
-                fontSize = 11.5.sp,
-                fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
-                color = if (isActive) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onBackground.copy(alpha = 0.48f + wave * 0.48f)
-                },
-                modifier = Modifier.graphicsLayer {
-                    scaleX = animatedScale
-                    scaleY = animatedScale
-                    translationX = animatedShiftX
-                },
-            )
+                Text(
+                    text = letter.toString(),
+                    fontSize = 11.5.sp,
+                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                    color = if (isActive) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onBackground.copy(alpha = 0.48f + wave * 0.48f)
+                    },
+                    modifier = Modifier.graphicsLayer {
+                        scaleX = animatedScale
+                        scaleY = animatedScale
+                        translationX = animatedShiftX
+                    },
+                )
+            }
         }
     }
 }
@@ -944,7 +1395,7 @@ private fun EmptySearchState(
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier.padding(32.dp),
+        modifier = modifier.padding(24.dp),
     ) {
         Text(
             text = when {
@@ -958,9 +1409,9 @@ private fun EmptySearchState(
         if (!isLoading && query.isNotBlank()) {
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Try initials (e.g. \"yt\") or check Hidden Apps in Settings",
+                text = "Try initials (e.g. \"yt\"), math/tip/currency, or search below",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.48f),
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.52f),
             )
         }
     }
@@ -974,9 +1425,9 @@ private fun SpotlightAnswerCard(
     modifier: Modifier = Modifier,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    com.zenith.launcher.ui.components.LiquidGlassSurface(
+    LiquidGlassSurface(
         shape = RoundedCornerShape(22.dp),
-        prominence = com.zenith.launcher.ui.components.LiquidGlassProminence.PROMINENT,
+        prominence = LiquidGlassProminence.PROMINENT,
         tint = MaterialTheme.colorScheme.primary,
         enabled = liquidGlassEnabled,
         interactive = true,
@@ -1033,9 +1484,9 @@ private fun SpotlightFallbackActions(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier.fillMaxWidth(),
     ) {
-        com.zenith.launcher.ui.components.LiquidGlassSurface(
+        LiquidGlassSurface(
             shape = RoundedCornerShape(18.dp),
-            prominence = com.zenith.launcher.ui.components.LiquidGlassProminence.SUBTLE,
+            prominence = LiquidGlassProminence.SUBTLE,
             enabled = liquidGlassEnabled,
             interactive = true,
             interactionSource = webInteraction,
@@ -1053,9 +1504,11 @@ private fun SpotlightFallbackActions(
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 12.dp),
             ) {
-                Text(
-                    text = "🌐",
-                    fontSize = 16.sp,
+                Icon(
+                    imageVector = Icons.Rounded.Public,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Text(
@@ -1068,9 +1521,9 @@ private fun SpotlightFallbackActions(
             }
         }
 
-        com.zenith.launcher.ui.components.LiquidGlassSurface(
+        LiquidGlassSurface(
             shape = RoundedCornerShape(18.dp),
-            prominence = com.zenith.launcher.ui.components.LiquidGlassProminence.SUBTLE,
+            prominence = LiquidGlassProminence.SUBTLE,
             enabled = liquidGlassEnabled,
             interactive = true,
             interactionSource = storeInteraction,
@@ -1088,10 +1541,11 @@ private fun SpotlightFallbackActions(
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 12.dp),
             ) {
-                Text(
-                    text = "▶",
-                    fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.primary,
+                Icon(
+                    imageVector = Icons.Rounded.Shop,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Text(

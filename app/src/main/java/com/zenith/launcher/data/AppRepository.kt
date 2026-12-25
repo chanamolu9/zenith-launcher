@@ -44,6 +44,31 @@ class AppRepository(
     private val iconCache: LruCache<String, com.zenith.launcher.util.LoadedAppIcon>
         get() = ZenithIconMemoryCache.cache
 
+    private val iconPackManager = IconPackManager(context)
+    private val shortcutCache = LruCache<String, List<AppShortcutItem>>(64)
+
+    @Volatile
+    private var activeIconPackPackage: String = ""
+
+    fun setActiveIconPack(packPackage: String) {
+        val normalized = packPackage.trim()
+        if (normalized != activeIconPackPackage) {
+            activeIconPackPackage = normalized
+            iconCache.evictAll()
+        }
+    }
+
+    fun discoverInstalledIconPacks(): List<InstalledIconPack> =
+        iconPackManager.discoverInstalledIconPacks()
+
+    fun isDefaultLauncher(): Boolean {
+        val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val resolved = runCatching {
+            packageManager.resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+        }.getOrNull()
+        return resolved?.activityInfo?.packageName == context.packageName
+    }
+
     /**
      * Emits Unit immediately and whenever packages are added, removed, or changed on the device.
      */
@@ -52,15 +77,18 @@ class AppRepository(
         val callback = object : LauncherApps.Callback() {
             override fun onPackageRemoved(packageName: String, user: UserHandle) {
                 evictPackageIcons(packageName)
+                shortcutCache.remove(packageName)
                 trySend(Unit)
             }
 
             override fun onPackageAdded(packageName: String, user: UserHandle) {
+                shortcutCache.remove(packageName)
                 trySend(Unit)
             }
 
             override fun onPackageChanged(packageName: String, user: UserHandle) {
                 evictPackageIcons(packageName)
+                shortcutCache.remove(packageName)
                 trySend(Unit)
             }
 
@@ -69,6 +97,7 @@ class AppRepository(
                 user: UserHandle,
                 replacing: Boolean,
             ) {
+                packageNames?.forEach { shortcutCache.remove(it) }
                 trySend(Unit)
             }
 
@@ -77,12 +106,21 @@ class AppRepository(
                 user: UserHandle,
                 replacing: Boolean,
             ) {
-                packageNames?.forEach(::evictPackageIcons)
+                packageNames?.forEach {
+                    evictPackageIcons(it)
+                    shortcutCache.remove(it)
+                }
                 trySend(Unit)
             }
         }
         launcherApps.registerCallback(callback)
         awaitClose { launcherApps.unregisterCallback(callback) }
+    }
+
+    private fun resolveUserHandle(app: AppInfo): UserHandle {
+        if (!app.isWorkProfile) return Process.myUserHandle()
+        val bySerial = runCatching { userManager.getUserForSerialNumber(app.userSerialNumber) }.getOrNull()
+        return bySerial ?: Process.myUserHandle()
     }
 
     suspend fun loadInstalledApps(): List<AppInfo> = withContext(ioDispatcher) {
@@ -95,15 +133,15 @@ class AppRepository(
         val profilesToQuery = if (profiles.isEmpty()) listOf(primaryProfile) else profiles
 
         for (profile in profilesToQuery) {
-            // Focus on personal profile apps for clean single-profile launching; skip self
-            if (profile != primaryProfile) continue
+            val isWork = profile != primaryProfile
+            val serial = runCatching { userManager.getSerialNumberForUser(profile) }.getOrDefault(0L)
             val activities = runCatching {
                 launcherApps.getActivityList(null, profile)
             }.getOrDefault(emptyList())
 
             for (info in activities) {
                 val component = info.componentName
-                if (component.packageName == ownPackage) continue
+                if (!isWork && component.packageName == ownPackage) continue
                 val flags = info.applicationInfo.flags
                 val isSystem = (flags and ApplicationInfo.FLAG_SYSTEM) != 0 &&
                     (flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0
@@ -114,6 +152,8 @@ class AppRepository(
                     originalLabel = info.label?.toString()?.trim().orEmpty()
                         .ifEmpty { component.packageName.substringAfterLast('.') },
                     isSystemApp = isSystem,
+                    isWorkProfile = isWork,
+                    userSerialNumber = serial,
                 )
             }
         }
@@ -129,8 +169,33 @@ class AppRepository(
         return withContext(ioDispatcher) {
             runCatching {
                 val component = ComponentName(app.packageName, app.activityName)
-                val drawable = packageManager.getActivityIcon(component)
-                val rawBitmap = drawableToBitmap(drawable, sizePx = 144)
+                val userHandle = resolveUserHandle(app)
+                val packPkg = activeIconPackPackage
+                val baseDrawable = if (app.isWorkProfile) {
+                    val activityInfo = runCatching {
+                        launcherApps.getActivityList(app.packageName, userHandle)
+                            .firstOrNull { it.componentName == component }
+                    }.getOrNull()
+                    val packIcon = if (packPkg.isNotEmpty()) {
+                        iconPackManager.loadIconForComponent(packPkg, component)
+                    } else null
+                    when {
+                        packIcon != null -> runCatching {
+                            packageManager.getUserBadgedIcon(packIcon, userHandle)
+                        }.getOrDefault(packIcon)
+                        activityInfo != null -> activityInfo.getBadgedIcon(0)
+                        else -> packageManager.getUserBadgedIcon(
+                            packageManager.getActivityIcon(component),
+                            userHandle,
+                        )
+                    }
+                } else if (packPkg.isNotEmpty()) {
+                    iconPackManager.loadIconForComponent(packPkg, component)
+                        ?: packageManager.getActivityIcon(component)
+                } else {
+                    packageManager.getActivityIcon(component)
+                }
+                val rawBitmap = drawableToBitmap(baseDrawable, sizePx = 144)
                 val w = rawBitmap.width
                 val h = rawBitmap.height
                 // Downscale to 48x48 for contour analysis (9x fewer pixels -> cuts GC churn dramatically)
@@ -172,16 +237,18 @@ class AppRepository(
         hostView: android.view.View? = null,
     ): Boolean {
         val optionsBundle = buildLaunchOptions(sourceBounds, hostView)
+        val userHandle = resolveUserHandle(app)
         return runCatching {
             val component = ComponentName(app.packageName, app.activityName)
             launcherApps.startMainActivity(
                 component,
-                Process.myUserHandle(),
+                userHandle,
                 sourceBounds,
                 optionsBundle,
             )
             true
         }.getOrElse {
+            if (app.isWorkProfile) return false
             runCatching {
                 val fallback = packageManager.getLaunchIntentForPackage(app.packageName)
                     ?: return false
@@ -216,10 +283,36 @@ class AppRepository(
         }.getOrNull()
     }
 
+    fun openAppInfo(app: AppInfo) {
+        val started = runCatching {
+            launcherApps.startAppDetailsActivity(
+                ComponentName(app.packageName, app.activityName),
+                resolveUserHandle(app),
+                null,
+                null,
+            )
+            true
+        }.getOrDefault(false)
+        if (!started) openAppInfo(app.packageName)
+    }
+
     fun openAppInfo(packageName: String) {
         runCatching {
             val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                 data = Uri.fromParts("package", packageName, null)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        }
+    }
+
+    fun uninstallApp(app: AppInfo) {
+        runCatching {
+            val intent = Intent(Intent.ACTION_DELETE).apply {
+                data = Uri.fromParts("package", app.packageName, null)
+                if (app.isWorkProfile) {
+                    putExtra(Intent.EXTRA_USER, resolveUserHandle(app))
+                }
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
@@ -275,9 +368,13 @@ class AppRepository(
         val shortcutInfo: android.content.pm.ShortcutInfo,
     )
 
-    suspend fun loadAppShortcuts(app: AppInfo, maxCount: Int = 4): List<AppShortcutItem> =
-        withContext(ioDispatcher) {
-            runCatching {
+    suspend fun loadAppShortcuts(app: AppInfo, maxCount: Int = 4): List<AppShortcutItem> {
+        val cacheKey = "${app.userSerialNumber}:${app.packageName}"
+        shortcutCache.get(cacheKey)?.let { cached ->
+            return cached.take(maxCount)
+        }
+        return withContext(ioDispatcher) {
+            val loaded = runCatching {
                 if (!launcherApps.hasShortcutHostPermission()) return@withContext emptyList()
                 val query = LauncherApps.ShortcutQuery().apply {
                     setPackage(app.packageName)
@@ -287,11 +384,11 @@ class AppRepository(
                             LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED
                     )
                 }
-                val shortcuts = launcherApps.getShortcuts(query, Process.myUserHandle()).orEmpty()
+                val shortcuts = launcherApps.getShortcuts(query, resolveUserHandle(app)).orEmpty()
                 shortcuts
                     .filter { it.isEnabled }
                     .sortedWith(compareByDescending<android.content.pm.ShortcutInfo> { it.isDynamic }.thenBy { it.rank })
-                    .take(maxCount)
+                    .take(maxOf(maxCount, 4))
                     .mapNotNull { info ->
                         val label = (info.shortLabel ?: info.longLabel)?.toString()?.trim().orEmpty()
                         if (label.isEmpty()) return@mapNotNull null
@@ -308,7 +405,37 @@ class AppRepository(
                         )
                     }
             }.getOrDefault(emptyList())
+            shortcutCache.put(cacheKey, loaded)
+            loaded.take(maxCount)
         }
+    }
+
+    fun callPhoneNumber(phone: String) {
+        val cleaned = phone.trim()
+        if (cleaned.isEmpty()) return
+        val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(cleaned)}")).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        startActivitySafely(intent)
+    }
+
+    fun sendSmsToPhoneNumber(phone: String) {
+        val cleaned = phone.trim()
+        if (cleaned.isEmpty()) return
+        val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${Uri.encode(cleaned)}")).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        startActivitySafely(intent)
+    }
+
+    fun openWhatsAppForPhoneNumber(phone: String) {
+        val digits = phone.filter { it.isDigit() }
+        if (digits.isEmpty()) return
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits")).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        startActivitySafely(intent)
+    }
 
     fun launchAppShortcut(shortcut: AppShortcutItem): Boolean {
         return runCatching {
@@ -471,6 +598,16 @@ class AppRepository(
         startActivitySafely(intent)
     }
 
+    fun openOverlaySettings() {
+        val intent = Intent(
+            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+            Uri.parse("package:${context.packageName}"),
+        ).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        startActivitySafely(intent)
+    }
+
     fun openPrivacyPolicy() {
         openUrl("https://github.com/chanamolu9/zenith-launcher/blob/main/PRIVACY.md")
     }
@@ -492,8 +629,14 @@ class AppRepository(
     private fun evictPackageIcons(packageName: String) {
         val snapshot = iconCache.snapshot()
         for (key in snapshot.keys) {
-            if (key.startsWith("$packageName/")) {
+            if (key.startsWith("$packageName/") || key.contains("/$packageName/")) {
                 iconCache.remove(key)
+            }
+        }
+        val scSnapshot = shortcutCache.snapshot()
+        for (key in scSnapshot.keys) {
+            if (key == packageName || key.endsWith(":$packageName")) {
+                shortcutCache.remove(key)
             }
         }
     }

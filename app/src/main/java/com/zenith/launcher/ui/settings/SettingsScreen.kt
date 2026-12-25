@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -37,6 +38,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Cake
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
@@ -47,6 +49,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -59,6 +62,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -76,7 +80,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zenith.launcher.BuildConfig
+import com.zenith.launcher.assistant.AssistantSettings
 import com.zenith.launcher.data.AppUpdateStatus
+import com.zenith.launcher.health.hydration.HydrationCalculator
 import com.zenith.launcher.model.AppInfo
 import com.zenith.launcher.model.GestureAction
 import com.zenith.launcher.service.ScheduledRebootManager
@@ -94,10 +100,15 @@ private data class GesturePickerTarget(
     val onSelect: (GestureAction) -> Unit,
 )
 
+private data class HydrationTimeTarget(
+    val kind: String,
+    val initialMinutes: Int,
+)
+
 /**
  * 2-Level Translucent Liquid Glass Settings Experience matching Figma Frames 4 & 6–12:
  * - Level 1: Glanceable Settings Hub with live search, emerald Default Launcher banner,
- *   and 8 categorized submenu rows with real-time state summaries.
+ *   and 10 categorized submenu rows with real-time state summaries.
  * - Level 2: Focused inline-control submenus with zero nested picker popups and
  *   calibrated 54–62% smoked glass scrim (45% on Look & Weather) so the live animated
  *   weather sky breathes cleanly through every screen.
@@ -112,6 +123,7 @@ fun SettingsScreen(
     onRequestNotificationPermission: () -> Unit,
     onRequestContactsPermission: () -> Unit,
     onRequestSmsPermission: () -> Unit = {},
+    onAuthenticateBiometrics: (title: String, subtitle: String, onSuccess: () -> Unit) -> Unit = { _, _, ok -> ok() },
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
     onBack: () -> Unit,
@@ -127,8 +139,24 @@ fun SettingsScreen(
     var activeGesturePicker by remember { mutableStateOf<GesturePickerTarget?>(null) }
     var showRebootTimePicker by remember { mutableStateOf(false) }
     var showSocialAppsPicker by remember { mutableStateOf(false) }
+    var showAssistantAppsPicker by remember { mutableStateOf(false) }
+    var hydrationTimeTarget by remember { mutableStateOf<HydrationTimeTarget?>(null) }
     var showBirthdayWishTimePicker by remember { mutableStateOf(false) }
     var showOwnerBirthdayPicker by remember { mutableStateOf(false) }
+
+    // Support direct deep-linking into any submenu (from Spotlight Search or Smart Glass Cards)
+    LaunchedEffect(uiState.requestedSettingsSubmenu) {
+        val key = uiState.requestedSettingsSubmenu ?: return@LaunchedEffect
+        val mapped = when (key) {
+            "HOME_PAGES" -> SettingsSubmenu.HOME_AND_GRID
+            "SCHEDULED_REBOOT", "BACKUP_UPDATES" -> SettingsSubmenu.SYSTEM_REBOOT_BACKUP
+            else -> SettingsSubmenu.entries.firstOrNull { it.name == key }
+        }
+        if (mapped != null) {
+            activeSubmenu = mapped
+        }
+        viewModel.consumeRequestedSettingsSubmenu()
+    }
 
     BackHandler(enabled = activeSubmenu != null) {
         activeSubmenu = null
@@ -161,7 +189,8 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .navigationBarsPadding(),
+                .navigationBarsPadding()
+                .imePadding(),
         ) {
             // Top bar (adapts between Hub & active Submenu)
             Row(
@@ -268,9 +297,24 @@ fun SettingsScreen(
                                         onPickDefaultWishTime = { showBirthdayWishTimePicker = true },
                                         onPickOwnerBirthday = { showOwnerBirthdayPicker = true },
                                     )
+                                    SettingsSubmenu.REPLY_ASSISTANT -> ReplyAssistantSubmenu(
+                                        uiState = uiState,
+                                        viewModel = viewModel,
+                                        onOpenManagedAppsPicker = { showAssistantAppsPicker = true },
+                                    )
+                                    SettingsSubmenu.HYDRATION_HEALTH -> HydrationHealthSubmenu(
+                                        uiState = uiState,
+                                        viewModel = viewModel,
+                                        onRequestNotificationPermission = onRequestNotificationPermission,
+                                        onRequestLocationPermission = onRequestLocationPermission,
+                                        onPickHydrationTime = { kind, mins ->
+                                            hydrationTimeTarget = HydrationTimeTarget(kind, mins)
+                                        },
+                                    )
                                     SettingsSubmenu.APPS_FOLDERS_HIDDEN -> AppsFoldersHiddenSubmenu(
                                         uiState = uiState,
                                         viewModel = viewModel,
+                                        onAuthenticateBiometrics = onAuthenticateBiometrics,
                                     )
                                     SettingsSubmenu.SYSTEM_REBOOT_BACKUP -> SystemRebootBackupSubmenu(
                                         uiState = uiState,
@@ -378,7 +422,7 @@ fun SettingsScreen(
         }
     }
 
-    // All-Apps Picker for Social Media Timer (when user taps "+ All Apps")
+    // All-Apps Picker for Social Media Timer (stable initial sort order — doesn't jump while tapping!)
     if (showSocialAppsPicker) {
         val defaultDetected = remember(uiState.visibleApps) {
             uiState.visibleApps
@@ -387,18 +431,21 @@ fun SettingsScreen(
                 .toSet()
         }
         var appSearch by remember { mutableStateOf("") }
-        var selectedPackages by remember(settings.socialTimerPackages, defaultDetected) {
-            mutableStateOf(
-                if (settings.socialTimerPackages.isNotEmpty()) settings.socialTimerPackages else defaultDetected
-            )
+        val initialSelected = remember {
+            when {
+                settings.socialTimerPackages.isNotEmpty() -> settings.socialTimerPackages
+                settings.socialTimerExplicitlyEmpty -> emptySet()
+                else -> defaultDetected
+            }
         }
-        val distinctApps = remember(uiState.visibleApps, appSearch, selectedPackages) {
+        var selectedPackages by remember { mutableStateOf(initialSelected) }
+        val distinctApps = remember(uiState.visibleApps, appSearch, initialSelected) {
             val q = appSearch.trim().lowercase()
             uiState.visibleApps
                 .distinctBy { it.packageName }
                 .filter { q.isEmpty() || it.displayLabel.lowercase().contains(q) || it.packageName.lowercase().contains(q) }
                 .sortedWith(
-                    compareByDescending<AppInfo> { it.packageName in selectedPackages }
+                    compareByDescending<AppInfo> { it.packageName in initialSelected }
                         .thenBy { it.displayLabel.lowercase() }
                 )
         }
@@ -412,7 +459,7 @@ fun SettingsScreen(
                 LiquidGlassDialogButton(
                     label = "Auto",
                     onClick = {
-                        viewModel.setSocialTimerPackages(emptySet())
+                        viewModel.setSocialTimerPackages(defaultDetected)
                         showSocialAppsPicker = false
                     },
                 )
@@ -448,8 +495,11 @@ fun SettingsScreen(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(
-                                    if (isSelected) ZenithBlueFill.copy(alpha = 0.50f)
-                                    else Color.White.copy(alpha = 0.04f)
+                                    if (isSelected) {
+                                        if (dark) ZenithBlueFill.copy(alpha = 0.50f) else ZenithBlueBorder.copy(alpha = 0.14f)
+                                    } else {
+                                        if (dark) Color.White.copy(alpha = 0.04f) else Color.Black.copy(alpha = 0.04f)
+                                    }
                                 )
                                 .clickable {
                                     selectedPackages = if (isSelected) {
@@ -482,6 +532,158 @@ fun SettingsScreen(
                     }
                 }
             }
+        }
+    }
+
+    // Managed Messaging Apps Allow-List Picker for Conversation Assistant
+    if (showAssistantAppsPicker) {
+        var appSearch by remember { mutableStateOf("") }
+        val initialAllowed = remember { uiState.assistantSettings.allowedPackages }
+        var selectedPackages by remember { mutableStateOf(initialAllowed) }
+        val distinctApps = remember(uiState.visibleApps, appSearch, initialAllowed) {
+            val q = appSearch.trim().lowercase()
+            uiState.visibleApps
+                .distinctBy { it.packageName }
+                .filter { !com.zenith.launcher.assistant.AssistantPrivacyGuard.isBankingOrAuthPackage(it.packageName) }
+                .filter { q.isEmpty() || it.displayLabel.lowercase().contains(q) || it.packageName.lowercase().contains(q) }
+                .sortedWith(
+                    compareByDescending<AppInfo> { it.packageName in initialAllowed }
+                        .thenByDescending { it.packageName in AssistantSettings.DEFAULT_MESSAGING_PACKAGES }
+                        .thenBy { it.displayLabel.lowercase() }
+                )
+        }
+
+        LiquidGlassDialog(
+            title = "Managed Messaging Apps",
+            subtitle = "Reply Assistant only activates inside checked apps (banking & auth apps are always excluded)",
+            liquidGlassEnabled = settings.liquidGlassEnabled,
+            onDismissRequest = { showAssistantAppsPicker = false },
+            actions = {
+                LiquidGlassDialogButton(
+                    label = "Defaults",
+                    onClick = {
+                        viewModel.updateAssistantSettings { it.copy(allowedPackages = AssistantSettings.DEFAULT_MESSAGING_PACKAGES) }
+                        showAssistantAppsPicker = false
+                    },
+                )
+                LiquidGlassDialogButton(label = "Cancel", onClick = { showAssistantAppsPicker = false })
+                LiquidGlassDialogButton(
+                    label = "Save (${selectedPackages.size})",
+                    primary = true,
+                    onClick = {
+                        viewModel.updateAssistantSettings { it.copy(allowedPackages = selectedPackages) }
+                        showAssistantAppsPicker = false
+                    },
+                )
+            },
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                LiquidGlassTextField(
+                    value = appSearch,
+                    onValueChange = { appSearch = it },
+                    placeholder = "Search messaging apps…",
+                )
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(240.dp),
+                ) {
+                    items(distinctApps.size, key = { distinctApps[it].packageName }) { idx ->
+                        val app = distinctApps[idx]
+                        val isSelected = app.packageName in selectedPackages
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    if (isSelected) {
+                                        if (dark) ZenithBlueFill.copy(alpha = 0.50f) else ZenithBlueBorder.copy(alpha = 0.14f)
+                                    } else {
+                                        if (dark) Color.White.copy(alpha = 0.04f) else Color.Black.copy(alpha = 0.04f)
+                                    }
+                                )
+                                .clickable {
+                                    selectedPackages = if (isSelected) {
+                                        selectedPackages - app.packageName
+                                    } else {
+                                        selectedPackages + app.packageName
+                                    }
+                                }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                        ) {
+                            Checkbox(
+                                checked = isSelected,
+                                onCheckedChange = { checked ->
+                                    selectedPackages = if (checked) {
+                                        selectedPackages + app.packageName
+                                    } else {
+                                        selectedPackages - app.packageName
+                                    }
+                                },
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = app.displayLabel,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Hydration Wake / Bedtime / Daily Check-In Time Picker
+    hydrationTimeTarget?.let { target ->
+        val timePickerState = rememberTimePickerState(
+            initialHour = (target.initialMinutes / 60).coerceIn(0, 23),
+            initialMinute = (target.initialMinutes % 60).coerceIn(0, 59),
+            is24Hour = settings.use24HourClock,
+        )
+        val dialogTitle = when (target.kind) {
+            "wake" -> "Wake Time"
+            "bedtime" -> "Target Bedtime"
+            else -> "Daily Hydration Check-In"
+        }
+        val dialogSubtitle = when (target.kind) {
+            "wake" -> "Start of your front-loaded active hydration window"
+            "bedtime" -> "Hydration automatically tapers before this bedtime"
+            else -> "When Zenith asks for your midday intake & recalculates safe pacing"
+        }
+        LiquidGlassDialog(
+            title = dialogTitle,
+            subtitle = dialogSubtitle,
+            liquidGlassEnabled = settings.liquidGlassEnabled,
+            onDismissRequest = { hydrationTimeTarget = null },
+            actions = {
+                LiquidGlassDialogButton(label = "Cancel", onClick = { hydrationTimeTarget = null })
+                LiquidGlassDialogButton(
+                    label = "Save",
+                    primary = true,
+                    onClick = {
+                        val totalMin = timePickerState.hour * 60 + timePickerState.minute
+                        viewModel.updateHydrationProfile { p ->
+                            when (target.kind) {
+                                "wake" -> p.copy(wakeMinutes = totalMin)
+                                "bedtime" -> p.copy(bedtimeMinutes = totalMin)
+                                else -> p.copy(checkInMinutes = totalMin)
+                            }
+                        }
+                        if (target.kind == "checkin") onRequestNotificationPermission()
+                        hydrationTimeTarget = null
+                    },
+                )
+            },
+        ) {
+            TimePicker(
+                state = timePickerState,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
         }
     }
 
@@ -612,7 +814,6 @@ private fun SettingsHubContent(
     onOpenDefaultLauncher: () -> Unit,
     onOpenSubmenu: (SettingsSubmenu) -> Unit,
 ) {
-    val settings = uiState.settings
     val dark = isSettingsDark()
     val query = searchQuery.trim().lowercase()
 
@@ -691,7 +892,7 @@ private fun SettingsHubContent(
             }
         }
 
-        // Highlighted Emerald Banner: Default Launcher: Zenith
+        // Highlighted Emerald Banner: reflects real Android Default Launcher status!
         if (query.isEmpty() || "default launcher home".contains(query)) {
             item {
                 SettingsEmeraldCard(onClick = onOpenDefaultLauncher) {
@@ -701,14 +902,22 @@ private fun SettingsHubContent(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Default Launcher: Zenith",
+                                text = if (uiState.isDefaultLauncher) {
+                                    "Default Launcher: Zenith"
+                                } else {
+                                    "Set Zenith as Default Launcher"
+                                },
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = if (dark) Color.White else MaterialTheme.colorScheme.onBackground,
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "Tap to change or switch back anytime",
+                                text = if (uiState.isDefaultLauncher) {
+                                    "Active home app · Tap to switch anytime"
+                                } else {
+                                    "Tap to make Zenith your Home screen"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (dark) ZenithEmeraldText.copy(alpha = 0.85f) else ZenithEmeraldBorder,
                             )
@@ -835,6 +1044,8 @@ private fun submenuIcon(submenu: SettingsSubmenu): ImageVector = when (submenu) 
     SettingsSubmenu.GESTURES_CONTROLS -> Icons.Rounded.TouchApp
     SettingsSubmenu.NOTIFS_MEDIA_SEARCH -> Icons.Rounded.Notifications
     SettingsSubmenu.BIRTHDAYS -> Icons.Rounded.Cake
+    SettingsSubmenu.REPLY_ASSISTANT -> Icons.Rounded.AutoFixHigh
+    SettingsSubmenu.HYDRATION_HEALTH -> Icons.Rounded.WaterDrop
     SettingsSubmenu.APPS_FOLDERS_HIDDEN -> Icons.Rounded.Apps
     SettingsSubmenu.SYSTEM_REBOOT_BACKUP -> Icons.Rounded.Settings
 }
@@ -847,15 +1058,17 @@ private fun submenuSummary(
     val s = uiState.settings
     return when (submenu) {
         SettingsSubmenu.HOME_AND_GRID -> {
-            val dock = if (s.showFrequentAppsDock) "Frequent Dock on" else "Frequent Dock off"
-            "${s.homeGridColumns} cols · ${s.homeGridRows} rows · $dock"
+            val workTag = if (uiState.hasWorkProfileApps && s.showWorkProfileApps) " · Work apps on" else ""
+            "${s.homeGridColumns} cols · ${s.homeGridRows} rows$workTag"
         }
         SettingsSubmenu.LOOK_GLASS_WEATHER -> {
-            "${s.glassIconStyle.label} · ${s.weatherBackdropMode.label} · ${s.themeMode.label}"
+            val shape = s.appIconShape.label
+            "${s.glassIconStyle.label} · $shape · ${s.weatherBackdropMode.label}"
         }
         SettingsSubmenu.FOCUS_SOCIAL_TIMER -> {
             val timerStr = if (s.socialTimerEnabled) "${s.socialTimerLimitMinutes}m limit" else "Timer off"
-            "${s.activeFocusMode.label} · $timerStr"
+            val sched = if (s.autoFocusScheduleEnabled) " · Auto" else ""
+            "${s.activeFocusMode.label}$sched · $timerStr"
         }
         SettingsSubmenu.GESTURES_CONTROLS -> {
             val downShort = if (s.swipeDownAction == GestureAction.CONTROL_CENTER) "Controls" else s.swipeDownAction.label
@@ -863,7 +1076,11 @@ private fun submenuSummary(
             "Swipe down: $downShort · Double tap: $dblShort"
         }
         SettingsSubmenu.NOTIFS_MEDIA_SEARCH -> {
-            val dots = if (s.showNotificationDots) "Unread dots on" else "Unread dots off"
+            val dots = if (s.showNotificationDots) {
+                if (s.showUnreadBadgeCount) "Numeric badges on" else "Unread dots on"
+            } else {
+                "Badges off"
+            }
             val media = if (s.showNowPlayingPill) "Now Playing on" else "Now Playing off"
             "$dots · $media"
         }
@@ -876,8 +1093,25 @@ private fun submenuSummary(
             }
             if (uiState.hasContactsPermission) "$count contacts · $owner" else "Connect contacts · $owner"
         }
+        SettingsSubmenu.REPLY_ASSISTANT -> {
+            val a = uiState.assistantSettings
+            if (a.enabled) {
+                "Active · ${a.defaultTone.label} · ${a.allowedPackages.size} apps"
+            } else {
+                "Off · Grammar polish & smart replies"
+            }
+        }
+        SettingsSubmenu.HYDRATION_HEALTH -> {
+            val h = uiState.hydrationSnapshot
+            if (h.profile.enabled) {
+                "${HydrationCalculator.formatVolumeCompact(h.plan.consumedMl, h.profile.unit)} / ${HydrationCalculator.formatVolumeCompact(h.plan.breakdown.totalTargetMl, h.profile.unit)} · ${h.streakDays}d streak"
+            } else {
+                "Off · Sleep-safe adaptive water schedule"
+            }
+        }
         SettingsSubmenu.APPS_FOLDERS_HIDDEN -> {
-            "${uiState.folders.size} folders · ${uiState.hiddenApps.size} hidden · ${uiState.renamedApps.size} renamed"
+            val lockedCount = s.lockedAppPackages.size
+            "${uiState.folders.size} folders · ${uiState.hiddenApps.size} hidden · $lockedCount locked"
         }
         SettingsSubmenu.SYSTEM_REBOOT_BACKUP -> {
             val updateHint = when (updateStatus) {

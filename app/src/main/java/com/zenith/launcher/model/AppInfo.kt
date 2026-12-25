@@ -15,10 +15,16 @@ data class AppInfo(
     val isFavorite: Boolean = false,
     val favoriteIndex: Int = -1,
     val isSystemApp: Boolean = false,
+    val isWorkProfile: Boolean = false,
+    val userSerialNumber: Long = 0L,
 ) {
-    /** Stable key uniquely identifying a launchable component. */
+    /** Stable key uniquely identifying a launchable component (distinguishes Personal vs Work profile). */
     val componentKey: String
-        get() = "$packageName/$activityName"
+        get() = if (isWorkProfile) {
+            "work:$userSerialNumber/$packageName/$activityName"
+        } else {
+            "$packageName/$activityName"
+        }
 
     /** User-visible label, preferring a custom rename when present. */
     val displayLabel: String
@@ -38,6 +44,7 @@ data class QuickNote(
     val text: String,
     val completed: Boolean = false,
     val createdAtMillis: Long = System.currentTimeMillis(),
+    val pinned: Boolean = false,
 )
 
 /**

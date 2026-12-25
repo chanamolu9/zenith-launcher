@@ -1,12 +1,12 @@
 {
-  "versionCode": 28,
-  "versionName": "2.10.4",
-  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v2.10.4/ZenithLauncher-v2.10.4.apk",
-  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v2.10.4",
-  "sha256": "eeb04c5c3cc4bebf1c16758cb9413f802c441dfc8fd03380040d69cc43b942f7",
-  "fileSizeBytes": 18329452,
-  "publishedAt": "2026-12-25T13:59:05Z",
+  "versionCode": 29,
+  "versionName": "3.0.0",
+  "apkUrl": "https://drive.google.com/uc?export=download&id=1cT8mRI4f0s6rODbCleXQNwbe-HhGIoME",
+  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.0",
+  "sha256": "0f1748593d76fc98451e4467d7bd56dcb8d3da4b2df39a55c87959249c0b687d",
+  "fileSizeBytes": 18755994,
+  "publishedAt": "2026-12-25T18:42:50Z",
   "changelog": [
-    "v2.10.4: Native 120Hz VSync lock, zero-judder sky cadence & eye-comfortable screen transitions"
+    "Zenith Launcher v3.0.0 update"
   ]
 }

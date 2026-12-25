@@ -2,6 +2,29 @@
 
 All notable changes to **Zenith Launcher** are documented in this file.
 
+## [3.0.0] - 2026-12-25
+### Flagship New Features
+- **Context-Aware Conversation Assistant & Grammar Polisher**: Opt-in `AccessibilityService` reader for allow-listed messaging apps + `ACTION_SEND` Share-to-Launcher support (text & screenshots), pluggable `MessageAssistantEngine` (`MockMessageAssistantEngine` offline + Keystore AES-256-GCM encrypted Gemini API provider), draggable `SYSTEM_ALERT_WINDOW` floating bubble & compact Assistant Card (`Replace Text`, `Copy`, `Regenerate`, tone selector chips, inline word diff), strict password-field & banking/auth exclusion, zero persistent chat logging, and a 1-tap *Polish / Draft from Screenshot* quick tile in the App Drawer.
+- **Smart Adaptive Hydration & Sleep-Safe Water Reminder**: Personalized `HydrationCalculator` (`weight_kg × 35 mL` or NASEM fallback + transparent additive workout, weather, and lifestyle modifier breakdown), front-loaded `HydrationScheduler` with sleep-protecting evening taper cutoff (`90–150m` before bedtime) and hard anti-chugging safety cap (`<= 350 mL` single sip, `<= 750 mL/h` with calm advisory), compact Liquid Glass Home widget card with progress ring & `+250 mL` / `+500 mL` quick-log pills, actionable notifications (`Log 250 mL`, `Log 500 mL`, `Snooze 20m`), interactive Daily Check-In sheet, and 7-day consistency streak & morning correlation insights.
+- **Android Work Profile Integration**: Full multi-profile discovery (`LauncherApps` + `UserManager`) surfacing badged Work Profile apps (Microsoft Teams, Outlook, etc.) across Home, Drawer, Folders, App Info, and Shortcuts, plus `All` / `Personal` / `Work` filter chips in the App Drawer and a toggle in Settings.
+- **First-Install Welcome Onboarding**: Captures the phone owner's Name and Birthday (plus optional Birth Year for Hydration age) on first install so their Luxury Liquid Glass Birthday Celebration arrives as a genuine surprise at unlock on/after `00:00 AM`.
+- **Universal Spotlight 2.0**: Instant local Contacts search with 1-tap Call / SMS / WhatsApp actions, Quick Notes search, Settings deep-link shortcuts, plus Tip, Percentage, and offline Currency calculators.
+- **Biometric App Lock & Hidden Vault**: Native `BiometricPrompt` + `KeyguardManager` protection for individual apps (toggle from long-press App Actions sheet) and the Hidden Apps Vault in Settings.
+- **Smart Liquid Glass Cards**: Glanceable Home context strip surfacing your Next Calendar Event, connected Bluetooth earbuds/watch battery, and Today's Social Screen-Time summary.
+- **Live Liquid Glass Studio, Custom Icon Packs & Numeric Badges**: Live Glass Frost Density slider, global Icon Corner Shape (`Adaptive`, `Squircle`, `Circle`, `Rounded`), Dynamic Sky Accent tinting, third-party ADW/Nova `appfilter.xml` Icon Pack loader, and optional Numeric Unread Badge counts (`1–99+`).
+- **Upgraded Social Wellbeing & Auto-Scheduled Focus Modes**: Added Daily Cumulative Cap (`30m–2h`), 5-second *"Take a Breath"* mindful pause before launching monitored social apps, weekday Work & overnight Wind-Down Focus auto-scheduling, and screen-off pause.
+- **Quick Notes 2.0**: Full Liquid Glass redesign with date & time stamps on every note, Voice-to-Note dictation, inline editing, Pin-to-Home star, and Undo snackbar.
+
+### Luxury Visuals, 120Hz Polish & Fixes
+- **Luxury 120Hz Liquid Glass Owner Birthday Celebration**: Floating translucent bokeh spheres, animated iridescent glass rim shimmer, 3D tumbling confetti ribbons, and layered radial fireworks.
+- **Battery Status Pill Removed**: Removed the battery status pill from the Home clock row and Settings for a cleaner header.
+- **Tester Audit & Comprehensive Deep-Dive Fixes**:
+  - Fixed App Actions Bottom Sheet click reliability using native clipped `Surface(onClick = ...)` across all action tiles and shortcuts, plus `"Uninstall"` clarity label and ID-based folder matching.
+  - Eliminated unlock lag spikes by running Smart Cards, Icon Packs, and Focus checks asynchronously off the main thread and skipping redundant full app rescans in `onResume()`.
+  - Fixed Now Playing pill scrub-vs-poll jitter, decoupled Control Center media controls, and replaced equalizer layout changes with zero-alloc draw-phase `Canvas` bars.
+  - Added full Light Theme parity across Control Center, App Switcher, Dialogs, and Settings; fixed Control Center window brightness override leak on dispose; added live `ON_RESUME` tile refresh and PendingIntent notification launches; fixed App Switcher Close button on fallback cards, real shortcut icons, and launch bounds.
+  - Added Landscape StandBy OLED layout, IME-safe scrollable `LiquidGlassDialog`, dwell-to-group drag feedback, zero-allocation `WeatherBackdrop`/`LiquidGlass`/`WaveAlphabetScroller` draw paths, and 82 passing unit tests with zero Kotlin compiler warnings.
+
 ## [2.10.4] - 2026-12-25
 ### Display Refresh Rate & Eye-Comfort Transitions
 - **Native 120Hz Display Lock & True VSync Weather Sky**: Added `enableHighRefreshRate()` in `MainActivity` to lock the highest native refresh rate matching the display's physical resolution (`preferredDisplayModeId` / `preferredRefreshRate`), and removed the artificial 30fps/60fps throttle in `WeatherBackdrop` so the sky canvas advances cleanly on every native VSync frame without 30fps-vs-120Hz judder or LTPO Adaptive Refresh Rate (ARR) mode thrashing.

@@ -1,0 +1,387 @@
+package com.zenith.launcher.assistant
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import com.zenith.launcher.ui.components.LiquidGlassDialog
+import com.zenith.launcher.ui.components.LiquidGlassDialogButton
+import com.zenith.launcher.ui.components.LiquidGlassTextField
+import kotlinx.coroutines.delay
+
+/**
+ * In-launcher Liquid Glass Polish / Draft Assistant sheet:
+ * - Launched from the Drawer quick tile OR when the user shares chat text/screenshots via Android ACTION_SEND.
+ * - Shows original vs grammar-fixed inline diff, tone selector chips, polished rewrites, and smart replies.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ConversationAssistantDialog(
+    initialContext: SharedAssistantContext,
+    defaultTone: ReplyTone,
+    engine: MessageAssistantEngine,
+    liquidGlassEnabled: Boolean,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+
+    var contextInput by remember(initialContext) {
+        mutableStateOf(
+            initialContext.conversationLines.joinToString("\n") { msg ->
+                "${msg.sender.promptLabel}: ${msg.text}"
+            },
+        )
+    }
+    var draftText by remember(initialContext) { mutableStateOf(initialContext.initialDraft) }
+    var selectedTone by remember(defaultTone) { mutableStateOf(defaultTone) }
+    var regenerateTick by remember { mutableIntStateOf(0) }
+    var result by remember { mutableStateOf<AssistantResult?>(null) }
+    var copiedNotice by remember { mutableStateOf<String?>(null) }
+
+    // Debounced live analysis so typing feels instant without firing on every keystroke
+    LaunchedEffect(contextInput, draftText, selectedTone, regenerateTick) {
+        delay(450L)
+        val parsedContext = contextInput
+            .lines()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .map { line ->
+                when {
+                    line.startsWith("You:", ignoreCase = true) ->
+                        ChatMessage(MessageSender.SELF, line.substringAfter(':').trim())
+                    line.startsWith("Other:", ignoreCase = true) ->
+                        ChatMessage(MessageSender.OTHER, line.substringAfter(':').trim())
+                    else -> ChatMessage(MessageSender.OTHER, line)
+                }
+            }
+        result = engine.analyzeDraft(parsedContext, draftText, selectedTone)
+    }
+
+    LaunchedEffect(copiedNotice) {
+        if (copiedNotice != null) {
+            delay(2000L)
+            copiedNotice = null
+        }
+    }
+
+    LiquidGlassDialog(
+        title = "Reply & Grammar Assistant",
+        subtitle = initialContext.sourceLabel,
+        icon = Icons.Rounded.AutoFixHigh,
+        liquidGlassEnabled = liquidGlassEnabled,
+        onDismissRequest = onDismiss,
+        actions = {
+            LiquidGlassDialogButton(
+                label = "Regenerate",
+                onClick = { regenerateTick++ },
+            )
+            LiquidGlassDialogButton(
+                label = "Done",
+                primary = true,
+                onClick = onDismiss,
+            )
+        },
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            if (!initialContext.screenshotUriString.isNullOrBlank()) {
+                Text(
+                    text = "Screenshot received — paste or type the key chat message below to generate context-aligned replies (stays 100% in memory).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+
+            LiquidGlassTextField(
+                value = contextInput,
+                onValueChange = { contextInput = it },
+                label = "Recent chat context (optional)",
+                placeholder = "Paste the message you're replying to…",
+                singleLine = false,
+            )
+
+            LiquidGlassTextField(
+                value = draftText,
+                onValueChange = { draftText = it },
+                label = "Your draft reply (leave empty for Smart Replies)",
+                placeholder = "Type your draft to check grammar & polish…",
+                singleLine = false,
+            )
+
+            // Tone Selector Chips
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+            ) {
+                ReplyTone.entries.forEach { tone ->
+                    val selected = tone == selectedTone
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(
+                                if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f),
+                            )
+                            .border(
+                                1.dp,
+                                if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f),
+                                RoundedCornerShape(999.dp),
+                            )
+                            .clickable { selectedTone = tone }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            text = tone.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onBackground,
+                        )
+                    }
+                }
+            }
+
+            copiedNotice?.let { msg ->
+                Text(
+                    text = msg,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isDark) Color(0xFF6EE7B7) else Color(0xFF047857),
+                )
+            }
+
+            result?.let { res ->
+                // Grammar Diff Card
+                if (res.originalText.isNotEmpty() && res.hasGrammarIssues) {
+                    val addedColor = if (isDark) Color(0xFF6EE7B7) else Color(0xFF047857)
+                    val removedColor = if (isDark) Color(0xFFFCA5A5) else Color(0xFFB91C1C)
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
+                            .padding(12.dp),
+                    ) {
+                        Text(
+                            text = "GRAMMAR & SPELLING FIX",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = buildAnnotatedString {
+                                res.diffTokens.forEachIndexed { index, token ->
+                                    if (index > 0) append(" ")
+                                    when (token.kind) {
+                                        DiffKind.UNCHANGED -> append(token.text)
+                                        DiffKind.REMOVED -> withStyle(
+                                            SpanStyle(
+                                                color = removedColor,
+                                                textDecoration = TextDecoration.LineThrough,
+                                            ),
+                                        ) { append(token.text) }
+                                        DiffKind.ADDED -> withStyle(
+                                            SpanStyle(
+                                                color = addedColor,
+                                                fontWeight = FontWeight.SemiBold,
+                                            ),
+                                        ) { append(token.text) }
+                                    }
+                                }
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        SuggestionActionRow(
+                            onApply = { draftText = res.grammarFixed },
+                            onCopy = {
+                                copyText(context, res.grammarFixed)
+                                copiedNotice = "Copied grammar-fixed message"
+                            },
+                            onShare = { shareText(context, res.grammarFixed) },
+                        )
+                    }
+                }
+
+                // Polished Suggestions OR Smart Replies
+                val items = if (res.originalText.isNotEmpty()) res.polishedSuggestions else res.smartReplies
+                val headerLabel = if (res.originalText.isNotEmpty()) {
+                    "POLISHED (${selectedTone.label.uppercase()}) · ${res.providerName}"
+                } else {
+                    "SMART REPLIES · ${res.providerName}"
+                }
+
+                if (items.isNotEmpty()) {
+                    Text(
+                        text = headerLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    items.forEach { suggestion ->
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.06f))
+                                .border(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.onBackground.copy(alpha = 0.12f),
+                                    RoundedCornerShape(16.dp),
+                                )
+                                .padding(12.dp),
+                        ) {
+                            Text(
+                                text = suggestion,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
+                            SuggestionActionRow(
+                                onApply = { draftText = suggestion },
+                                onCopy = {
+                                    copyText(context, suggestion)
+                                    copiedNotice = "Copied to clipboard"
+                                },
+                                onShare = { shareText(context, suggestion) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SuggestionActionRow(
+    onApply: () -> Unit,
+    onCopy: () -> Unit,
+    onShare: () -> Unit,
+) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        MiniAssistantChip(
+            label = "Use",
+            icon = Icons.Rounded.Refresh,
+            primary = true,
+            onClick = onApply,
+        )
+        MiniAssistantChip(
+            label = "Copy",
+            icon = Icons.Rounded.ContentCopy,
+            primary = false,
+            onClick = onCopy,
+        )
+        MiniAssistantChip(
+            label = "Share",
+            icon = Icons.Rounded.Share,
+            primary = false,
+            onClick = onShare,
+        )
+    }
+}
+
+@Composable
+private fun MiniAssistantChip(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    primary: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(
+                if (primary) MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)
+                else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.09f),
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 6.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (primary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f),
+            modifier = Modifier.size(14.dp),
+        )
+        Spacer(modifier = Modifier.width(5.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = if (primary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
+        )
+    }
+}
+
+private fun copyText(context: Context, text: String) {
+    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+    cm.setPrimaryClip(ClipData.newPlainText("Zenith Reply", text))
+}
+
+private fun shareText(context: Context, text: String) {
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, text)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching {
+        context.startActivity(Intent.createChooser(intent, "Send polished message").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+}
