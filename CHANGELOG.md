@@ -2,9 +2,9 @@
 
 All notable changes to **Zenith Launcher** are documented in this file.
 
-## [Unreleased] - 2026-12-25
+## [3.0.2] - 2026-12-25
 ### Removed
-- **Custom Control Center & App Switcher Overlays**: Deleted unused `ControlCenterOverlay.kt` and `AppSwitcherOverlay.kt` (~2,041 lines), removed the `CC` dock orb, and removed the dead *"Zenith Control Center"* and *"Custom App Switcher"* toggles from Settings (DataStore keys kept intact for backup compatibility).
+- **Custom Control Center & App Switcher Overlays**: Deleted unused `ControlCenterOverlay.kt` and `AppSwitcherOverlay.kt` (~2,041 lines), removed the `CC` dock orb, removed the dead *"Zenith Control Center"* and *"Custom App Switcher"* toggles from Settings (DataStore keys kept intact for backup compatibility), and removed the unused `controlCenterNowPlaying` state field from `LauncherViewModel`.
 
 ### Changed
 - **Native System Shade & Recents Routing**: Defaulted fresh-install swipe-down action to `NOTIFICATIONS`, routed `CONTROL_CENTER` / `APP_SWITCHER` actions directly to Android's native shade / Recents, and updated stale UI labels to **Gestures & System**, **Notifications Shade**, **Shade**, and **Recents** (including Spotlight search shortcuts and Accessibility disclosure copy).
@@ -14,10 +14,10 @@ All notable changes to **Zenith Launcher** are documented in this file.
 
 ### Fixed
 - **OTA Release Selection**: Added `AppUpdateEngine.selectBestRelease` to prefer whichever source (`update.json` or GitHub Releases) has a usable direct `.apk` URL and newest SemVer, plus live manifest unit tests.
-- **Leaks, Accessibility & Lint**: Converted static `View`/`WindowManager` references in `LauncherViewModel` and `ConversationAssistantCoordinator` to `WeakReference`, added `performClick()` TalkBack handling on the floating assistant bubble, replaced `produceState` lint errors with `remember` + `LaunchedEffect`, fixed `Locale.US` hour formatting, added `ACCESS_NETWORK_STATE`, and declared `android.hardware.telephony` (`required="false"`) in `app/src/debug/AndroidManifest.xml` (keeping `REQUEST_INSTALL_PACKAGES` strictly out of Play Store release manifests).
+- **Touch Targets, Leaks, Accessibility & Lint**: Enlarged 4 sub-36dp dismiss/clear/delete hit targets to `40.dp` (`AppUpdateDialog`, `BirthdayComponents`, `SettingsScreen`, `SettingsV3Submenus`), converted static `View`/`WindowManager` references in `LauncherViewModel` and `ConversationAssistantCoordinator` to `WeakReference`, added `performClick()` TalkBack handling on the floating assistant bubble, replaced `produceState` lint errors (and removed leftover unused imports), fixed `Locale.US` hour formatting, added `ACCESS_NETWORK_STATE`, and declared `android.hardware.telephony` (`required="false"`) in `app/src/debug/AndroidManifest.xml` (keeping `REQUEST_INSTALL_PACKAGES` strictly out of Play Store release manifests).
 
 ### Testing & Tooling
-- Added `ZenithInteractiveSmokeTest` (Robolectric Compose UI + label/default regression checks), `scripts/verify-zenith.sh`, and `docs/TEST_ENVIRONMENT.md` (**17 suites, 89 tests, 0 failures, 0 lint errors**).
+- Added `ZenithInteractiveSmokeTest`, `DevinAnimationAndStateAuditTest` (15 headless PNG screenshots + pixel-diff motion telemetry), `scripts/verify-zenith.sh`, `scripts/devin-audit.sh`, `scripts/devin-ui-audit.py`, `docs/TEST_ENVIRONMENT.md`, and `docs/DEVIN_TEST_GUIDE.md` (**18 suites, 95 tests, 0 failures, 0 lint errors**).
 
 ## [3.0.1] - 2026-12-25
 ### Added

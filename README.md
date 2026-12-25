@@ -4,14 +4,14 @@ A minimalist, focus-first Android home screen launcher built with **Kotlin**, **
 
 ---
 
-## Highlights (v3.0.1+)
+## Highlights (v3.0.2)
 
 ### Unified Glass Theme, Native System Routing & Niagara Polish
 - **Unified `ZenithTokens` Theme & Frosted Glass**: Shared surface scrims, specular frost sheen, and gradient rims across Settings Hub & submenus, App Drawer, Charging StandBy, Weather sheet, and Notification sheet.
 - **Native Android Shade & Recents**: Removed the unmounted custom `ControlCenterOverlay` / `AppSwitcherOverlay` (~2,041 lines) and dead Settings toggles; swipe-down defaults to the stock Notification shade and Recents/Shade actions route directly to Android system UI (`Gestures & System`).
 - **True Niagara Wave Scroller + Keyboard Adaptation**: Smooth 42% screen-width Gaussian bell-curve arc with dynamic font-size scaling and display striding when the keyboard is open; unread notification pill opens the stock shade (`Open Shade ›`).
 - **Smoother Now Playing & Clickable Clock/Date**: Replaced bouncy pill resize with `tween(190ms, FastOutSlowInEasing)` and enlarged reactive haptic hit targets for Clock and Date.
-- **Headless Test & Verification Suite**: One-command [`scripts/verify-zenith.sh`](scripts/verify-zenith.sh) running **17 JVM & Robolectric suites (89 tests)**, Android Lint, and APK build — documented in [`docs/TEST_ENVIRONMENT.md`](docs/TEST_ENVIRONMENT.md).
+- **Headless Test, Animation & Screenshot Suite**: One-command [`scripts/verify-zenith.sh`](scripts/verify-zenith.sh) and [`scripts/devin-audit.sh`](scripts/devin-audit.sh) running **18 JVM & Robolectric suites (95 tests)**, static UI/animation audit, 15 PNG renders, Android Lint, and APK build — see [`docs/TEST_ENVIRONMENT.md`](docs/TEST_ENVIRONMENT.md) and [`docs/DEVIN_TEST_GUIDE.md`](docs/DEVIN_TEST_GUIDE.md).
 
 ### Reactive UX, StandBy Charging & Smooth Gestures (v2.8.0+)
 - **Reactive Liquid Glass Touch & Spring Animations**: Responsive press/glow touch feedback, spring dialog transitions, and 1-tap `AppActionsBottomSheet` quick actions.
@@ -94,13 +94,16 @@ zenith-launcher/
 │       │       │   ├── settings/                 # SettingsScreen
 │       │       │   └── theme/                    # Material 3 + AMOLED + Dynamic Color + ZenithTokens
 │       │       └── util/                         # FuzzyMatcher, SpotlightEngine, IconShapeAnalyzer, Projector, ZenithUxMath
-│       └── test/java/com/zenith/launcher/        # 89 JVM & Robolectric tests across 17 suites
+│       └── test/java/com/zenith/launcher/        # 95 JVM & Robolectric tests across 18 suites
 ├── docs/
 │   ├── ARCHITECTURE.md                           # Detailed architecture & design notes
+│   ├── DEVIN_TEST_GUIDE.md                       # Multi-frame audit & Devin playbook
 │   ├── TEST_ENVIRONMENT.md                       # Headless & emulator verification runbook
 │   └── UPDATES.md                                # Dual-source OTA update guide
 ├── scripts/
-│   └── verify-zenith.sh                          # 1-command test, lint & APK runner
+│   ├── devin-audit.sh                            # 1-command static + screenshot + lint + APK audit
+│   ├── devin-ui-audit.py                         # Static animation, visibility & stuck-state scanner
+│   └── verify-zenith.sh                          # Fast test, lint & APK runner
 ├── CHANGELOG.md
 └── README.md
 ```
@@ -116,10 +119,13 @@ zenith-launcher/
 ### Commands
 
 ```bash
-# Run full verification (17 suites / 89 tests + Lint + Debug APK)
+# Run full verification (18 suites / 95 tests + Lint + Debug APK)
 ./scripts/verify-zenith.sh
 
-# Run all 89 JVM & Robolectric unit tests
+# Run full audit with static UI scan + 15 headless PNG screenshots
+./scripts/devin-audit.sh
+
+# Run all 95 JVM & Robolectric unit tests
 ./gradlew :app:testDebugUnitTest
 
 # Assemble debug APK
@@ -154,6 +160,7 @@ Zenith Launcher is designed to stay strictly on-device with zero telemetry or an
 - [Architecture & Technical Deep-Dive](docs/ARCHITECTURE.md)
 - [OTA Update System & Collaborator Release Guide](docs/UPDATES.md)
 - [Test Environment & Agent Verification Guide](docs/TEST_ENVIRONMENT.md)
+- [Devin Audit & Multi-Frame Animation Guide](docs/DEVIN_TEST_GUIDE.md)
 - [Google Play Store Submission Guide](docs/PLAY_STORE_GUIDE.md)
 - [Privacy Policy](PRIVACY.md)
 - [Changelog](CHANGELOG.md)

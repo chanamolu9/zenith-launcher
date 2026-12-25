@@ -113,7 +113,6 @@ data class LauncherUiState(
     val notificationPreviews: Map<String, NotificationPreview> = emptyMap(),
     val activeNotifications: List<ActiveNotificationItem> = emptyList(),
     val nowPlaying: MediaPlaybackState? = null,
-    val controlCenterNowPlaying: MediaPlaybackState? = null,
     val isNotificationAccessGranted: Boolean = false,
     val nextCalendarEvent: NextCalendarEvent? = null,
     val bluetoothBattery: BluetoothDeviceBattery? = null,
@@ -413,7 +412,6 @@ class LauncherViewModel(
             notificationPreviews = if (settings.showNotificationPreviews) env.signals.previews else emptyMap(),
             activeNotifications = env.signals.activeList,
             nowPlaying = if (settings.showNowPlayingPill) env.signals.nowPlaying else null,
-            controlCenterNowPlaying = env.signals.nowPlaying,
             isNotificationAccessGranted = env.signals.isConnected,
             nextCalendarEvent = extras.smart.nextCalendarEvent,
             bluetoothBattery = extras.smart.bluetoothBattery,
@@ -810,7 +808,7 @@ class LauncherViewModel(
     }
 
     fun openMediaApp() {
-        val pkg = (uiState.value.controlCenterNowPlaying ?: uiState.value.nowPlaying)?.packageName ?: return
+        val pkg = uiState.value.nowPlaying?.packageName ?: return
         appRepository.launchPackage(pkg)
     }
 

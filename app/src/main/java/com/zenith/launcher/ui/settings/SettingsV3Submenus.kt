@@ -634,15 +634,20 @@ internal fun HydrationHealthSubmenu(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Icon(
-                        imageVector = Icons.Rounded.DeleteOutline,
-                        contentDescription = "Remove drink",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Box(
+                        contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(18.dp)
-                            .clip(RoundedCornerShape(6.dp))
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(10.dp))
                             .clickable { viewModel.removeHydrationLog(entry.id) },
-                    )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = "Remove drink",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
             }
         }

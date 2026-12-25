@@ -10,6 +10,8 @@ chmod +x scripts/verify-zenith.sh
 ./scripts/verify-zenith.sh
 ```
 
+For the full **Devin animation, visibility, stuck-state & screenshot audit** (static scanner + multi-frame PNG capture + motion telemetry + ready-to-paste Devin prompt), run `./scripts/devin-audit.sh` — see [DEVIN_TEST_GUIDE.md](DEVIN_TEST_GUIDE.md).
+
 What it runs in ~25 seconds:
 - **17 JVM + Robolectric Compose UI test suites** (including `ZenithInteractiveSmokeTest` and `HomeGesturesAndMenusRobolectricTest` rendered at Pixel 11 Pro qualifiers `w412dp-h915dp-420dpi`).
 - **Android Lint** (`:app:lintDebug`) — catches missing permissions, hardware feature flags, leaks, and Compose anti-patterns.
