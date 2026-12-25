@@ -1,15 +1,12 @@
 {
   "versionCode": 30,
   "versionName": "3.0.1",
-  "apkUrl": "https://drive.google.com/uc?export=download&id=1K-F6NiuS265qgCPOPplPHKYeKXhiKUFL",
+  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v3.0.1/ZenithLauncher-v3.0.1.apk",
   "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.1",
-  "sha256": "30787c0beb4963f99e3bd668ca64c789c283e894c03a88a9d3aba3c8d4e516f6",
+  "sha256": "84e58e215ddf577c5c59ffe58f6beb0e25efcf686d562d0283305f9be85425a6",
   "fileSizeBytes": 18772378,
-  "publishedAt": "2026-12-25T19:08:36Z",
+  "publishedAt": "2026-12-25T19:13:10Z",
   "changelog": [
-    "Selectable Messaging App for Birthday Wishes: dynamically lists your installed messaging apps (SMS Auto, WhatsApp, Google/Samsung Messages, Telegram, Signal, Messenger, Teams, Gmail, Outlook & more)",
-    "Pick a Default Messaging App in Settings -> Birthdays & Wishes or override per contact directly inside the Send Birthday Wish dialog",
-    "Scheduled Birthday reminders now reflect your selected app (\"Send via WhatsApp / Telegram\") while contacts on SMS (Auto) continue sending automatically in the background",
-    "Added Android 13-16 Restricted SMS Permission guide dialog with 1-tap Open App Info when sideloaded SMS prompts are auto-denied"
+    "Release v3.0.1: Selectable Messaging App for Birthday Wishes & Restricted SMS Guide"
   ]
 }
