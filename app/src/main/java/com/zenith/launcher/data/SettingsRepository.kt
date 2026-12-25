@@ -73,6 +73,14 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val SOCIAL_TIMER_ENABLED = booleanPreferencesKey("social_timer_enabled")
         val SOCIAL_TIMER_LIMIT_MINUTES = intPreferencesKey("social_timer_limit_minutes")
         val SOCIAL_TIMER_PACKAGES = stringPreferencesKey("social_timer_packages")
+        val CONTACT_BIRTHDAYS_ENABLED = booleanPreferencesKey("contact_birthdays_enabled")
+        val BIRTHDAY_WISH_HOUR = intPreferencesKey("birthday_wish_hour")
+        val BIRTHDAY_WISH_MINUTE = intPreferencesKey("birthday_wish_minute")
+        val CONTACT_BIRTHDAY_WISH_TIMES = stringPreferencesKey("contact_birthday_wish_times")
+        val OWNER_BIRTHDAY_MONTH = intPreferencesKey("owner_birthday_month")
+        val OWNER_BIRTHDAY_DAY = intPreferencesKey("owner_birthday_day")
+        val OWNER_NAME = stringPreferencesKey("owner_name")
+        val LAST_OWNER_BIRTHDAY_YEAR = intPreferencesKey("last_owner_birthday_year")
         val SWIPE_UP_ACTION = stringPreferencesKey("swipe_up_action")
         val SWIPE_DOWN_ACTION = stringPreferencesKey("swipe_down_action")
         val SWIPE_LEFT_ACTION = stringPreferencesKey("swipe_left_action")
@@ -131,6 +139,14 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
                 socialTimerEnabled = prefs[Keys.SOCIAL_TIMER_ENABLED] ?: false,
                 socialTimerLimitMinutes = (prefs[Keys.SOCIAL_TIMER_LIMIT_MINUTES] ?: 15).coerceIn(1, 240),
                 socialTimerPackages = SettingsCodec.decodeList(prefs[Keys.SOCIAL_TIMER_PACKAGES]).toSet(),
+                contactBirthdaysEnabled = prefs[Keys.CONTACT_BIRTHDAYS_ENABLED] ?: true,
+                birthdayWishHour = (prefs[Keys.BIRTHDAY_WISH_HOUR] ?: 9).coerceIn(0, 23),
+                birthdayWishMinute = (prefs[Keys.BIRTHDAY_WISH_MINUTE] ?: 0).coerceIn(0, 59),
+                contactBirthdayWishTimes = SettingsCodec.decodeMap(prefs[Keys.CONTACT_BIRTHDAY_WISH_TIMES]),
+                ownerBirthdayMonth = (prefs[Keys.OWNER_BIRTHDAY_MONTH] ?: 0).coerceIn(0, 12),
+                ownerBirthdayDay = (prefs[Keys.OWNER_BIRTHDAY_DAY] ?: 0).coerceIn(0, 31),
+                ownerName = prefs[Keys.OWNER_NAME] ?: "",
+                lastOwnerBirthdayCelebratedYear = prefs[Keys.LAST_OWNER_BIRTHDAY_YEAR] ?: 0,
                 swipeUpAction = prefs[Keys.SWIPE_UP_ACTION].toEnumOrDefault(GestureAction.APP_DRAWER),
                 swipeDownAction = prefs[Keys.SWIPE_DOWN_ACTION].toEnumOrDefault(GestureAction.SEARCH),
                 swipeLeftAction = prefs[Keys.SWIPE_LEFT_ACTION].toEnumOrDefault(GestureAction.CAMERA),
@@ -191,6 +207,33 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     }
     suspend fun setSocialTimerPackages(packages: Set<String>) = editPref {
         it[Keys.SOCIAL_TIMER_PACKAGES] = SettingsCodec.encodeList(packages.toList().sorted())
+    }
+    suspend fun setContactBirthdaysEnabled(enabled: Boolean) = editPref {
+        it[Keys.CONTACT_BIRTHDAYS_ENABLED] = enabled
+    }
+    suspend fun setBirthdayWishTime(hour: Int, minute: Int) = editPref {
+        it[Keys.BIRTHDAY_WISH_HOUR] = hour.coerceIn(0, 23)
+        it[Keys.BIRTHDAY_WISH_MINUTE] = minute.coerceIn(0, 59)
+    }
+    suspend fun setContactCustomWishTime(contactId: String, hour: Int, minute: Int) = editPref { prefs ->
+        val map = SettingsCodec.decodeMap(prefs[Keys.CONTACT_BIRTHDAY_WISH_TIMES]).toMutableMap()
+        map[contactId] = BirthdayRepository.encodeHourMinute(hour, minute)
+        prefs[Keys.CONTACT_BIRTHDAY_WISH_TIMES] = SettingsCodec.encodeMap(map)
+    }
+    suspend fun clearContactCustomWishTime(contactId: String) = editPref { prefs ->
+        val map = SettingsCodec.decodeMap(prefs[Keys.CONTACT_BIRTHDAY_WISH_TIMES]).toMutableMap()
+        map.remove(contactId)
+        prefs[Keys.CONTACT_BIRTHDAY_WISH_TIMES] = SettingsCodec.encodeMap(map)
+    }
+    suspend fun setOwnerBirthday(month: Int, day: Int) = editPref {
+        it[Keys.OWNER_BIRTHDAY_MONTH] = month.coerceIn(0, 12)
+        it[Keys.OWNER_BIRTHDAY_DAY] = day.coerceIn(0, 31)
+    }
+    suspend fun setOwnerName(name: String) = editPref {
+        it[Keys.OWNER_NAME] = name.trim()
+    }
+    suspend fun setLastOwnerBirthdayCelebratedYear(year: Int) = editPref {
+        it[Keys.LAST_OWNER_BIRTHDAY_YEAR] = year
     }
 
     suspend fun recordAppLaunch(componentKey: String, maxRecents: Int = 12) = editPref { prefs ->
@@ -432,6 +475,13 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         prefs[Keys.SOCIAL_TIMER_ENABLED] = backup.socialTimerEnabled
         prefs[Keys.SOCIAL_TIMER_LIMIT_MINUTES] = backup.socialTimerLimitMinutes.coerceIn(1, 240)
         prefs[Keys.SOCIAL_TIMER_PACKAGES] = SettingsCodec.encodeList(backup.socialTimerPackages.toList().sorted())
+        prefs[Keys.CONTACT_BIRTHDAYS_ENABLED] = backup.contactBirthdaysEnabled
+        prefs[Keys.BIRTHDAY_WISH_HOUR] = backup.birthdayWishHour.coerceIn(0, 23)
+        prefs[Keys.BIRTHDAY_WISH_MINUTE] = backup.birthdayWishMinute.coerceIn(0, 59)
+        prefs[Keys.CONTACT_BIRTHDAY_WISH_TIMES] = SettingsCodec.encodeMap(backup.contactBirthdayWishTimes)
+        prefs[Keys.OWNER_BIRTHDAY_MONTH] = backup.ownerBirthdayMonth.coerceIn(0, 12)
+        prefs[Keys.OWNER_BIRTHDAY_DAY] = backup.ownerBirthdayDay.coerceIn(0, 31)
+        prefs[Keys.OWNER_NAME] = backup.ownerName
         prefs[Keys.SWIPE_UP_ACTION] = backup.swipeUpAction.name
         prefs[Keys.SWIPE_DOWN_ACTION] = backup.swipeDownAction.name
         prefs[Keys.SWIPE_LEFT_ACTION] = backup.swipeLeftAction.name

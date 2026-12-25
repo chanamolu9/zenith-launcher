@@ -78,6 +78,7 @@ fun SettingsScreen(
     viewModel: LauncherViewModel,
     onRequestLocationPermission: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
+    onRequestContactsPermission: () -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
     onBack: () -> Unit,
@@ -87,6 +88,8 @@ fun SettingsScreen(
     var activeGesturePicker by remember { mutableStateOf<GesturePickerTarget?>(null) }
     var showRebootTimePicker by remember { mutableStateOf(false) }
     var showSocialAppsPicker by remember { mutableStateOf(false) }
+    var showBirthdayWishTimePicker by remember { mutableStateOf(false) }
+    var showOwnerBirthdayPicker by remember { mutableStateOf(false) }
 
     Surface(
         color = MaterialTheme.colorScheme.background.copy(alpha = 0.94f),
@@ -287,6 +290,208 @@ fun SettingsScreen(
                                 }
                             }
                         }
+                    }
+                }
+
+                // Birthdays: Contact Wishes & Owner First-Unlock Celebration
+                item {
+                    SettingsSectionCard(
+                        title = "Birthdays",
+                        liquidGlassEnabled = settings.liquidGlassEnabled,
+                    ) {
+                        ToggleRow(
+                            title = "Contact Birthday Wishes",
+                            subtitle = "Show contacts who have a Birthday saved and remind you at your chosen time to send wishes",
+                            checked = settings.contactBirthdaysEnabled,
+                            onCheckedChange = { enabled ->
+                                viewModel.setContactBirthdaysEnabled(enabled)
+                                if (enabled) {
+                                    onRequestNotificationPermission()
+                                    if (!uiState.hasContactsPermission) {
+                                        onRequestContactsPermission()
+                                    }
+                                }
+                            },
+                        )
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { showBirthdayWishTimePicker = true }
+                                .padding(vertical = 10.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Default Wish Time",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                )
+                                Text(
+                                    text = "Time to remind you to send Birthday wishes (you can also set a custom time per contact)",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = ScheduledRebootManager.formatScheduleTime(
+                                        hour = settings.birthdayWishHour,
+                                        minute = settings.birthdayWishMinute,
+                                        use24Hour = settings.use24HourClock,
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                Icon(
+                                    imageVector = Icons.Rounded.ChevronRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+
+                        if (!uiState.hasContactsPermission) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            FilterChip(
+                                selected = true,
+                                onClick = onRequestContactsPermission,
+                                label = { Text("Allow Contacts Access (100% On-Device)") },
+                            )
+                        } else if (uiState.contactBirthdays.isEmpty()) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = "No birthdays found in Contacts yet. Add a birthday to any contact in your Contacts app.",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(onClick = viewModel::refreshBirthdays) {
+                                    Text("Refresh")
+                                }
+                            }
+                        } else {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Upcoming Contact Birthdays (${uiState.contactBirthdays.size}) · Tap to Wish or Set Time",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                uiState.contactBirthdays.take(6).forEach { contact ->
+                                    val wishTimeText = ScheduledRebootManager.formatScheduleTime(
+                                        hour = contact.customWishHour ?: settings.birthdayWishHour,
+                                        minute = contact.customWishMinute ?: settings.birthdayWishMinute,
+                                        use24Hour = settings.use24HourClock,
+                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(
+                                                if (contact.isToday) {
+                                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                                                } else {
+                                                    MaterialTheme.colorScheme.onBackground.copy(alpha = 0.06f)
+                                                }
+                                            )
+                                            .clickable { viewModel.openBirthdayWishDialog(contact) }
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = if (contact.isToday) "\uD83C\uDF82 ${contact.displayName}" else contact.displayName,
+                                                style = MaterialTheme.typography.bodyLarge,
+                                                fontWeight = FontWeight.Medium,
+                                                color = MaterialTheme.colorScheme.onBackground,
+                                            )
+                                            Text(
+                                                text = "${com.zenith.launcher.util.BirthdayEngine.formatMonthDay(contact.month, contact.day)} · ${com.zenith.launcher.util.BirthdayEngine.formatCountdownBadge(contact.daysUntil)} · Wish at $wishTimeText",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        Icon(
+                                            imageVector = Icons.Rounded.ChevronRight,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                            modifier = Modifier.padding(vertical = 12.dp),
+                        )
+
+                        // Phone Owner's Own Birthday (First-Unlock Celebration Animation)
+                        val ownerBirthdayLabel = if (settings.ownerBirthdayMonth in 1..12 && settings.ownerBirthdayDay in 1..31) {
+                            com.zenith.launcher.util.BirthdayEngine.formatMonthDay(
+                                settings.ownerBirthdayMonth,
+                                settings.ownerBirthdayDay,
+                            )
+                        } else {
+                            "Not set"
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { showOwnerBirthdayPicker = true }
+                                .padding(vertical = 10.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Your Birthday",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                )
+                                Text(
+                                    text = "Plays a celebration animation on your first phone unlock after 12:00 AM on your birthday",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = ownerBirthdayLabel,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                Icon(
+                                    imageVector = Icons.Rounded.ChevronRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(6.dp))
+                        FilterChip(
+                            selected = false,
+                            onClick = viewModel::previewOwnerBirthdayCelebration,
+                            label = { Text("\uD83C\uDF89 Preview Birthday Animation") },
+                        )
                     }
                 }
 
@@ -1348,6 +1553,59 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (showBirthdayWishTimePicker) {
+        val timePickerState = rememberTimePickerState(
+            initialHour = settings.birthdayWishHour,
+            initialMinute = settings.birthdayWishMinute,
+            is24Hour = settings.use24HourClock,
+        )
+        com.zenith.launcher.ui.components.LiquidGlassDialog(
+            title = "Default Birthday Wish Time",
+            subtitle = "Choose when Zenith reminds you to send Birthday wishes",
+            liquidGlassEnabled = settings.liquidGlassEnabled,
+            onDismissRequest = { showBirthdayWishTimePicker = false },
+            actions = {
+                com.zenith.launcher.ui.components.LiquidGlassDialogButton(
+                    label = "Cancel",
+                    onClick = { showBirthdayWishTimePicker = false },
+                )
+                com.zenith.launcher.ui.components.LiquidGlassDialogButton(
+                    label = "Save",
+                    primary = true,
+                    onClick = {
+                        viewModel.setBirthdayWishTime(timePickerState.hour, timePickerState.minute)
+                        onRequestNotificationPermission()
+                        showBirthdayWishTimePicker = false
+                    },
+                )
+            },
+        ) {
+            TimePicker(
+                state = timePickerState,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
+        }
+    }
+
+    if (showOwnerBirthdayPicker) {
+        com.zenith.launcher.ui.home.OwnerBirthdayPickerDialog(
+            initialMonth = settings.ownerBirthdayMonth,
+            initialDay = settings.ownerBirthdayDay,
+            initialOwnerName = settings.ownerName,
+            liquidGlassEnabled = settings.liquidGlassEnabled,
+            onSave = { month, day, name ->
+                viewModel.setOwnerBirthday(month, day)
+                viewModel.setOwnerName(name)
+                showOwnerBirthdayPicker = false
+            },
+            onClear = {
+                viewModel.setOwnerBirthday(0, 0)
+                showOwnerBirthdayPicker = false
+            },
+            onDismiss = { showOwnerBirthdayPicker = false },
+        )
     }
 }
 

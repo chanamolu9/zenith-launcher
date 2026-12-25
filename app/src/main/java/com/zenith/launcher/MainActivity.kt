@@ -91,6 +91,7 @@ class MainActivity : ComponentActivity() {
             appRepository = app.appRepository,
             settingsRepository = app.settingsRepository,
             weatherRepository = app.weatherRepository,
+            birthdayRepository = app.birthdayRepository,
             deviceStatusMonitor = app.deviceStatusMonitor,
         )
     }
@@ -102,6 +103,15 @@ class MainActivity : ComponentActivity() {
     private val homeResetSignalFlow = MutableStateFlow(0)
     private val wallpaperManager by lazy { WallpaperManager.getInstance(this) }
 
+    private val userPresentReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_USER_PRESENT) {
+                viewModel.refreshBirthdays()
+                viewModel.checkOwnerBirthdayOnUnlock()
+            }
+        }
+    }
+
     private val locationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
@@ -111,6 +121,15 @@ class MainActivity : ComponentActivity() {
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { _ -> }
+
+    private val contactsPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        viewModel.refreshBirthdays()
+        if (granted) {
+            viewModel.showToastMessage("Contacts connected for Birthdays")
+        }
+    }
 
     private val voiceSearchLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -157,7 +176,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        handlePowerDialogIntent(intent)
+        registerUserPresentReceiver()
+        handleActionIntent(intent)
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -188,6 +208,21 @@ class MainActivity : ComponentActivity() {
                     enabled = uiState.settings.socialTimerEnabled,
                     limitMinutes = uiState.settings.socialTimerLimitMinutes,
                     customPackages = uiState.settings.socialTimerPackages,
+                )
+            }
+
+            LaunchedEffect(
+                uiState.settings.contactBirthdaysEnabled,
+                uiState.settings.birthdayWishHour,
+                uiState.settings.birthdayWishMinute,
+                uiState.contactBirthdays,
+            ) {
+                com.zenith.launcher.service.BirthdayReminderManager.syncSchedule(
+                    context = applicationContext,
+                    enabled = uiState.settings.contactBirthdaysEnabled,
+                    defaultHour = uiState.settings.birthdayWishHour,
+                    defaultMinute = uiState.settings.birthdayWishMinute,
+                    contacts = uiState.contactBirthdays,
                 )
             }
 
@@ -222,6 +257,9 @@ class MainActivity : ComponentActivity() {
                         locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
                     },
                     onRequestNotificationPermission = ::requestNotificationPermissionIfNeeded,
+                    onRequestContactsPermission = {
+                        contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+                    },
                     onLaunchVoiceSearch = ::launchVoiceSearch,
                     onExportBackup = {
                         val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
@@ -235,15 +273,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onDestroy() {
+        runCatching { unregisterReceiver(userPresentReceiver) }
+        super.onDestroy()
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         isWindowFocusedFlow.value = hasFocus
+        if (hasFocus) {
+            checkOwnerBirthdayIfUnlocked()
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (handlePowerDialogIntent(intent)) return
+        if (handleActionIntent(intent)) return
         if (intent.hasCategory(Intent.CATEGORY_HOME)) {
             viewModel.closeFolder()
             viewModel.closeWeatherSheet()
@@ -252,13 +298,42 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun handlePowerDialogIntent(intent: Intent?): Boolean {
+    private fun handleActionIntent(intent: Intent?): Boolean {
         if (intent?.getBooleanExtra(ScheduledRebootManager.EXTRA_OPEN_POWER_DIALOG, false) == true) {
             intent.removeExtra(ScheduledRebootManager.EXTRA_OPEN_POWER_DIALOG)
             viewModel.openPowerMenuNow()
             return true
         }
+        val birthdayContactId = intent?.getStringExtra(
+            com.zenith.launcher.service.BirthdayReminderManager.EXTRA_CONTACT_ID
+        )
+        if (!birthdayContactId.isNullOrBlank()) {
+            val fallbackName = intent.getStringExtra(
+                com.zenith.launcher.service.BirthdayReminderManager.EXTRA_CONTACT_NAME
+            ).orEmpty()
+            intent.removeExtra(com.zenith.launcher.service.BirthdayReminderManager.EXTRA_CONTACT_ID)
+            intent.removeExtra(com.zenith.launcher.service.BirthdayReminderManager.EXTRA_CONTACT_NAME)
+            viewModel.openBirthdayWishById(birthdayContactId, fallbackName)
+            return true
+        }
         return false
+    }
+
+    private fun registerUserPresentReceiver() {
+        val filter = android.content.IntentFilter(Intent.ACTION_USER_PRESENT)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(userPresentReceiver, filter, android.content.Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(userPresentReceiver, filter)
+        }
+    }
+
+    private fun checkOwnerBirthdayIfUnlocked() {
+        val km = getSystemService(android.content.Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager
+        val isLocked = km?.isKeyguardLocked == true
+        if (!isLocked) {
+            viewModel.checkOwnerBirthdayOnUnlock()
+        }
     }
 
     private fun launchVoiceSearch() {
@@ -285,6 +360,8 @@ class MainActivity : ComponentActivity() {
         isWindowFocusedFlow.value = true
         viewModel.refreshApps()
         viewModel.refreshWeather(force = false)
+        viewModel.refreshBirthdays()
+        checkOwnerBirthdayIfUnlocked()
     }
 
     override fun onPause() {
@@ -319,6 +396,7 @@ private fun ZenithLauncherRoot(
     onWindowBlurChanged: (Int) -> Unit,
     onRequestLocationPermission: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
+    onRequestContactsPermission: () -> Unit,
     onLaunchVoiceSearch: () -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
@@ -362,6 +440,7 @@ private fun ZenithLauncherRoot(
 
     BackHandler(enabled = true) {
         when {
+            uiState.showOwnerBirthdayCelebration -> viewModel.dismissOwnerBirthdayCelebration()
             uiState.showWeatherSheet -> viewModel.closeWeatherSheet()
             uiState.openFolder != null -> viewModel.closeFolder()
             uiState.activeOverlay != ActiveOverlay.HOME -> viewModel.openHome()
@@ -541,6 +620,9 @@ private fun ZenithLauncherRoot(
                     onClockClick = viewModel::openClock,
                     onDateClick = viewModel::openCalendar,
                     onWeatherClick = viewModel::openWeatherSheet,
+                    onBirthdayBannerClick = {
+                        uiState.todaysBirthdays.firstOrNull()?.let { viewModel.openBirthdayWishDialog(it) }
+                    },
                     onCycleFocusMode = viewModel::cycleFocusMode,
                     onOpenMediaApp = viewModel::openMediaApp,
                     onMediaPrevious = viewModel::mediaSkipPrevious,
@@ -682,9 +764,23 @@ private fun ZenithLauncherRoot(
                     viewModel = viewModel,
                     onRequestLocationPermission = onRequestLocationPermission,
                     onRequestNotificationPermission = onRequestNotificationPermission,
+                    onRequestContactsPermission = onRequestContactsPermission,
                     onExportBackup = onExportBackup,
                     onImportBackup = onImportBackup,
                     onBack = viewModel::openHome,
+                )
+            }
+
+            // Full-screen Owner Birthday Celebration Animation (first unlock on/after 00:00 AM on birthday)
+            AnimatedVisibility(
+                visible = uiState.showOwnerBirthdayCelebration,
+                enter = fadeIn(animationSpec = overlayFadeSpec),
+                exit = fadeOut(animationSpec = overlayFadeSpec),
+            ) {
+                com.zenith.launcher.ui.home.OwnerBirthdayCelebrationOverlay(
+                    ownerName = uiState.settings.ownerName,
+                    liquidGlassEnabled = glassEnabled,
+                    onDismiss = viewModel::dismissOwnerBirthdayCelebration,
                 )
             }
 
@@ -786,6 +882,29 @@ private fun ZenithLauncherRoot(
             app = appToRename,
             onDismiss = viewModel::dismissRenameDialog,
             onSave = { newName -> viewModel.renameApp(appToRename, newName) },
+        )
+    }
+
+    // Contact Birthday Wish submenu (editable wish + selectable wish time + SMS/WhatsApp/Call/Share)
+    uiState.selectedBirthdayForWish?.let { birthdayContact ->
+        com.zenith.launcher.ui.home.SendBirthdayWishDialog(
+            contact = birthdayContact,
+            defaultWishHour = uiState.settings.birthdayWishHour,
+            defaultWishMinute = uiState.settings.birthdayWishMinute,
+            use24HourClock = uiState.settings.use24HourClock,
+            liquidGlassEnabled = glassEnabled,
+            onSendSms = { msg -> viewModel.sendBirthdaySms(birthdayContact, msg) },
+            onSendWhatsApp = { msg -> viewModel.sendBirthdayWhatsApp(birthdayContact, msg) },
+            onShareWish = { msg -> viewModel.shareBirthdayWish(msg) },
+            onCallContact = { viewModel.callBirthdayContact(birthdayContact) },
+            onScheduleWishTime = { h, m ->
+                viewModel.setContactCustomWishTime(birthdayContact.contactId, h, m)
+                onRequestNotificationPermission()
+            },
+            onClearCustomWishTime = {
+                viewModel.clearContactCustomWishTime(birthdayContact.contactId)
+            },
+            onDismiss = viewModel::dismissBirthdayWishDialog,
         )
     }
 

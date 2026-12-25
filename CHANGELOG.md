@@ -2,6 +2,11 @@
 
 All notable changes to **Zenith Launcher** are documented in this file.
 
+## [2.6.0] - 2026-12-25
+### Added
+- **Contact Birthday Wishes & Selectable Wish Time**: Reads contacts with saved birthdays (100% on-device via optional `READ_CONTACTS`), highlights today's birthdays right on the Home screen and in **Settings → Birthdays**, lets you set a **Default Wish Time** or a **per-contact custom wish time** via a Liquid Glass Time Picker, sends timely high-priority reminders, and opens a cohesive **Send Birthday Wish** submenu with editable wish templates and 1-tap **Text / SMS**, **WhatsApp**, **Call**, and **Share** actions.
+- **Phone Owner First-Unlock Birthday Celebration**: Set your own Birthday (and optional first name) in **Settings → Birthdays** (or auto-detected from your Android "Me" profile). On your birthday, as soon as you unlock your phone for the first time at or after **12:00 AM (00:00)**, Zenith plays a full-screen animated **Liquid Glass Birthday Celebration** with floating glossy balloons, cascading confetti ribbons, twinkling starburst fireworks, and a personalized Happy Birthday greeting (plus a 1-tap **Preview Birthday Animation** button in Settings).
+
 ## [2.5.0] - 2026-12-24
 ### Added
 - **Customizable Grid Rows (Home & Additional App Pages)**: Select **4–8 rows** for your Main Home Screen and **5–9 rows** for Additional App Pages independently under **Settings → Appearance & Home Grid** (with live per-page app capacity readout and JSON Backup & Restore support).

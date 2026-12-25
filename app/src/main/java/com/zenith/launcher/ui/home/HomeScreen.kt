@@ -127,6 +127,7 @@ fun HomeScreen(
     onClockClick: () -> Unit,
     onDateClick: () -> Unit,
     onWeatherClick: () -> Unit,
+    onBirthdayBannerClick: () -> Unit = {},
     onCycleFocusMode: () -> Unit,
     onOpenMediaApp: () -> Unit,
     onMediaPrevious: () -> Unit,
@@ -301,6 +302,7 @@ fun HomeScreen(
                         onClockClick = onClockClick,
                         onDateClick = onDateClick,
                         onWeatherClick = onWeatherClick,
+                        onBirthdayBannerClick = onBirthdayBannerClick,
                         onCycleFocusMode = onCycleFocusMode,
                         onOpenDrawer = onOpenDrawer,
                         onOpenQuickNotes = onOpenQuickNotes,
@@ -451,6 +453,7 @@ private fun MainHomePage(
     onClockClick: () -> Unit,
     onDateClick: () -> Unit,
     onWeatherClick: () -> Unit,
+    onBirthdayBannerClick: () -> Unit,
     onCycleFocusMode: () -> Unit,
     onOpenDrawer: () -> Unit,
     onOpenQuickNotes: () -> Unit,
@@ -484,6 +487,17 @@ private fun MainHomePage(
                 .fillMaxWidth()
                 .padding(horizontal = 4.dp),
         )
+
+        // Contact Birthday Wishes Pill (appears when any contact has a Birthday today)
+        if (uiState.todaysBirthdays.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(6.dp))
+            HomeBirthdayBannerPill(
+                todaysBirthdays = uiState.todaysBirthdays,
+                liquidGlassEnabled = glassEnabled,
+                onClick = onBirthdayBannerClick,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
 
         // Subtle Focus Mode Liquid Glass status chip (only visible when a Focus Mode is active)
         if (settings.activeFocusMode != com.zenith.launcher.model.FocusMode.STANDARD) {

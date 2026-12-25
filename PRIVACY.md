@@ -30,11 +30,17 @@ If you use **Backup & Restore**, Zenith writes or reads a JSON file only at the 
 - **Retention:** Your installed app list never leaves your device.
 
 ### Accessibility Service (`Zenith Gestures`) — Optional
-- **Purpose:** Used exclusively to perform user-triggered global system actions:
+- **Purpose:** Used exclusively for optional user-enabled actions:
   1. Lock screen (`GLOBAL_ACTION_LOCK_SCREEN`)
   2. Expand notification shade (`GLOBAL_ACTION_NOTIFICATIONS`)
   3. Open App Switcher / Recents (`GLOBAL_ACTION_RECENTS`)
+  4. Open the native Power / Restart menu (`GLOBAL_ACTION_POWER_DIALOG`)
+  5. Close monitored Social Media apps when the user's configured viewing timer expires (inspects only `event.packageName` on window state changes)
 - **Strict Safeguards:** `canRetrieveWindowContent` is set to `false` in the service configuration. Zenith **never** reads screen text, keystrokes, passwords, or personal content, and collects or transmits **zero** accessibility data.
+
+### Contacts (`READ_CONTACTS`) — Optional
+- **Purpose:** Used solely when you enable **Birthdays → Contact Birthday Wishes** to read contact display names, saved birthday dates, and phone numbers so Zenith can remind you at your chosen time and let you send birthday wishes via your preferred messaging or calling app (and optionally detect your own birthday from Android's local "Me" profile).
+- **Retention:** Contact information is read strictly on-device, never uploaded to any server, and never shared with third parties.
 
 ### Notification Access (`Zenith Unread Dots & Now Playing`) — Optional
 - **Purpose:** Powers unread indicator dots on app/folder icons, a short alert preview on icon long-press, and the floating Now Playing media controller pill.

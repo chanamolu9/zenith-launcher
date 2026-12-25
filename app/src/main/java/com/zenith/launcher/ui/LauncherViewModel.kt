@@ -77,6 +77,11 @@ data class LauncherUiState(
     val notificationPreviews: Map<String, NotificationPreview> = emptyMap(),
     val nowPlaying: MediaPlaybackState? = null,
     val isNotificationAccessGranted: Boolean = false,
+    val contactBirthdays: List<com.zenith.launcher.util.ContactBirthday> = emptyList(),
+    val todaysBirthdays: List<com.zenith.launcher.util.ContactBirthday> = emptyList(),
+    val hasContactsPermission: Boolean = false,
+    val selectedBirthdayForWish: com.zenith.launcher.util.ContactBirthday? = null,
+    val showOwnerBirthdayCelebration: Boolean = false,
     val searchQuery: String = "",
     val activeOverlay: ActiveOverlay = ActiveOverlay.HOME,
     val showWeatherSheet: Boolean = false,
@@ -100,6 +105,7 @@ class LauncherViewModel(
     private val appRepository: AppRepository,
     private val settingsRepository: SettingsRepository,
     private val weatherRepository: WeatherRepository,
+    private val birthdayRepository: com.zenith.launcher.data.BirthdayRepository,
     deviceStatusMonitor: DeviceStatusMonitor,
 ) : ViewModel() {
 
@@ -115,6 +121,11 @@ class LauncherViewModel(
     private val folderPickerApp = MutableStateFlow<AppInfo?>(null)
     private val editingFolderId = MutableStateFlow<String?>(null)
     private val createFolderState = MutableStateFlow<Pair<Boolean, AppInfo?>>(false to null)
+
+    private val contactBirthdaysFlow = MutableStateFlow<List<com.zenith.launcher.util.ContactBirthday>>(emptyList())
+    private val hasContactsPermissionFlow = MutableStateFlow(birthdayRepository.hasContactsPermission())
+    private val selectedBirthdayForWishFlow = MutableStateFlow<com.zenith.launcher.util.ContactBirthday?>(null)
+    private val showOwnerBirthdayCelebrationFlow = MutableStateFlow(false)
 
     private val _effects = MutableSharedFlow<LauncherEffect>(extraBufferCapacity = 8)
     val effects: SharedFlow<LauncherEffect> = _effects.asSharedFlow()
@@ -148,13 +159,23 @@ class LauncherViewModel(
         LiveSignalsSnapshot(counts, previews, media, connected)
     }
 
+    private val birthdayState = combine(
+        contactBirthdaysFlow,
+        hasContactsPermissionFlow,
+        selectedBirthdayForWishFlow,
+        showOwnerBirthdayCelebrationFlow,
+    ) { contacts, hasPerm, selectedWish, showCelebration ->
+        BirthdaySnapshot(contacts, hasPerm, selectedWish, showCelebration)
+    }
+
     private val envState = combine(
         deviceStatusMonitor.observeStatus(),
         weatherRepository.weatherState,
         folderDialogState,
         liveSignalsState,
-    ) { status, weather, folderDlg, signals ->
-        EnvSnapshot(status, weather, folderDlg, signals)
+        birthdayState,
+    ) { status, weather, folderDlg, signals, birthdays ->
+        EnvSnapshot(status, weather, folderDlg, signals, birthdays)
     }
 
     val uiState: StateFlow<LauncherUiState> = combine(
@@ -184,6 +205,16 @@ class LauncherViewModel(
             projected.folders.firstOrNull { it.id == id }
         }
 
+        val enrichedBirthdays = env.birthdays.contacts.map { c ->
+            val customPair = com.zenith.launcher.data.BirthdayRepository.parseHourMinute(
+                settings.contactBirthdayWishTimes[c.contactId]
+            )
+            c.copy(customWishHour = customPair?.first, customWishMinute = customPair?.second)
+        }
+        val refreshedSelectedBirthday = env.birthdays.selectedForWish?.let { selected ->
+            enrichedBirthdays.firstOrNull { it.contactId == selected.contactId } ?: selected
+        }
+
         LauncherUiState(
             settings = settings,
             deviceStatus = env.status,
@@ -207,6 +238,15 @@ class LauncherViewModel(
             notificationPreviews = env.signals.previews,
             nowPlaying = if (settings.showNowPlayingPill) env.signals.nowPlaying else null,
             isNotificationAccessGranted = env.signals.isConnected,
+            contactBirthdays = enrichedBirthdays,
+            todaysBirthdays = if (settings.contactBirthdaysEnabled) {
+                enrichedBirthdays.filter { it.isToday }
+            } else {
+                emptyList()
+            },
+            hasContactsPermission = env.birthdays.hasPermission,
+            selectedBirthdayForWish = refreshedSelectedBirthday,
+            showOwnerBirthdayCelebration = env.birthdays.showOwnerCelebration,
             searchQuery = query,
             activeOverlay = nav.activeOverlay,
             showWeatherSheet = folderDlg.showWeatherSheet,
@@ -233,6 +273,7 @@ class LauncherViewModel(
             }
         }
         refreshWeather(force = false)
+        refreshBirthdays()
     }
 
     fun refreshWeather(force: Boolean = false) {
@@ -800,6 +841,156 @@ class LauncherViewModel(
     fun setSocialTimerPackages(packages: Set<String>) = viewModelScope.launch {
         settingsRepository.setSocialTimerPackages(packages)
     }
+
+    // Birthdays: Contact Wishes & Owner First-Unlock Celebration
+    fun refreshBirthdays() {
+        viewModelScope.launch {
+            val granted = birthdayRepository.hasContactsPermission()
+            hasContactsPermissionFlow.value = granted
+            if (!granted) {
+                contactBirthdaysFlow.value = emptyList()
+                return@launch
+            }
+            val currentSettings = uiState.value.settings
+            val contacts = birthdayRepository.loadContactBirthdays(currentSettings.contactBirthdayWishTimes)
+            contactBirthdaysFlow.value = contacts
+
+            // Auto-detect owner's own birthday from Android's "Me" profile if not manually set yet
+            if (currentSettings.ownerBirthdayMonth == 0) {
+                birthdayRepository.readOwnerProfileBirthday()?.let { (profileName, md) ->
+                    settingsRepository.setOwnerBirthday(md.month, md.day)
+                    if (!profileName.isNullOrBlank() && currentSettings.ownerName.isBlank()) {
+                        settingsRepository.setOwnerName(profileName)
+                    }
+                }
+            }
+        }
+    }
+
+    fun checkOwnerBirthdayOnUnlock() {
+        viewModelScope.launch {
+            val settings = uiState.value.settings
+            if (com.zenith.launcher.util.BirthdayEngine.shouldTriggerOwnerCelebration(
+                    ownerMonth = settings.ownerBirthdayMonth,
+                    ownerDay = settings.ownerBirthdayDay,
+                    lastCelebratedYear = settings.lastOwnerBirthdayCelebratedYear,
+                )
+            ) {
+                val thisYear = com.zenith.launcher.util.BirthdayEngine.currentYear()
+                settingsRepository.setLastOwnerBirthdayCelebratedYear(thisYear)
+                showOwnerBirthdayCelebrationFlow.value = true
+            }
+        }
+    }
+
+    fun previewOwnerBirthdayCelebration() {
+        openHome()
+        showOwnerBirthdayCelebrationFlow.value = true
+    }
+
+    fun dismissOwnerBirthdayCelebration() {
+        showOwnerBirthdayCelebrationFlow.value = false
+    }
+
+    fun openBirthdayWishDialog(contact: com.zenith.launcher.util.ContactBirthday) {
+        selectedBirthdayForWishFlow.value = contact
+    }
+
+    fun openBirthdayWishById(contactId: String, fallbackName: String) {
+        viewModelScope.launch {
+            if (contactBirthdaysFlow.value.isEmpty() && birthdayRepository.hasContactsPermission()) {
+                contactBirthdaysFlow.value = birthdayRepository.loadContactBirthdays(
+                    uiState.value.settings.contactBirthdayWishTimes
+                )
+            }
+            val match = uiState.value.contactBirthdays.firstOrNull { it.contactId == contactId }
+                ?: com.zenith.launcher.util.ContactBirthday(
+                    contactId = contactId,
+                    displayName = fallbackName.ifBlank { "Friend" },
+                    month = 1,
+                    day = 1,
+                    daysUntil = 0,
+                )
+            openHome()
+            selectedBirthdayForWishFlow.value = match
+        }
+    }
+
+    fun dismissBirthdayWishDialog() {
+        selectedBirthdayForWishFlow.value = null
+    }
+
+    fun sendBirthdaySms(contact: com.zenith.launcher.util.ContactBirthday, message: String) {
+        selectedBirthdayForWishFlow.value = null
+        val phone = contact.phoneNumber
+        if (!phone.isNullOrBlank()) {
+            birthdayRepository.sendSmsWish(phone, message)
+        } else {
+            birthdayRepository.shareWish(message)
+        }
+    }
+
+    fun sendBirthdayWhatsApp(contact: com.zenith.launcher.util.ContactBirthday, message: String) {
+        selectedBirthdayForWishFlow.value = null
+        birthdayRepository.sendWhatsAppWish(contact.phoneNumber, message)
+    }
+
+    fun shareBirthdayWish(message: String) {
+        selectedBirthdayForWishFlow.value = null
+        birthdayRepository.shareWish(message)
+    }
+
+    fun callBirthdayContact(contact: com.zenith.launcher.util.ContactBirthday) {
+        val phone = contact.phoneNumber ?: return
+        selectedBirthdayForWishFlow.value = null
+        birthdayRepository.callContact(phone)
+    }
+
+    fun setContactBirthdaysEnabled(enabled: Boolean) = viewModelScope.launch {
+        settingsRepository.setContactBirthdaysEnabled(enabled)
+        if (enabled) refreshBirthdays()
+    }
+
+    fun setBirthdayWishTime(hour: Int, minute: Int) = viewModelScope.launch {
+        settingsRepository.setBirthdayWishTime(hour, minute)
+        val formatted = com.zenith.launcher.service.ScheduledRebootManager.formatScheduleTime(
+            hour = hour,
+            minute = minute,
+            use24Hour = uiState.value.settings.use24HourClock,
+        )
+        _effects.tryEmit(LauncherEffect.ShowMessage("Birthday wish reminder set for $formatted"))
+    }
+
+    fun setContactCustomWishTime(contactId: String, hour: Int, minute: Int) = viewModelScope.launch {
+        settingsRepository.setContactCustomWishTime(contactId, hour, minute)
+        val formatted = com.zenith.launcher.service.ScheduledRebootManager.formatScheduleTime(
+            hour = hour,
+            minute = minute,
+            use24Hour = uiState.value.settings.use24HourClock,
+        )
+        _effects.tryEmit(LauncherEffect.ShowMessage("Scheduled Birthday wish reminder for $formatted"))
+    }
+
+    fun clearContactCustomWishTime(contactId: String) = viewModelScope.launch {
+        settingsRepository.clearContactCustomWishTime(contactId)
+    }
+
+    fun setOwnerBirthday(month: Int, day: Int) = viewModelScope.launch {
+        settingsRepository.setOwnerBirthday(month, day)
+        // Reset celebration marker if user updates their birthday so it can celebrate on the newly chosen date
+        settingsRepository.setLastOwnerBirthdayCelebratedYear(0)
+        val label = if (month in 1..12 && day in 1..31) {
+            "Your Birthday saved: ${com.zenith.launcher.util.BirthdayEngine.formatMonthDay(month, day)}"
+        } else {
+            "Your Birthday cleared"
+        }
+        _effects.tryEmit(LauncherEffect.ShowMessage(label))
+    }
+
+    fun setOwnerName(name: String) = viewModelScope.launch {
+        settingsRepository.setOwnerName(name)
+    }
+
     fun setSwipeUpAction(action: GestureAction) = viewModelScope.launch { settingsRepository.setSwipeUpAction(action) }
     fun setSwipeDownAction(action: GestureAction) = viewModelScope.launch { settingsRepository.setSwipeDownAction(action) }
     fun setSwipeLeftAction(action: GestureAction) = viewModelScope.launch { settingsRepository.setSwipeLeftAction(action) }
@@ -830,17 +1021,26 @@ class LauncherViewModel(
         val isConnected: Boolean,
     )
 
+    private data class BirthdaySnapshot(
+        val contacts: List<com.zenith.launcher.util.ContactBirthday>,
+        val hasPermission: Boolean,
+        val selectedForWish: com.zenith.launcher.util.ContactBirthday?,
+        val showOwnerCelebration: Boolean,
+    )
+
     private data class EnvSnapshot(
         val status: DeviceStatus,
         val weather: WeatherState,
         val folderDlg: FolderDialogSnapshot,
         val signals: LiveSignalsSnapshot,
+        val birthdays: BirthdaySnapshot,
     )
 
     class Factory(
         private val appRepository: AppRepository,
         private val settingsRepository: SettingsRepository,
         private val weatherRepository: WeatherRepository,
+        private val birthdayRepository: com.zenith.launcher.data.BirthdayRepository,
         private val deviceStatusMonitor: DeviceStatusMonitor,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
@@ -849,6 +1049,7 @@ class LauncherViewModel(
                 appRepository = appRepository,
                 settingsRepository = settingsRepository,
                 weatherRepository = weatherRepository,
+                birthdayRepository = birthdayRepository,
                 deviceStatusMonitor = deviceStatusMonitor,
             ) as T
         }

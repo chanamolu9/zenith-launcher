@@ -62,6 +62,13 @@ object LauncherBackupCodec {
         sb.append("  \"socialTimerEnabled\": ").append(settings.socialTimerEnabled).append(",\n")
         sb.append("  \"socialTimerLimitMinutes\": ").append(settings.socialTimerLimitMinutes).append(",\n")
         sb.append("  \"socialTimerPackages\": ").append(strList(settings.socialTimerPackages.toList())).append(",\n")
+        sb.append("  \"contactBirthdaysEnabled\": ").append(settings.contactBirthdaysEnabled).append(",\n")
+        sb.append("  \"birthdayWishHour\": ").append(settings.birthdayWishHour).append(",\n")
+        sb.append("  \"birthdayWishMinute\": ").append(settings.birthdayWishMinute).append(",\n")
+        sb.append("  \"contactBirthdayWishTimes\": ").append(strMap(settings.contactBirthdayWishTimes)).append(",\n")
+        sb.append("  \"ownerBirthdayMonth\": ").append(settings.ownerBirthdayMonth).append(",\n")
+        sb.append("  \"ownerBirthdayDay\": ").append(settings.ownerBirthdayDay).append(",\n")
+        sb.append("  \"ownerName\": ").append(q(settings.ownerName)).append(",\n")
         sb.append("  \"swipeUpAction\": ").append(q(settings.swipeUpAction.name)).append(",\n")
         sb.append("  \"swipeDownAction\": ").append(q(settings.swipeDownAction.name)).append(",\n")
         sb.append("  \"swipeLeftAction\": ").append(q(settings.swipeLeftAction.name)).append(",\n")
@@ -130,6 +137,19 @@ object LauncherBackupCodec {
             socialTimerPackages = (root["socialTimerPackages"] as? List<*>)
                 ?.filterIsInstance<String>()
                 ?.toSet() ?: defaults.socialTimerPackages,
+            contactBirthdaysEnabled = (root["contactBirthdaysEnabled"] as? Boolean) ?: defaults.contactBirthdaysEnabled,
+            birthdayWishHour = ((root["birthdayWishHour"] as? Number)?.toInt() ?: defaults.birthdayWishHour)
+                .coerceIn(0, 23),
+            birthdayWishMinute = ((root["birthdayWishMinute"] as? Number)?.toInt() ?: defaults.birthdayWishMinute)
+                .coerceIn(0, 59),
+            contactBirthdayWishTimes = (root["contactBirthdayWishTimes"] as? Map<*, *>)
+                ?.mapNotNull { (k, v) -> if (k is String && v is String) k to v else null }
+                ?.toMap() ?: defaults.contactBirthdayWishTimes,
+            ownerBirthdayMonth = ((root["ownerBirthdayMonth"] as? Number)?.toInt() ?: defaults.ownerBirthdayMonth)
+                .coerceIn(0, 12),
+            ownerBirthdayDay = ((root["ownerBirthdayDay"] as? Number)?.toInt() ?: defaults.ownerBirthdayDay)
+                .coerceIn(0, 31),
+            ownerName = (root["ownerName"] as? String) ?: defaults.ownerName,
             swipeUpAction = (root["swipeUpAction"] as? String).enumOr(defaults.swipeUpAction),
             swipeDownAction = (root["swipeDownAction"] as? String).enumOr(defaults.swipeDownAction),
             swipeLeftAction = (root["swipeLeftAction"] as? String).enumOr(defaults.swipeLeftAction),
