@@ -1,15 +1,12 @@
 {
   "versionCode": 23,
   "versionName": "2.9.2",
-  "apkUrl": "https://drive.usercontent.google.com/download?id=13AtfVTTjNH4wpd8br3kDk6gLCn3-jkIL&export=download&confirm=t",
-  "fallbackWebUrl": "https://drive.google.com/file/d/13AtfVTTjNH4wpd8br3kDk6gLCn3-jkIL/view",
-  "sha256": "e354270436d9cc75dcf4b89cd0e709df823bb388eabe4ca433e93c2b5c353f4d",
+  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v2.9.2/ZenithLauncher-v2.9.2.apk",
+  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v2.9.2",
+  "sha256": "b9e22a0dbf38265ff691cb916225595c29bb4a95dc99ddb115c01d264b4cb221",
   "fileSizeBytes": 18280208,
-  "publishedAt": "2026-12-25T05:36:05Z",
+  "publishedAt": "2026-12-25T05:40:18Z",
   "changelog": [
-    "### What's New in Zenith Launcher v2.9.2",
-    "Centered Page Dots + Right-Aligned Quick Note**: The app page indicator bar is now mathematically centered in its row while the compact `+ Quick note` pill sits cleanly aligned to the right edge, with adaptive compact dot spacing for 7+ pages so they never overlap even on narrow screens.",
-    "Gemini AI Shortcut in Search Bar**: Added a vibrant 4-pointed Gemini sparkle icon directly before the Google Voice Mic icon in both the Home search bar and the App Drawer search bar\u2014launching the Google Gemini app (`com.google.android.apps.bard`), falling back to Android's Assist action or `gemini.google.com`.",
-    "Verified Quality**: All 64 unit & Robolectric Compose UI tests pass across 14 test suites."
+    "v2.9.2: Center page dots, right-align Quick Note, add Gemini AI icon in search bar"
   ]
 }
