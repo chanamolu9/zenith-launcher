@@ -35,6 +35,20 @@ android {
     }
 
     signingConfigs {
+        getByName("debug") {
+            val envPath = System.getenv("ZENITH_DEBUG_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+            val candidate = if (envPath != null) {
+                file(envPath)
+            } else {
+                file("${System.getProperty("user.home")}/.android/debug.keystore")
+            }
+            if (candidate.exists()) {
+                storeFile = candidate
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
         val storePath = signingProp("storeFile", "ZENITH_KEYSTORE_PATH")
         val storePassword = signingProp("storePassword", "ZENITH_KEYSTORE_PASSWORD")
         val keyAlias = signingProp("keyAlias", "ZENITH_KEY_ALIAS")
