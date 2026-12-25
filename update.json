@@ -1,13 +1,12 @@
 {
   "versionCode": 22,
   "versionName": "2.9.1",
-  "apkUrl": "https://drive.usercontent.google.com/download?id=1z1dIhz38wos4Fh-gUOf717f6oQccZVR4&export=download&confirm=t",
-  "fallbackWebUrl": "https://drive.google.com/file/d/1z1dIhz38wos4Fh-gUOf717f6oQccZVR4/view",
-  "sha256": "b810f3016ec7411e402252fcaec0cd8d5af58403a38eebac9efaa3d50a3ed2f1",
+  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v2.9.1/ZenithLauncher-v2.9.1.apk",
+  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v2.9.1",
+  "sha256": "0e3240ab3adaaf73b9bffd4e29cfd1e6a78058978d24a1838123de1a168e7761",
   "fileSizeBytes": 18263824,
-  "publishedAt": "2026-12-25T05:25:21Z",
+  "publishedAt": "2026-12-25T05:29:35Z",
   "changelog": [
-    "Aligned Quick Note pill and App Pages dots indicator onto the same horizontal row",
-    "Moved Frequently Used apps into its own lifted Liquid Glass card cleanly above the Search / Mic / CC / Drawer bar with zero overlap"
+    "feat(home): align Quick Note with page dots row & lift Frequently Used dock above search bar (v2.9.1)"
   ]
 }
