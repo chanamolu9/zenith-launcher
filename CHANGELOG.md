@@ -2,6 +2,23 @@
 
 All notable changes to **Zenith Launcher** are documented in this file.
 
+## [Unreleased] - 2026-12-25
+### Removed
+- **Custom Control Center & App Switcher Overlays**: Deleted unused `ControlCenterOverlay.kt` and `AppSwitcherOverlay.kt` (~2,041 lines), removed the `CC` dock orb, and removed the dead *"Zenith Control Center"* and *"Custom App Switcher"* toggles from Settings (DataStore keys kept intact for backup compatibility).
+
+### Changed
+- **Native System Shade & Recents Routing**: Defaulted fresh-install swipe-down action to `NOTIFICATIONS`, routed `CONTROL_CENTER` / `APP_SWITCHER` actions directly to Android's native shade / Recents, and updated stale UI labels to **Gestures & System**, **Notifications Shade**, **Shade**, and **Recents** (including Spotlight search shortcuts and Accessibility disclosure copy).
+- **Unified Theme & Frosted Glass (`ZenithTokens`)**: Added `ZenithTokens.kt` with shared surface scrims, frost sheen, and gradient rims across Settings Hub & submenus, App Drawer, Charging StandBy, Weather sheet, and Notification sheet.
+- **Niagara Wave Scroller & Keyboard Adaptation**: Upgraded `WaveAlphabetScroller` to a true 42% screen-width Gaussian bell-curve arc with dynamic font-size scaling and display striding when the keyboard is open; unread notification pill now opens the stock shade (`Open Shade ›`).
+- **Smoother Now Playing & Clickable Clock/Date**: Tuned `NowPlayingGlassPill` expand/collapse to `tween(190ms, FastOutSlowInEasing)` and enlarged reactive haptic hit targets on Clock and Date.
+
+### Fixed
+- **OTA Release Selection**: Added `AppUpdateEngine.selectBestRelease` to prefer whichever source (`update.json` or GitHub Releases) has a usable direct `.apk` URL and newest SemVer, plus live manifest unit tests.
+- **Leaks, Accessibility & Lint**: Converted static `View`/`WindowManager` references in `LauncherViewModel` and `ConversationAssistantCoordinator` to `WeakReference`, added `performClick()` TalkBack handling on the floating assistant bubble, replaced `produceState` lint errors with `remember` + `LaunchedEffect`, fixed `Locale.US` hour formatting, added `ACCESS_NETWORK_STATE`, and declared `android.hardware.telephony` (`required="false"`) in `app/src/debug/AndroidManifest.xml` (keeping `REQUEST_INSTALL_PACKAGES` strictly out of Play Store release manifests).
+
+### Testing & Tooling
+- Added `ZenithInteractiveSmokeTest` (Robolectric Compose UI + label/default regression checks), `scripts/verify-zenith.sh`, and `docs/TEST_ENVIRONMENT.md` (**17 suites, 89 tests, 0 failures, 0 lint errors**).
+
 ## [3.0.1] - 2026-12-25
 ### Added
 - **Selectable Messaging App for Birthday Wishes**: Dynamically detects installed messaging apps on your phone (`SMS (Auto)`, WhatsApp, WhatsApp Business, Google Messages, Samsung Messages, Telegram, Signal, Messenger, Instagram, Viber, Snapchat, Discord, Microsoft Teams, Slack, Gmail, Outlook, plus any installed SMS app). Choose a **Default Messaging App** in **Settings → Birthdays & Wishes** or override per contact right inside the **Send Birthday Wish** dialog — tapping Send launches that exact app pre-filled with the contact and wish message, and scheduled alarms display `"Send via <App>"` for third-party chat apps while preserving silent background auto-sending for contacts set to `SMS (Auto)`.
