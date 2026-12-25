@@ -1,19 +1,13 @@
 {
   "versionCode": 29,
   "versionName": "3.0.0",
-  "apkUrl": "https://drive.google.com/uc?export=download&id=1cT8mRI4f0s6rODbCleXQNwbe-HhGIoME",
+  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v3.0.0/ZenithLauncher-v3.0.0.apk",
   "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.0",
-  "sha256": "0f1748593d76fc98451e4467d7bd56dcb8d3da4b2df39a55c87959249c0b687d",
+  "sha256": "0eb2c67a1f9860a26a4fdd0d37d1dce387af34209a445328373a5a5331db1468",
   "fileSizeBytes": 18755994,
-  "publishedAt": "2026-12-25T18:43:06Z",
+  "publishedAt": "2026-12-25T18:47:48Z",
   "changelog": [
-    "Context-Aware Reply & Grammar Assistant with floating bubble, tone chips, Keystore API key, and Share-to-Launcher",
-    "Smart Adaptive Hydration & Sleep-Safe Water Reminder with Home widget, bedtime taper, and anti-chugging safety cap",
-    "Android Work Profile support (Teams, Outlook) across Home, Drawer, Folders & All/Personal/Work filter",
-    "First-install Name & Birthday onboarding + Luxury 120Hz Liquid Glass Owner Birthday animation",
-    "Universal Spotlight 2.0 (Contacts, Quick Notes, Settings, Tip/Currency), Biometric App Lock & Hidden Vault",
-    "Smart Glass Cards (Calendar, Bluetooth earbuds, Social Usage), Live Glass Studio, Icon Packs & Numeric Badges",
-    "Quick Notes 2.0 with date & time stamps, voice-to-note, inline edit, pin & Undo; Battery status pill removed",
-    "120Hz zero-allocation audit fixes, Light Theme parity, App Actions click fix & 82/82 passing unit tests"
+    "Update v3.0.0 OTA manifest changelog notes",
+    "Release v3.0.0: Reply Assistant, Smart Hydration, Work Profile, Onboarding, Biometric Vault & 120Hz Audit"
   ]
 }
