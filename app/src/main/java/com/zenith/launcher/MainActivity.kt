@@ -454,6 +454,7 @@ private fun ZenithLauncherRoot(
     val snackbarHostState = remember { SnackbarHostState() }
     var showAccessibilityDialog by remember { mutableStateOf(false) }
     var promptedLocationOnce by remember { mutableStateOf(false) }
+    var promptedSmsOnce by remember { mutableStateOf(false) }
 
     var liveHomeDragProgress by remember { mutableFloatStateOf(0f) }
 
@@ -470,6 +471,25 @@ private fun ZenithLauncherRoot(
         ) {
             promptedLocationOnce = true
             onRequestLocationPermission()
+        }
+    }
+
+    LaunchedEffect(
+        uiState.settings.contactBirthdaysEnabled,
+        uiState.settings.birthdayAutoSendSms,
+        uiState.hasContactsPermission,
+        uiState.hasSmsPermission,
+        uiState.todaysBirthdays,
+    ) {
+        if (uiState.settings.contactBirthdaysEnabled &&
+            uiState.settings.birthdayAutoSendSms &&
+            uiState.hasContactsPermission &&
+            !uiState.hasSmsPermission &&
+            uiState.todaysBirthdays.any { !it.isSentInYear() && !it.phoneNumber.isNullOrBlank() } &&
+            !promptedSmsOnce
+        ) {
+            promptedSmsOnce = true
+            onRequestSmsPermission()
         }
     }
 
@@ -682,6 +702,7 @@ private fun ZenithLauncherRoot(
                             ?: uiState.todaysBirthdays.firstOrNull()
                         target?.let { viewModel.openBirthdayWishDialog(it) }
                     },
+                    onDismissBirthdayBanner = viewModel::dismissTodaysBirthdayBanner,
                     availableUpdate = bannerUpdateRelease,
                     onOpenUpdateDialog = viewModel::openUpdateDialog,
                     onDismissUpdateBanner = viewModel::dismissUpdateBanner,
@@ -1047,7 +1068,7 @@ private fun ZenithLauncherRoot(
             },
             onSendSms = { msg -> viewModel.sendBirthdaySms(birthdayContact, msg) },
             onSendWhatsApp = { msg -> viewModel.sendBirthdayWhatsApp(birthdayContact, msg) },
-            onShareWish = { msg -> viewModel.shareBirthdayWish(msg) },
+            onShareWish = { msg -> viewModel.shareBirthdayWish(msg, birthdayContact) },
             onCallContact = { viewModel.callBirthdayContact(birthdayContact) },
             onScheduleWishTime = { h, m ->
                 viewModel.setContactCustomWishTime(birthdayContact.contactId, h, m)

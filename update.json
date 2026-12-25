@@ -1,13 +1,14 @@
 {
-  "versionCode": 25,
-  "versionName": "2.10.1",
-  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v2.10.1/ZenithLauncher-v2.10.1.apk",
-  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v2.10.1",
-  "sha256": "89cacbd630082b1d230dcc5df1146b848169e1efc7580837776c9f61aa62e86b",
+  "versionCode": 26,
+  "versionName": "2.10.2",
+  "apkUrl": "https://drive.usercontent.google.com/download?id=12RYtngqQArp5OoDnfjXB-Q4Sily9ec-n&export=download&confirm=t",
+  "fallbackWebUrl": "https://drive.google.com/file/d/12RYtngqQArp5OoDnfjXB-Q4Sily9ec-n/view",
+  "sha256": "d17f951a4b0a0a394b514c3b4a4001de3db9c4e6ce9044835e97191e656e3267",
   "fileSizeBytes": 18329448,
-  "publishedAt": "2026-12-25T13:24:18Z",
+  "publishedAt": "2026-12-25T13:32:28Z",
   "changelog": [
-    "v2.10.1: Self-healing OTA updater with cache-busting, cert check & Re-download UI",
-    "fix(ci): bind debug signingConfig to shared keystore so OTA updates match phone certificate"
+    "Auto-hide Home Birthday banner as soon as a Birthday wish is sent (automatically via SMS or manually via SMS, WhatsApp, Call, or Share)",
+    "Added 1-tap X dismiss button right on the Home Birthday banner pill",
+    "One-time automatic SEND_SMS permission prompt when Contact Birthdays & Auto-Send are enabled so due wishes send immediately"
   ]
 }

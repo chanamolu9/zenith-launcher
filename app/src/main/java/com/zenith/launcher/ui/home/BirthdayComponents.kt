@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.Cake
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Sms
@@ -387,8 +388,8 @@ fun OwnerBirthdayCelebrationOverlay(
 }
 
 /**
- * Compact Home Screen Liquid Glass banner shown when one or more contacts have a Birthday today.
- * Reflects live auto-send schedule and switches to an emerald "Sent ✓" confirmation once sent.
+ * Compact Home Screen Liquid Glass banner shown when one or more contacts have an unsent
+ * Birthday today. Automatically disappears once all wishes for today are sent (or dismissed).
  */
 @Composable
 fun HomeBirthdayBannerPill(
@@ -401,36 +402,32 @@ fun HomeBirthdayBannerPill(
     defaultWishHour: Int = 9,
     defaultWishMinute: Int = 0,
     use24HourClock: Boolean = false,
+    onDismissBanner: (() -> Unit)? = null,
 ) {
-    if (todaysBirthdays.isEmpty()) return
-    val interactionSource = remember { MutableInteractionSource() }
     val thisYear = BirthdayEngine.currentYear()
-    val allSent = todaysBirthdays.all { it.isSentInYear(thisYear) }
-    val firstUnsent = todaysBirthdays.firstOrNull { !it.isSentInYear(thisYear) } ?: todaysBirthdays.first()
+    val pending = todaysBirthdays.filter { !it.isSentInYear(thisYear) }
+    if (pending.isEmpty()) return
+
+    val interactionSource = remember { MutableInteractionSource() }
+    val firstUnsent = pending.first()
 
     val label = when {
-        allSent && todaysBirthdays.size == 1 ->
-            "\uD83C\uDF82 Wish sent to ${firstUnsent.displayName} ✓"
-        allSent ->
-            "\uD83C\uDF82 All ${todaysBirthdays.size} Birthday wishes sent ✓"
-        todaysBirthdays.size == 1 && autoSendSms && hasSmsPermission && !firstUnsent.phoneNumber.isNullOrBlank() -> {
+        pending.size == 1 && autoSendSms && hasSmsPermission && !firstUnsent.phoneNumber.isNullOrBlank() -> {
             val h = firstUnsent.customWishHour ?: defaultWishHour
             val m = firstUnsent.customWishMinute ?: defaultWishMinute
             val timeStr = ScheduledRebootManager.formatScheduleTime(h, m, use24HourClock)
             "\uD83C\uDF82 ${firstUnsent.displayName}'s Birthday · Auto-sends $timeStr"
         }
-        todaysBirthdays.size == 1 ->
+        pending.size == 1 ->
             "\uD83C\uDF82 ${firstUnsent.displayName}'s Birthday today · Send Wish"
-        else -> {
-            val remaining = todaysBirthdays.count { !it.isSentInYear(thisYear) }
-            "\uD83C\uDF82 $remaining Birthday${if (remaining == 1) "" else "s"} today (${firstUnsent.displayName} & more)"
-        }
+        else ->
+            "\uD83C\uDF82 ${pending.size} Birthdays today (${firstUnsent.displayName} & more)"
     }
 
     LiquidGlassSurface(
         shape = RoundedCornerShape(999.dp),
         prominence = LiquidGlassProminence.REGULAR,
-        tint = if (allSent) Color(0xFF10B981) else Color(0xFFFFB74D),
+        tint = Color(0xFFFFB74D),
         enabled = liquidGlassEnabled,
         interactive = true,
         interactionSource = interactionSource,
@@ -442,7 +439,12 @@ fun HomeBirthdayBannerPill(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+            modifier = Modifier.padding(
+                start = 14.dp,
+                end = if (onDismissBanner != null) 8.dp else 12.dp,
+                top = 6.dp,
+                bottom = 6.dp,
+            ),
         ) {
             Text(
                 text = label,
@@ -455,11 +457,24 @@ fun HomeBirthdayBannerPill(
             )
             Spacer(modifier = Modifier.width(4.dp))
             Icon(
-                imageVector = if (allSent) Icons.Rounded.CheckCircle else Icons.Rounded.ChevronRight,
+                imageVector = Icons.Rounded.ChevronRight,
                 contentDescription = null,
-                tint = if (allSent) Color(0xFF34D399) else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.78f),
+                tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.78f),
                 modifier = Modifier.size(16.dp),
             )
+            if (onDismissBanner != null) {
+                Spacer(modifier = Modifier.width(4.dp))
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Dismiss birthday banner",
+                    tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
+                    modifier = Modifier
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onDismissBanner)
+                        .padding(2.dp),
+                )
+            }
         }
     }
 }

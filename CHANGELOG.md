@@ -2,6 +2,11 @@
 
 All notable changes to **Zenith Launcher** are documented in this file.
 
+## [2.10.2] - 2026-12-25
+### Fixed
+- **Auto-Hide Sent Birthday Banner + 1-Tap Dismiss**: The Home screen Birthday banner now disappears automatically as soon as a Birthday wish is sent (whether automatically via SMS or manually via SMS, WhatsApp, Call, or Share) and includes a `✕` button to dismiss it in 1 tap anytime.
+- **One-Time Auto-Send SMS Permission Prompt**: Automatically prompts once for `SEND_SMS` when Contacts Birthdays and Auto-Send are enabled so due Birthday wishes send immediately without manual setup.
+
 ## [2.10.1] - 2026-12-25
 ### Fixed
 - **Self-Healing In-App OTA Updater**: Added cache-busting query params to `update.json` fetches so CDN caches never serve stale manifests, added pre-install APK signing-certificate verification against the installed app, and added **Re-check / Re-download** buttons in both `AppUpdateDialog` and Settings so updates can never get stuck on a cached APK.

@@ -1123,22 +1123,58 @@ class LauncherViewModel(
             }
         }
         birthdayRepository.sendSmsWish(phone, trimmed)
+        viewModelScope.launch {
+            settingsRepository.markBirthdayWishSentYear(
+                contact.contactId,
+                com.zenith.launcher.util.BirthdayEngine.currentYear(),
+            )
+        }
     }
 
     fun sendBirthdayWhatsApp(contact: com.zenith.launcher.util.ContactBirthday, message: String) {
         selectedBirthdayForWishFlow.value = null
         birthdayRepository.sendWhatsAppWish(contact.phoneNumber, message)
+        viewModelScope.launch {
+            settingsRepository.markBirthdayWishSentYear(
+                contact.contactId,
+                com.zenith.launcher.util.BirthdayEngine.currentYear(),
+            )
+        }
     }
 
-    fun shareBirthdayWish(message: String) {
+    fun shareBirthdayWish(
+        message: String,
+        contact: com.zenith.launcher.util.ContactBirthday? = null,
+    ) {
         selectedBirthdayForWishFlow.value = null
         birthdayRepository.shareWish(message)
+        if (contact != null) {
+            viewModelScope.launch {
+                settingsRepository.markBirthdayWishSentYear(
+                    contact.contactId,
+                    com.zenith.launcher.util.BirthdayEngine.currentYear(),
+                )
+            }
+        }
     }
 
     fun callBirthdayContact(contact: com.zenith.launcher.util.ContactBirthday) {
         val phone = contact.phoneNumber ?: return
         selectedBirthdayForWishFlow.value = null
         birthdayRepository.callContact(phone)
+        viewModelScope.launch {
+            settingsRepository.markBirthdayWishSentYear(
+                contact.contactId,
+                com.zenith.launcher.util.BirthdayEngine.currentYear(),
+            )
+        }
+    }
+
+    fun dismissTodaysBirthdayBanner() = viewModelScope.launch {
+        val thisYear = com.zenith.launcher.util.BirthdayEngine.currentYear()
+        uiState.value.todaysBirthdays.forEach { contact ->
+            settingsRepository.markBirthdayWishSentYear(contact.contactId, thisYear)
+        }
     }
 
     fun setContactBirthdaysEnabled(enabled: Boolean) = viewModelScope.launch {

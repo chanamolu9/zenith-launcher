@@ -137,6 +137,7 @@ fun HomeScreen(
     onDateClick: () -> Unit,
     onWeatherClick: () -> Unit,
     onBirthdayBannerClick: () -> Unit = {},
+    onDismissBirthdayBanner: () -> Unit = {},
     availableUpdate: com.zenith.launcher.util.AppUpdateRelease? = null,
     onOpenUpdateDialog: () -> Unit = {},
     onDismissUpdateBanner: (String) -> Unit = {},
@@ -562,6 +563,7 @@ fun HomeScreen(
                         onDateClick = onDateClick,
                         onWeatherClick = onWeatherClick,
                         onBirthdayBannerClick = onBirthdayBannerClick,
+                        onDismissBirthdayBanner = onDismissBirthdayBanner,
                         availableUpdate = availableUpdate,
                         onOpenUpdateDialog = onOpenUpdateDialog,
                         onDismissUpdateBanner = onDismissUpdateBanner,
@@ -785,6 +787,7 @@ private fun MainHomePage(
     onDateClick: () -> Unit,
     onWeatherClick: () -> Unit,
     onBirthdayBannerClick: () -> Unit,
+    onDismissBirthdayBanner: () -> Unit = {},
     availableUpdate: com.zenith.launcher.util.AppUpdateRelease?,
     onOpenUpdateDialog: () -> Unit,
     onDismissUpdateBanner: (String) -> Unit,
@@ -826,11 +829,12 @@ private fun MainHomePage(
                 .padding(horizontal = 4.dp),
         )
 
-        // Contact Birthday Wishes Pill (appears when any contact has a Birthday today)
-        if (uiState.todaysBirthdays.isNotEmpty()) {
+        // Contact Birthday Wishes Pill (auto-hides once all wishes for today are sent or dismissed)
+        val pendingBirthdays = uiState.todaysBirthdays.filter { !it.isSentInYear() }
+        if (pendingBirthdays.isNotEmpty()) {
             Spacer(modifier = Modifier.height(5.dp))
             HomeBirthdayBannerPill(
-                todaysBirthdays = uiState.todaysBirthdays,
+                todaysBirthdays = pendingBirthdays,
                 liquidGlassEnabled = glassEnabled,
                 onClick = onBirthdayBannerClick,
                 autoSendSms = settings.birthdayAutoSendSms,
@@ -838,6 +842,7 @@ private fun MainHomePage(
                 defaultWishHour = settings.birthdayWishHour,
                 defaultWishMinute = settings.birthdayWishMinute,
                 use24HourClock = settings.use24HourClock,
+                onDismissBanner = onDismissBirthdayBanner,
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
         }
