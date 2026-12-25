@@ -90,8 +90,14 @@ object ConversationAssistantCoordinator {
         val settings = store.currentSettings
         val pkg = ev.packageName?.toString()
 
+        // Ignore transient IME keyboard & SystemUI events so opening Gboard/keyboard in
+        // WhatsApp or Google Messages never kills the floating Reply Assistant bubble!
+        if (isTransientOverlayOrImePackage(pkg, service.packageName)) {
+            return
+        }
+
         if (!AssistantPrivacyGuard.shouldAllowPackage(pkg, settings.allowedPackages, settings.enabled)) {
-            if (ev.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg != service.packageName) {
+            if (ev.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
                 clearSession()
             }
             return
@@ -100,8 +106,9 @@ object ConversationAssistantCoordinator {
         activeServiceRef = WeakReference(service)
         currentPackage = pkg
 
-        val root = runCatching { service.rootInActiveWindow }.getOrNull() ?: return
-        val focusedInput = findFocusedEditableNode(root)
+        val appRoot = findActiveAppRoot(service, pkg) ?: return
+        val sourceEditable = ev.source?.takeIf { it.isEditable && (it.isFocused || it.isVisibleToUser) }
+        val focusedInput = sourceEditable ?: findFocusedEditableNode(appRoot)
         if (focusedInput == null) {
             if (ev.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
                 hideCard()
@@ -131,13 +138,13 @@ object ConversationAssistantCoordinator {
         val draft = focusedInput.text?.toString().orEmpty()
         val effectiveDraft = if (draft == hintText) "" else draft
         currentDraftText = effectiveDraft
-        currentContextMessages = extractRecentMessages(root, focusedInput, settings.contextDepth)
+        currentContextMessages = extractRecentMessages(appRoot, focusedInput, settings.contextDepth)
         if (lastResult == null) {
             currentTone = settings.defaultTone
         }
 
         if (settings.floatingBubbleEnabled && canDrawOverlays(service)) {
-            mainHandler.post { showOrUpdateBubble(service, hasIssues = false) }
+            mainHandler.post { showOrUpdateBubble(service, hasIssues = lastResult?.hasGrammarIssues == true) }
         }
 
         if (settings.autoDetectGrammar || settings.contextAlignedPolish) {
@@ -159,6 +166,38 @@ object ConversationAssistantCoordinator {
         }
     }
 
+    private fun isTransientOverlayOrImePackage(pkg: String?, selfPkg: String): Boolean {
+        if (pkg.isNullOrBlank()) return true
+        if (pkg == selfPkg) return true
+        val lower = pkg.lowercase()
+        return lower == "com.android.systemui" ||
+            lower == "android" ||
+            lower.contains("inputmethod") ||
+            lower.contains("keyboard") ||
+            lower.contains("gboard") ||
+            lower.contains("swiftkey") ||
+            lower.contains("honeyboard") ||
+            lower.contains("fleksy") ||
+            lower.contains("anysoftkeyboard")
+    }
+
+    private fun findActiveAppRoot(service: AccessibilityService, targetPkg: String?): AccessibilityNodeInfo? {
+        val directRoot = runCatching { service.rootInActiveWindow }.getOrNull()
+        if (directRoot != null && (targetPkg == null || directRoot.packageName?.toString() == targetPkg)) {
+            return directRoot
+        }
+        val windows = runCatching { service.windows }.getOrNull().orEmpty()
+        for (win in windows) {
+            if (win.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION) {
+                val winRoot = runCatching { win.root }.getOrNull() ?: continue
+                if (targetPkg == null || winRoot.packageName?.toString() == targetPkg) {
+                    return winRoot
+                }
+            }
+        }
+        return directRoot
+    }
+
     fun clearSession() {
         debouncer.cancel()
         activeInputNode = null
@@ -178,20 +217,26 @@ object ConversationAssistantCoordinator {
     private fun findFocusedEditableNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         val focused = runCatching { root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }.getOrNull()
         if (focused != null && focused.isEditable) return focused
-        // Fallback DFS for first focused editable node
+        // Fallback DFS for first focused editable node, or visible composer field
         val stack = ArrayDeque<AccessibilityNodeInfo>()
         stack.add(root)
         var visited = 0
-        while (stack.isNotEmpty() && visited < 120) {
+        var firstVisibleEditable: AccessibilityNodeInfo? = null
+        while (stack.isNotEmpty() && visited < 150) {
             val node = stack.removeLast()
             visited++
-            if (node.isEditable && node.isFocused) return node
+            if (node.isEditable) {
+                if (node.isFocused) return node
+                if (firstVisibleEditable == null && node.isVisibleToUser && !node.isPassword) {
+                    firstVisibleEditable = node
+                }
+            }
             val count = node.childCount.coerceAtMost(24)
             for (i in 0 until count) {
                 node.getChild(i)?.let { stack.add(it) }
             }
         }
-        return null
+        return firstVisibleEditable
     }
 
     private fun extractRecentMessages(
@@ -364,7 +409,8 @@ object ConversationAssistantCoordinator {
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             overlayType,
-            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.BOTTOM
@@ -582,12 +628,17 @@ object ConversationAssistantCoordinator {
     }
 
     private fun replaceActiveInputText(newText: String): Boolean {
-        val node = activeInputNode ?: return false
+        val candidate = activeInputNode?.takeIf { runCatching { it.refresh() }.getOrDefault(false) }
+            ?: activeServiceRef?.get()?.let { svc ->
+                findActiveAppRoot(svc, currentPackage)?.let { findFocusedEditableNode(it) }
+            }
+            ?: return false
+        activeInputNode = candidate
         return runCatching {
             val args = Bundle().apply {
                 putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, newText)
             }
-            node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+            candidate.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
         }.getOrDefault(false)
     }
 

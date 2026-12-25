@@ -2,6 +2,24 @@
 
 All notable changes to **Zenith Launcher** are documented in this file.
 
+## [3.0.2] - 2026-12-25
+### Fixed
+- **Birthday Wishes Honest Delivery Status & Dual-SIM SMS Fix**:
+  - Eliminated false `"Sent ✓"` badges: dismissing the Home birthday banner, opening WhatsApp/SMS/Share, or merely queuing an SMS no longer prematurely marks a contact as sent.
+  - `SMS (Auto)` now binds explicitly to the device's default SMS subscription (`getDefaultSmsSubscriptionId`) for dual-SIM/eSIM phones, normalizes formatted phone numbers (`(555) 123-4567` → `5551234567`), tracks multipart SMS delivery accurately (`EXTRA_FINAL_PART`), and only marks `"Sent ✓"` after carrier confirmation (`Activity.RESULT_OK`)—showing clear error reasons if the carrier rejects delivery.
+  - Added **Reset** (clear stuck Sent status) and **Mark Sent** (for third-party apps like WhatsApp where Android requires tapping Send manually) inside the Send Birthday Wish dialog; changing a contact's wish channel or scheduled time also clears any stale sent state.
+- **Reply & Grammar Assistant In-App Overlay Reliability**:
+  - Ignored transient IME/keyboard and SystemUI accessibility events so opening the keyboard inside WhatsApp or Google Messages no longer dismisses the floating `✦` bubble.
+  - Added `FLAG_NOT_FOCUSABLE` on the expanded Assistant Card so it never steals keyboard focus, improved active window & editable field detection across WhatsApp/Messages, and refreshed the focused input node before `Replace Text`.
+
+### Added & Enhanced
+- **Health & Hydration First-Check-In Flow & Safe Skip Recalculation**:
+  - Added a persisted **First Daily Reminder Time** picker (default `8:00 AM`) in **Settings → Health & Hydration**.
+  - At the First Daily Reminder Time, Zenith fires an audible high-importance (`IMPORTANCE_HIGH`) **Baseline Check-In Notification** with an inline reply (`RemoteInput`) to enter how much water you already drank today, a quick **0 / None yet** button, and an automatic 30-minute grace fallback that assumes `0` until updated.
+  - Dynamically subtracts prior intake from your personalized daily goal and schedules subsequent interval reminders displaying the exact target amount to drink (`Drink 250 mL now`), each with **Done** and **Skip** action buttons.
+  - Tapping **Skip** marks that slot skipped (`0` consumed) and immediately redistributes the remaining water across remaining intervals with strict healthy guardrails (`150–350 mL` per reminder, `≤ 750 mL/hr` max physiological rate, bedtime taper preserved, excess safely trimmed rather than forcing late-day chugging).
+  - Added a **Today's Remaining Intervals** card in Settings with 1-tap **Done** and **Skip & Recalculate** controls.
+
 ## [3.0.1] - 2026-12-25
 ### Added
 - **Selectable Messaging App for Birthday Wishes**: Dynamically detects installed messaging apps on your phone (`SMS (Auto)`, WhatsApp, WhatsApp Business, Google Messages, Samsung Messages, Telegram, Signal, Messenger, Instagram, Viber, Snapchat, Discord, Microsoft Teams, Slack, Gmail, Outlook, plus any installed SMS app). Choose a **Default Messaging App** in **Settings → Birthdays & Wishes** or override per contact right inside the **Send Birthday Wish** dialog — tapping Send launches that exact app pre-filled with the contact and wish message, and scheduled alarms display `"Send via <App>"` for third-party chat apps while preserving silent background auto-sending for contacts set to `SMS (Auto)`.

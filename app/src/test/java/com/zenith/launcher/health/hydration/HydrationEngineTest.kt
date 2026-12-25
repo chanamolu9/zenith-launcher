@@ -194,4 +194,139 @@ class HydrationEngineTest {
         assertNull(donePlan.nextReminderMinute)
         assertTrue(donePlan.slots.isEmpty())
     }
+
+    private val baseProfile = UserHydrationProfile(
+        enabled = true,
+        weightKg = 70f,
+        activityLevel = ActivityLevel.SEDENTARY,
+        wakeMinutes = 7 * 60,
+        bedtimeMinutes = 22 * 60 + 30,
+        bedtimeCutoffMinutes = 120,
+        weatherAutoAdjust = false,
+    )
+
+    @Test
+    fun `baseline check-in subtracts already consumed water from the daily goal`() {
+        val result = HydrationCalculator.calculateRemainingTarget(
+            profile = baseProfile,
+            alreadyConsumedTodayMl = 500,
+            remainingIntervalsCount = 8,
+            remainingActiveMinutes = 10 * 60,
+        )
+        assertEquals(500, result.alreadyConsumedMl)
+        assertEquals(result.breakdown.totalTargetMl - 500, result.remainingTargetMl)
+        assertTrue(result.perIntervalAmountsMl.isNotEmpty())
+        assertTrue(result.perIntervalAmountsMl.all { it in 150..350 })
+
+        // Consuming more than the goal leaves nothing remaining.
+        val over = HydrationCalculator.calculateRemainingTarget(
+            profile = baseProfile,
+            alreadyConsumedTodayMl = 10_000,
+            remainingIntervalsCount = 8,
+            remainingActiveMinutes = 10 * 60,
+        )
+        assertEquals(0, over.remainingTargetMl)
+    }
+
+    @Test
+    fun `done lowers remaining water while skip delays next reminder and tracks skips`() {
+        val base = HydrationScheduler.buildPlan(
+            profile = baseProfile,
+            consumedMl = 800,
+            nowMinuteOfDay = 11 * 60,
+            lastDrinkMinutesAgo = 60,
+            baselineCheckInCompletedToday = true,
+        )
+        val slot = base.slots.first().suggestedMl
+        val afterDone = HydrationScheduler.buildPlan(
+            profile = baseProfile,
+            consumedMl = 800 + slot,
+            nowMinuteOfDay = 11 * 60,
+            lastDrinkMinutesAgo = 0,
+            lastDrinkAmountMl = slot,
+            baselineCheckInCompletedToday = true,
+        )
+        assertTrue(afterDone.remainingMl < base.remainingMl)
+
+        val afterSkip = HydrationScheduler.buildPlan(
+            profile = baseProfile,
+            consumedMl = 800,
+            nowMinuteOfDay = 11 * 60,
+            lastDrinkMinutesAgo = 60,
+            skippedCountToday = 1,
+            justSkipped = true,
+            baselineCheckInCompletedToday = true,
+        )
+        assertEquals(1, afterSkip.skippedCountToday)
+        assertEquals(base.remainingMl, afterSkip.remainingMl)
+        assertNotNull(afterSkip.nextReminderMinute)
+        assertNotNull(base.nextReminderMinute)
+        assertTrue(afterSkip.nextReminderMinute!! >= base.nextReminderMinute!!)
+        assertTrue(afterSkip.nextReminderMinute!! >= 11 * 60 + 75)
+        assertTrue(afterSkip.slots.all { it.suggestedMl <= 350 })
+    }
+
+    @Test
+    fun `consecutive skips never exceed healthy per-reminder or hourly caps`() {
+        var remaining = 2400
+        var intervals = 8
+        var minutes = 8 * 60
+        repeat(5) {
+            val result = HydrationCalculator.recalculateAfterSkip(
+                remainingTargetMl = remaining,
+                remainingIntervalsCount = intervals,
+                remainingActiveMinutes = minutes,
+            )
+            assertTrue(result.perIntervalAmountsMl.all { it in 150..350 })
+            assertTrue(result.totalScheduledMl <= intervals * 350)
+            val hours = (minutes / 60f).coerceAtLeast(1f)
+            assertTrue(result.totalScheduledMl <= (hours * 750).toInt())
+            // Skipped slot: nothing drunk, one less interval, ~an hour less time.
+            intervals -= 1
+            minutes -= 75
+        }
+        val final = HydrationCalculator.recalculateAfterSkip(
+            remainingTargetMl = remaining,
+            remainingIntervalsCount = 2,
+            remainingActiveMinutes = 120,
+        )
+        assertTrue(final.wasCapped)
+        assertTrue(final.cappedExcessMl > 0)
+        assertNotNull(final.advisoryMessage)
+        assertTrue(final.advisoryMessage!!.contains("behind", ignoreCase = true))
+        remaining = 0
+        val none = HydrationCalculator.recalculateAfterSkip(
+            remainingTargetMl = remaining,
+            remainingIntervalsCount = 3,
+            remainingActiveMinutes = 180,
+        )
+        assertEquals(0, none.totalScheduledMl)
+    }
+
+    @Test
+    fun `parses baseline check-in replies in ml oz litres and none`() {
+        assertEquals(0, HydrationCalculator.parseVolumeInputToMl("0", HydrationUnit.METRIC))
+        assertEquals(0, HydrationCalculator.parseVolumeInputToMl("None yet", HydrationUnit.METRIC))
+        assertEquals(250, HydrationCalculator.parseVolumeInputToMl("250", HydrationUnit.METRIC))
+        assertEquals(1500, HydrationCalculator.parseVolumeInputToMl("1.5 L", HydrationUnit.METRIC))
+        val eightOz = HydrationCalculator.parseVolumeInputToMl("8", HydrationUnit.IMPERIAL)!!
+        assertTrue(eightOz in 230..240)
+        val sixteenOz = HydrationCalculator.parseVolumeInputToMl("16 oz", HydrationUnit.METRIC)!!
+        assertTrue(sixteenOz in 465..480)
+        assertNull(HydrationCalculator.parseVolumeInputToMl("", HydrationUnit.METRIC))
+        assertNull(HydrationCalculator.parseVolumeInputToMl("lots", HydrationUnit.METRIC))
+    }
+
+    @Test
+    fun `first reminder waits for configured time before baseline check-in`() {
+        val profile = baseProfile.copy(firstReminderMinutes = 8 * 60)
+        val early = HydrationScheduler.buildPlan(
+            profile = profile,
+            consumedMl = 0,
+            nowMinuteOfDay = 7 * 60 + 10,
+            baselineCheckInCompletedToday = false,
+        )
+        assertNotNull(early.nextReminderMinute)
+        assertTrue(early.nextReminderMinute!! >= 8 * 60)
+    }
 }

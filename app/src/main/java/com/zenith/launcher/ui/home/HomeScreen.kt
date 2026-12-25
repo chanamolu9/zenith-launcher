@@ -875,9 +875,9 @@ private fun MainHomePage(
             }
         }
 
-        // Contact Birthday Wishes Pill (auto-hides once all wishes for today are sent or dismissed)
+        // Contact Birthday Wishes Pill (auto-hides once all wishes for today are sent or banner dismissed)
         val pendingBirthdays = uiState.todaysBirthdays.filter { !it.isSentInYear() }
-        if (pendingBirthdays.isNotEmpty()) {
+        if (pendingBirthdays.isNotEmpty() && !uiState.isBirthdayBannerDismissedToday) {
             Spacer(modifier = Modifier.height(5.dp))
             HomeBirthdayBannerPill(
                 todaysBirthdays = pendingBirthdays,

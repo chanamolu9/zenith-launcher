@@ -46,6 +46,8 @@ data class UserHydrationProfile(
     val sex: BiologicalSex = BiologicalSex.UNSPECIFIED,
     val activityLevel: ActivityLevel = ActivityLevel.MODERATE,
     val wakeMinutes: Int = 7 * 60,
+    val firstReminderMinutes: Int = 8 * 60,
+    val checkInGraceMinutes: Int = 30,
     val bedtimeMinutes: Int = 22 * 60 + 30,
     val bedtimeCutoffMinutes: Int = 120,
     val checkInMinutes: Int = 14 * 60,
@@ -85,6 +87,25 @@ data class ReminderSlot(
 )
 
 @Immutable
+data class RemainingHydrationTarget(
+    val breakdown: HydrationBreakdown,
+    val alreadyConsumedMl: Int,
+    val remainingTargetMl: Int,
+    val perIntervalAmountsMl: List<Int>,
+    val cappedExcessMl: Int = 0,
+    val wasCapped: Boolean = false,
+)
+
+@Immutable
+data class SkipRecalculationResult(
+    val perIntervalAmountsMl: List<Int>,
+    val totalScheduledMl: Int,
+    val cappedExcessMl: Int,
+    val wasCapped: Boolean,
+    val advisoryMessage: String? = null,
+)
+
+@Immutable
 data class DailyHydrationPlan(
     val breakdown: HydrationBreakdown,
     val consumedMl: Int,
@@ -95,10 +116,16 @@ data class DailyHydrationPlan(
     val nextReminderMinute: Int?,
     val advisoryMessage: String?,
     val effectiveAgeYears: Int?,
+    val skippedCountToday: Int = 0,
+    val baselineCheckInCompletedToday: Boolean = false,
+    val cappedExcessMl: Int = 0,
 ) {
     val progressFraction: Float
         get() = if (breakdown.totalTargetMl <= 0) 0f
         else (consumedMl.toFloat() / breakdown.totalTargetMl.toFloat()).coerceIn(0f, 1f)
+
+    val nextSuggestedMl: Int?
+        get() = slots.firstOrNull()?.suggestedMl
 }
 
 @Immutable
@@ -126,4 +153,6 @@ data class HydrationUiSnapshot(
     val streakDays: Int = 0,
     val correlationInsight: String? = null,
     val healthConnectAvailable: Boolean = false,
+    val skippedCountToday: Int = 0,
+    val baselineCheckInCompletedToday: Boolean = false,
 )

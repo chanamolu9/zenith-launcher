@@ -333,7 +333,7 @@ class MainActivity : ComponentActivity() {
                     sentYearsFromSettings = uiState.settings.birthdayWishSentYears,
                     contacts = uiState.contactBirthdays,
                 )
-                val dispatched = com.zenith.launcher.service.BirthdayReminderManager.dispatchDueAutoSendBirthdays(
+                com.zenith.launcher.service.BirthdayReminderManager.dispatchDueAutoSendBirthdays(
                     context = applicationContext,
                     contacts = uiState.contactBirthdays,
                     enabled = uiState.settings.contactBirthdaysEnabled,
@@ -345,10 +345,6 @@ class MainActivity : ComponentActivity() {
                     customWishChannels = uiState.settings.contactBirthdayChannels,
                     sentYearsFromSettings = uiState.settings.birthdayWishSentYears,
                 )
-                val thisYear = com.zenith.launcher.util.BirthdayEngine.currentYear()
-                dispatched.forEach { contact ->
-                    viewModel.markBirthdayWishSentYear(contact.contactId, thisYear)
-                }
             }
 
             val tiltActive = isWindowFocused &&
@@ -1430,6 +1426,15 @@ private fun ZenithLauncherRoot(
             onOpenExactAlarmSettings = viewModel::openExactAlarmSettings,
             onSaveCustomMessage = { msg ->
                 viewModel.setContactCustomWishMessage(birthdayContact.contactId, msg)
+            },
+            onResetSentStatus = {
+                viewModel.resetBirthdayWishSent(birthdayContact.contactId)
+            },
+            onMarkSentManually = {
+                viewModel.markBirthdayWishSentYear(
+                    birthdayContact.contactId,
+                    com.zenith.launcher.util.BirthdayEngine.currentYear(),
+                )
             },
             onSendSms = { msg -> viewModel.sendBirthdaySms(birthdayContact, msg) },
             onSendWhatsApp = { msg -> viewModel.sendBirthdayWhatsApp(birthdayContact, msg) },

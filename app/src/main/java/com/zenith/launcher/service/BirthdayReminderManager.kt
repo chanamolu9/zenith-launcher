@@ -49,6 +49,8 @@ object BirthdayReminderManager {
     const val EXTRA_SENT_YEAR = "com.zenith.launcher.EXTRA_BIRTHDAY_SENT_YEAR"
     const val EXTRA_AUTO_SENT = "com.zenith.launcher.EXTRA_BIRTHDAY_AUTO_SENT"
 
+    const val EXTRA_FINAL_PART = "com.zenith.launcher.EXTRA_BIRTHDAY_FINAL_PART"
+
     private const val PREFS_NAME = "zenith_birthday_reminders_mirror"
     private const val KEY_ENABLED = "enabled"
     private const val KEY_AUTO_SEND_SMS = "auto_send_sms"
@@ -75,7 +77,21 @@ object BirthdayReminderManager {
         val year: Int,
         val success: Boolean,
         val autoSent: Boolean,
+        val errorReason: String? = null,
     )
+
+    fun normalizePhoneNumber(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ""
+        val hasLeadingPlus = trimmed.startsWith("+")
+        val digits = trimmed.filter { it.isDigit() }
+        if (digits.isEmpty()) return ""
+        return if (hasLeadingPlus) "+$digits" else digits
+    }
+
+    fun clearSentYearForContact(context: Context, contactId: String) {
+        clearSentForYear(context.applicationContext, contactId)
+    }
 
     fun syncSchedule(
         context: Context,
@@ -191,7 +207,9 @@ object BirthdayReminderManager {
 
     /**
      * Sends a Birthday SMS directly via Android [SmsManager] (no extra window needed).
-     * Automatically handles multipart emoji messages and attaches a carrier delivery/send PendingIntent.
+     * Automatically normalizes formatted contact numbers, binds the default SMS SIM subscription
+     * on multi-SIM/eSIM devices, handles multipart emoji messages, and only confirms Sent after
+     * the carrier reports [Activity.RESULT_OK] via [ACTION_BIRTHDAY_SMS_SENT].
      */
     @Synchronized
     fun sendBirthdaySmsDirectly(
@@ -205,7 +223,7 @@ object BirthdayReminderManager {
         allowResendSameYear: Boolean = false,
     ): Boolean {
         val appCtx = context.applicationContext
-        val cleanedPhone = phoneNumber.trim()
+        val cleanedPhone = normalizePhoneNumber(phoneNumber)
         val cleanedMsg = message.trim()
         if (cleanedPhone.isEmpty() || cleanedMsg.isEmpty()) return false
         if (!hasSmsPermission(appCtx)) return false
@@ -216,32 +234,54 @@ object BirthdayReminderManager {
 
         val smsManager = resolveSmsManager(appCtx) ?: return false
 
-        // Mark optimistically before dispatching to prevent race-condition duplicates;
-        // rolled back automatically in ACTION_BIRTHDAY_SMS_SENT if carrier reports an error.
+        // Mark in mirror prefs while carrier dispatch is in flight to prevent duplicate triggers;
+        // UI "Sent ✓" is ONLY committed in SettingsRepository once carrier confirms RESULT_OK,
+        // and rolled back immediately on carrier error.
         markSentForYear(appCtx, contactId, year)
 
         return runCatching {
             val parts = smsManager.divideMessage(cleanedMsg)
             if (parts.size <= 1) {
-                val sentPi = buildSmsSentPendingIntent(appCtx, contactId, contactName, year, autoSent, 0)
+                val sentPi = buildSmsSentPendingIntent(
+                    context = appCtx,
+                    contactId = contactId,
+                    contactName = contactName,
+                    year = year,
+                    autoSent = autoSent,
+                    partIndex = 0,
+                    isFinalPart = true,
+                )
                 smsManager.sendTextMessage(cleanedPhone, null, cleanedMsg, sentPi, null)
             } else {
-                val sentIntents = ArrayList<PendingIntent?>(parts.size)
+                val sentIntents = ArrayList<PendingIntent>(parts.size)
                 for (i in parts.indices) {
-                    // Attach confirmation callback on the final segment so we notify once
                     sentIntents.add(
-                        if (i == parts.lastIndex) {
-                            buildSmsSentPendingIntent(appCtx, contactId, contactName, year, autoSent, i)
-                        } else {
-                            null
-                        }
+                        buildSmsSentPendingIntent(
+                            context = appCtx,
+                            contactId = contactId,
+                            contactName = contactName,
+                            year = year,
+                            autoSent = autoSent,
+                            partIndex = i,
+                            isFinalPart = i == parts.lastIndex,
+                        ),
                     )
                 }
                 smsManager.sendMultipartTextMessage(cleanedPhone, null, parts, sentIntents, null)
             }
             true
-        }.getOrElse {
+        }.getOrElse { err ->
             clearSentForYear(appCtx, contactId)
+            _smsStatusEvents.tryEmit(
+                BirthdaySmsEvent(
+                    contactId = contactId,
+                    contactName = contactName,
+                    year = year,
+                    success = false,
+                    autoSent = autoSent,
+                    errorReason = err.message ?: "Unable to hand off SMS to carrier",
+                ),
+            )
             false
         }
     }
@@ -450,10 +490,12 @@ object BirthdayReminderManager {
         year: Int,
         autoSent: Boolean,
         resultCode: Int,
+        isFinalPart: Boolean = true,
     ) {
         val appCtx = context.applicationContext
         val ok = resultCode == Activity.RESULT_OK
         if (ok) {
+            if (!isFinalPart) return
             markSentForYear(appCtx, contactId, year)
             _smsStatusEvents.tryEmit(
                 BirthdaySmsEvent(
@@ -468,6 +510,7 @@ object BirthdayReminderManager {
                 showAutoSentConfirmationNotification(appCtx, contactId, contactName)
             }
         } else {
+            val reason = describeSmsError(resultCode)
             clearSentForYear(appCtx, contactId)
             _smsStatusEvents.tryEmit(
                 BirthdaySmsEvent(
@@ -476,10 +519,22 @@ object BirthdayReminderManager {
                     year = year,
                     success = false,
                     autoSent = autoSent,
+                    errorReason = reason,
                 )
             )
-            showAutoSendFailedNotification(appCtx, contactId, contactName)
+            showAutoSendFailedNotification(appCtx, contactId, contactName, reason)
         }
+    }
+
+    private fun describeSmsError(resultCode: Int): String = when (resultCode) {
+        SmsManager.RESULT_ERROR_NO_SERVICE -> "No cellular service"
+        SmsManager.RESULT_ERROR_RADIO_OFF -> "Airplane mode / cellular radio off"
+        SmsManager.RESULT_ERROR_NULL_PDU -> "Carrier rejected message format"
+        SmsManager.RESULT_ERROR_LIMIT_EXCEEDED -> "SMS rate limit reached"
+        SmsManager.RESULT_ERROR_SHORT_CODE_NOT_ALLOWED,
+        SmsManager.RESULT_ERROR_SHORT_CODE_NEVER_ALLOWED -> "Short code blocked by carrier"
+        SmsManager.RESULT_ERROR_GENERIC_FAILURE -> "Carrier delivery failure (check SIM / number format)"
+        else -> "Carrier error code $resultCode"
     }
 
     internal fun scheduleDailyCheckAlarm(context: Context, hour: Int, minute: Int) {
@@ -514,12 +569,26 @@ object BirthdayReminderManager {
     }
 
     @Suppress("DEPRECATION")
-    private fun resolveSmsManager(context: Context): SmsManager? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            context.getSystemService(SmsManager::class.java)
+    private fun resolveSmsManager(context: Context): SmsManager? {
+        val defaultSubId = runCatching { SmsManager.getDefaultSmsSubscriptionId() }
+            .getOrDefault(android.telephony.SubscriptionManager.INVALID_SUBSCRIPTION_ID)
+        val hasValidSub = defaultSubId != android.telephony.SubscriptionManager.INVALID_SUBSCRIPTION_ID
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val base = context.getSystemService(SmsManager::class.java) ?: return null
+            if (hasValidSub) {
+                runCatching { base.createForSubscriptionId(defaultSubId) }.getOrDefault(base)
+            } else {
+                base
+            }
         } else {
-            SmsManager.getDefault()
+            if (hasValidSub) {
+                runCatching { SmsManager.getSmsManagerForSubscriptionId(defaultSubId) }
+                    .getOrDefault(SmsManager.getDefault())
+            } else {
+                SmsManager.getDefault()
+            }
         }
+    }
 
     private fun readMergedSentYears(context: Context, extra: Map<String, Int>): Map<String, Int> {
         val mirror = readMirrorSentYears(context)
@@ -595,6 +664,7 @@ object BirthdayReminderManager {
         year: Int,
         autoSent: Boolean,
         partIndex: Int,
+        isFinalPart: Boolean = true,
     ): PendingIntent {
         val reqCode = SMS_SENT_BASE_CODE + ((contactId.hashCode() + partIndex * 31) and 0x0FFF)
         val intent = Intent(context, BirthdayReminderReceiver::class.java).apply {
@@ -603,6 +673,7 @@ object BirthdayReminderManager {
             putExtra(EXTRA_CONTACT_NAME, contactName)
             putExtra(EXTRA_SENT_YEAR, year)
             putExtra(EXTRA_AUTO_SENT, autoSent)
+            putExtra(EXTRA_FINAL_PART, isFinalPart)
         }
         return PendingIntent.getBroadcast(
             context,
@@ -619,11 +690,11 @@ object BirthdayReminderManager {
         viaAppLabel: String? = null,
     ) {
         val body = if (!viaAppLabel.isNullOrBlank()) {
-            "Tap to send your Birthday wish via $viaAppLabel."
+            "Tap to open $viaAppLabel with your pre-filled Birthday wish for $contactName."
         } else {
             "Tap to send your Birthday wishes now."
         }
-        val action = if (!viaAppLabel.isNullOrBlank()) "Send via $viaAppLabel" else "Send Birthday Wish"
+        val action = if (!viaAppLabel.isNullOrBlank()) "Open $viaAppLabel" else "Send Birthday Wish"
         postBirthdayNotification(
             context = context,
             contactId = contactId,
@@ -644,7 +715,7 @@ object BirthdayReminderManager {
             contactId = contactId,
             contactName = contactName,
             title = "\uD83C\uDF82 Birthday Wish Sent to $contactName",
-            body = "Zenith automatically sent your scheduled Birthday SMS.",
+            body = "Carrier confirmed delivery of your scheduled Birthday SMS.",
             actionLabel = "View Wish",
         )
     }
@@ -653,13 +724,15 @@ object BirthdayReminderManager {
         context: Context,
         contactId: String,
         contactName: String,
+        reason: String? = null,
     ) {
+        val detail = if (!reason.isNullOrBlank()) " ($reason)" else ""
         postBirthdayNotification(
             context = context,
             contactId = contactId,
             contactName = contactName,
             title = "Couldn't auto-send Birthday SMS",
-            body = "Tap to retry sending your Birthday wish to $contactName.",
+            body = "Tap to retry sending your Birthday wish to $contactName$detail.",
             actionLabel = "Retry Now",
         )
     }
@@ -699,6 +772,7 @@ object BirthdayReminderManager {
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(title)
             .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(contentPending)
@@ -774,6 +848,7 @@ class BirthdayReminderReceiver : BroadcastReceiver() {
                     BirthdayEngine.currentYear(),
                 )
                 val autoSent = intent.getBooleanExtra(BirthdayReminderManager.EXTRA_AUTO_SENT, false)
+                val isFinalPart = intent.getBooleanExtra(BirthdayReminderManager.EXTRA_FINAL_PART, true)
                 if (id.isNotEmpty()) {
                     BirthdayReminderManager.handleSmsSentResult(
                         context = context.applicationContext,
@@ -782,6 +857,7 @@ class BirthdayReminderReceiver : BroadcastReceiver() {
                         year = year,
                         autoSent = autoSent,
                         resultCode = resultCode,
+                        isFinalPart = isFinalPart,
                     )
                 }
             }

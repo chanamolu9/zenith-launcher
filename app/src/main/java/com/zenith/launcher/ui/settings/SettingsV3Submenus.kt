@@ -465,9 +465,20 @@ internal fun HydrationHealthSubmenu(
         }
     }
 
-    // Sleep-Safe Schedule & Check-In Timing
+    // Sleep-Safe Schedule & First Daily Reminder
     SettingsGlassCard {
-        SettingsMicroHeader("Sleep-Safe Schedule & Check-In")
+        SettingsMicroHeader("First Daily Reminder & Sleep-Safe Schedule")
+        SettingsPillChip(
+            label = "First Daily Reminder: ${HydrationCalculator.formatMinuteOfDay(profile.firstReminderMinutes, use24h)}",
+            selected = true,
+            onClick = { onPickHydrationTime("first_reminder", profile.firstReminderMinutes) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text(
+            text = "Sends an audible check-in asking how much water you've already had today (with inline reply + \"0 / None yet\"), then paces remaining reminders until sleep cutoff.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             SettingsPillChip(
                 label = "Wake: ${HydrationCalculator.formatMinuteOfDay(profile.wakeMinutes, use24h)}",
@@ -483,8 +494,8 @@ internal fun HydrationHealthSubmenu(
             )
         }
         SettingsPillChip(
-            label = "Daily Check-In Prompt: ${HydrationCalculator.formatMinuteOfDay(profile.checkInMinutes, use24h)}",
-            selected = true,
+            label = "Midday Check-In: ${HydrationCalculator.formatMinuteOfDay(profile.checkInMinutes, use24h)}",
+            selected = false,
             onClick = { onPickHydrationTime("checkin", profile.checkInMinutes) },
             modifier = Modifier.fillMaxWidth(),
         )
@@ -524,6 +535,56 @@ internal fun HydrationHealthSubmenu(
                     onClick = { viewModel.updateHydrationProfile { it.copy(vesselMediumMl = ml) } },
                     modifier = Modifier.weight(1f),
                 )
+            }
+        }
+    }
+
+    // Today's Upcoming Interval Schedule (with Done / Skip controls)
+    if (plan.slots.isNotEmpty() && plan.remainingMl > 0) {
+        SettingsGlassCard {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                SettingsMicroHeader("Today's Remaining Intervals")
+                if (snapshot.skippedCountToday > 0) {
+                    Text(
+                        text = "${snapshot.skippedCountToday} skipped · safely paced",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ZenithAmber,
+                    )
+                }
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                plan.slots.take(6).forEachIndexed { idx, slot ->
+                    val timeLabel = HydrationCalculator.formatMinuteOfDay(slot.minuteOfDay, use24h)
+                    val volLabel = HydrationCalculator.formatVolumeCompact(slot.suggestedMl, profile.unit)
+                    SettingsPillChip(
+                        label = "$timeLabel · $volLabel",
+                        selected = idx == 0,
+                        onClick = { if (idx == 0) viewModel.logHydrationWater(slot.suggestedMl) },
+                    )
+                }
+            }
+            plan.slots.firstOrNull()?.let { nextSlot ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    SettingsPillChip(
+                        label = "Done (${HydrationCalculator.formatVolumeCompact(nextSlot.suggestedMl, profile.unit)})",
+                        selected = true,
+                        onClick = { viewModel.logHydrationWater(nextSlot.suggestedMl) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    SettingsPillChip(
+                        label = "Skip & Recalculate",
+                        selected = false,
+                        onClick = { viewModel.skipNextHydrationSlot() },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
     }

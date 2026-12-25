@@ -646,14 +646,16 @@ fun SettingsScreen(
             is24Hour = settings.use24HourClock,
         )
         val dialogTitle = when (target.kind) {
+            "first_reminder" -> "First Daily Reminder Time"
             "wake" -> "Wake Time"
             "bedtime" -> "Target Bedtime"
-            else -> "Daily Hydration Check-In"
+            else -> "Midday Hydration Check-In"
         }
         val dialogSubtitle = when (target.kind) {
+            "first_reminder" -> "When Zenith asks how much water you've already consumed today and schedules your audible reminders"
             "wake" -> "Start of your front-loaded active hydration window"
             "bedtime" -> "Hydration automatically tapers before this bedtime"
-            else -> "When Zenith asks for your midday intake & recalculates safe pacing"
+            else -> "Optional midday prompt to verify intake & recalculate safe pacing"
         }
         LiquidGlassDialog(
             title = dialogTitle,
@@ -669,12 +671,15 @@ fun SettingsScreen(
                         val totalMin = timePickerState.hour * 60 + timePickerState.minute
                         viewModel.updateHydrationProfile { p ->
                             when (target.kind) {
+                                "first_reminder" -> p.copy(firstReminderMinutes = totalMin)
                                 "wake" -> p.copy(wakeMinutes = totalMin)
                                 "bedtime" -> p.copy(bedtimeMinutes = totalMin)
                                 else -> p.copy(checkInMinutes = totalMin)
                             }
                         }
-                        if (target.kind == "checkin") onRequestNotificationPermission()
+                        if (target.kind == "checkin" || target.kind == "first_reminder") {
+                            onRequestNotificationPermission()
+                        }
                         hydrationTimeTarget = null
                     },
                 )

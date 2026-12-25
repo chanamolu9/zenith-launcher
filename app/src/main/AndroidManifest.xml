@@ -124,7 +124,13 @@
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="com.zenith.launcher.ACTION_HYDRATION_FIRST_CHECKIN" />
+                <action android:name="com.zenith.launcher.ACTION_HYDRATION_BASELINE_REPLY" />
+                <action android:name="com.zenith.launcher.ACTION_HYDRATION_BASELINE_NONE" />
+                <action android:name="com.zenith.launcher.ACTION_HYDRATION_GRACE_FALLBACK" />
                 <action android:name="com.zenith.launcher.ACTION_HYDRATION_INTERVAL" />
+                <action android:name="com.zenith.launcher.ACTION_HYDRATION_DONE" />
+                <action android:name="com.zenith.launcher.ACTION_HYDRATION_SKIP" />
                 <action android:name="com.zenith.launcher.ACTION_HYDRATION_CHECKIN" />
                 <action android:name="com.zenith.launcher.ACTION_HYDRATION_QUICK_LOG" />
                 <action android:name="com.zenith.launcher.ACTION_HYDRATION_SNOOZE" />

@@ -638,6 +638,8 @@ fun SendBirthdayWishDialog(
     onRequestSmsPermission: () -> Unit = {},
     onOpenExactAlarmSettings: () -> Unit = {},
     onSaveCustomMessage: (String) -> Unit = {},
+    onResetSentStatus: () -> Unit = {},
+    onMarkSentManually: () -> Unit = {},
 ) {
     val firstName = contact.displayName.trim().substringBefore(" ").ifEmpty { "friend" }
     val initialMessage = remember(contact.contactId, contact.customWishMessage) {
@@ -695,6 +697,12 @@ fun SendBirthdayWishDialog(
         liquidGlassEnabled = liquidGlassEnabled,
         onDismissRequest = onDismiss,
         actions = {
+            if (!sentThisYear && !isSmsAutoSelected) {
+                LiquidGlassDialogButton(
+                    label = "Mark Sent",
+                    onClick = onMarkSentManually,
+                )
+            }
             if (messageModified) {
                 LiquidGlassDialogButton(
                     label = "Save Message",
@@ -731,7 +739,7 @@ fun SendBirthdayWishDialog(
                 }
             }
 
-            // Sent Confirmation Pill
+            // Sent Confirmation Pill with Reset option (lets user re-arm/resend anytime)
             if (sentThisYear) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -750,10 +758,23 @@ fun SendBirthdayWishDialog(
                     val isDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Birthday wish sent to $firstName this year",
+                        text = "Wish marked sent this year",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = if (isDarkSurface) Color(0xFF6EE7B7) else Color(0xFF047857),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Reset",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
+                            .clickable(onClick = onResetSentStatus)
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
                     )
                 }
             }
@@ -821,9 +842,9 @@ fun SendBirthdayWishDialog(
                 }
                 Text(
                     text = if (isSmsAutoSelected) {
-                        "SMS (Auto) sends automatically at $formattedTime without popups."
+                        "SMS (Auto) sends silently via your carrier at $formattedTime and only marks Sent ✓ after carrier confirmation."
                     } else {
-                        "Opens ${selectedApp.label} pre-filled with your wish (and reminds you at $formattedTime)."
+                        "Android restricts silent sending in ${selectedApp.label}: at $formattedTime Zenith alerts you to open ${selectedApp.label} pre-filled for 1-tap Send."
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

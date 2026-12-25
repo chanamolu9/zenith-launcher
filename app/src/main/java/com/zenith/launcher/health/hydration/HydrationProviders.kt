@@ -130,8 +130,73 @@ class HydrationRepository(context: Context) {
             else -> current
         }
         saveTodayLogs(updated)
+        markBaselineCompletedToday()
         _todayLogs.value = updated
         recordDayHistory(todayDateKey(), updated)
+    }
+
+    /**
+     * Records the user's prior intake from the First Daily Notification (including 0 / "None yet"),
+     * marking today's baseline check-in completed so regular interval reminders start cleanly.
+     */
+    fun recordBaselineCheckIn(alreadyConsumedMl: Int) {
+        setTodayTotalFromCheckIn(targetTotalMl = alreadyConsumedMl.coerceAtLeast(0), lastDrinkMinutesAgo = 20)
+    }
+
+    /**
+     * Marks a reminder interval as Done by logging its exact target volume.
+     */
+    fun recordSlotDone(amountMl: Int): WaterLogEntry {
+        markBaselineCompletedToday()
+        clearRecentSkipFlag()
+        return logWater(amountMl = amountMl, source = "notification_done")
+    }
+
+    /**
+     * Marks a reminder interval as Skipped (0 mL consumed) and persists skip state
+     * so remaining intervals recalculate safely without exceeding physiological caps.
+     */
+    fun recordSlotSkipped(missedMl: Int = 0): Int {
+        val today = todayDateKey()
+        val currentCount = skippedCountToday()
+        val nextCount = currentCount + 1
+        prefs.edit()
+            .putString(KEY_SKIP_DATE, today)
+            .putInt(KEY_SKIP_COUNT, nextCount)
+            .putLong(KEY_LAST_SKIP_TS, System.currentTimeMillis())
+            .putInt(KEY_LAST_SKIP_ML, missedMl.coerceAtLeast(0))
+            .apply()
+        markBaselineCompletedToday()
+        return nextCount
+    }
+
+    fun isBaselineCompletedToday(): Boolean =
+        prefs.getString(KEY_BASELINE_DATE, "") == todayDateKey()
+
+    fun skippedCountToday(): Int {
+        if (prefs.getString(KEY_SKIP_DATE, "") != todayDateKey()) return 0
+        return prefs.getInt(KEY_SKIP_COUNT, 0).coerceAtLeast(0)
+    }
+
+    fun wasSkippedRecently(withinMinutes: Int = 20): Boolean {
+        if (prefs.getString(KEY_SKIP_DATE, "") != todayDateKey()) return false
+        val ts = prefs.getLong(KEY_LAST_SKIP_TS, 0L)
+        if (ts <= 0L) return false
+        val elapsedMs = (System.currentTimeMillis() - ts).coerceAtLeast(0L)
+        return elapsedMs <= withinMinutes * 60_000L
+    }
+
+    fun reloadFromDisk() {
+        _profile.value = loadProfile()
+        _todayLogs.value = loadTodayLogs()
+    }
+
+    private fun markBaselineCompletedToday() {
+        prefs.edit().putString(KEY_BASELINE_DATE, todayDateKey()).apply()
+    }
+
+    private fun clearRecentSkipFlag() {
+        prefs.edit().putLong(KEY_LAST_SKIP_TS, 0L).apply()
     }
 
     fun removeLog(id: String) {
@@ -267,6 +332,8 @@ class HydrationRepository(context: Context) {
             activityLevel = runCatching { ActivityLevel.valueOf(prefs.getString(KEY_ACTIVITY, ActivityLevel.MODERATE.name).orEmpty()) }
                 .getOrDefault(ActivityLevel.MODERATE),
             wakeMinutes = prefs.getInt(KEY_WAKE_MIN, 7 * 60).coerceIn(0, 1439),
+            firstReminderMinutes = prefs.getInt(KEY_FIRST_REMINDER_MIN, 8 * 60).coerceIn(0, 1439),
+            checkInGraceMinutes = prefs.getInt(KEY_CHECKIN_GRACE_MIN, 30).coerceIn(10, 90),
             bedtimeMinutes = prefs.getInt(KEY_BEDTIME_MIN, 22 * 60 + 30).coerceIn(0, 1439),
             bedtimeCutoffMinutes = prefs.getInt(KEY_CUTOFF_MIN, 120).coerceIn(90, 150),
             checkInMinutes = prefs.getInt(KEY_CHECKIN_MIN, 14 * 60).coerceIn(0, 1439),
@@ -292,6 +359,8 @@ class HydrationRepository(context: Context) {
             .putString(KEY_SEX, p.sex.name)
             .putString(KEY_ACTIVITY, p.activityLevel.name)
             .putInt(KEY_WAKE_MIN, p.wakeMinutes)
+            .putInt(KEY_FIRST_REMINDER_MIN, p.firstReminderMinutes)
+            .putInt(KEY_CHECKIN_GRACE_MIN, p.checkInGraceMinutes)
             .putInt(KEY_BEDTIME_MIN, p.bedtimeMinutes)
             .putInt(KEY_CUTOFF_MIN, p.bedtimeCutoffMinutes)
             .putInt(KEY_CHECKIN_MIN, p.checkInMinutes)
@@ -316,6 +385,8 @@ class HydrationRepository(context: Context) {
         private const val KEY_SEX = "sex"
         private const val KEY_ACTIVITY = "activity"
         private const val KEY_WAKE_MIN = "wake_min"
+        private const val KEY_FIRST_REMINDER_MIN = "first_reminder_min"
+        private const val KEY_CHECKIN_GRACE_MIN = "checkin_grace_min"
         private const val KEY_BEDTIME_MIN = "bedtime_min"
         private const val KEY_CUTOFF_MIN = "cutoff_min"
         private const val KEY_CHECKIN_MIN = "checkin_min"
@@ -328,5 +399,10 @@ class HydrationRepository(context: Context) {
         private const val KEY_MODIFIERS = "modifiers"
         private const val KEY_LOGS_DATE = "logs_date"
         private const val KEY_LOGS_DATA = "logs_data"
+        private const val KEY_BASELINE_DATE = "baseline_date"
+        private const val KEY_SKIP_DATE = "skip_date"
+        private const val KEY_SKIP_COUNT = "skip_count"
+        private const val KEY_LAST_SKIP_TS = "last_skip_ts"
+        private const val KEY_LAST_SKIP_ML = "last_skip_ml"
     }
 }

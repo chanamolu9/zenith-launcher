@@ -35,6 +35,9 @@ object HydrationScheduler {
         humidityPercent: Int? = null,
         workoutMinutes: Int = 0,
         use24HourClock: Boolean = false,
+        skippedCountToday: Int = 0,
+        justSkipped: Boolean = false,
+        baselineCheckInCompletedToday: Boolean = false,
         refYear: Int = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR),
         refMonth: Int = java.util.Calendar.getInstance().get(java.util.Calendar.MONTH) + 1,
         refDay: Int = java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_MONTH),
@@ -81,6 +84,9 @@ object HydrationScheduler {
                 nextReminderMinute = null,
                 advisoryMessage = "Daily hydration goal reached — just take comfortable sips if thirsty.",
                 effectiveAgeYears = age,
+                skippedCountToday = skippedCountToday,
+                baselineCheckInCompletedToday = baselineCheckInCompletedToday,
+                cappedExcessMl = 0,
             )
         }
 
@@ -103,11 +109,15 @@ object HydrationScheduler {
                 nextReminderMinute = null,
                 advisoryMessage = "Bedtime taper started at $cutoffLabel — stick to small sips only so you sleep undisturbed.",
                 effectiveAgeYears = age,
+                skippedCountToday = skippedCountToday,
+                baselineCheckInCompletedToday = baselineCheckInCompletedToday,
+                cappedExcessMl = (remaining - 100).coerceAtLeast(0),
             )
         }
 
         // Determine earliest next reminder start offset
         val cooldownOffset = when {
+            justSkipped -> DEFAULT_INTERVAL_MIN
             lastDrinkMinutesAgo != null && lastDrinkMinutesAgo < 25 -> {
                 val baseWait = if (lastDrinkAmountMl >= 450) 80 else 55
                 (baseWait - lastDrinkMinutesAgo).coerceAtLeast(25)
@@ -116,7 +126,16 @@ object HydrationScheduler {
             else -> 30
         }
 
-        val startOffset = maxOf(0, nowOffsetFromWake + cooldownOffset)
+        val firstReminderOffset = ((profile.firstReminderMinutes - wakeMin) % 1440 + 1440) % 1440
+        val beforeFirstCheckIn = !baselineCheckInCompletedToday &&
+            firstReminderOffset < effectiveDuration &&
+            nowOffsetFromWake < firstReminderOffset
+
+        val startOffset = if (beforeFirstCheckIn) {
+            firstReminderOffset
+        } else {
+            maxOf(0, nowOffsetFromWake + cooldownOffset)
+        }
         val remainingActiveMinutes = (effectiveDuration - startOffset).coerceAtLeast(0)
 
         if (remainingActiveMinutes < 20) {
@@ -144,16 +163,17 @@ object HydrationScheduler {
                 nextReminderMinute = (wakeMin + effectiveDuration - 10) % 1440,
                 advisoryMessage = advisory,
                 effectiveAgeYears = age,
+                skippedCountToday = skippedCountToday,
+                baselineCheckInCompletedToday = baselineCheckInCompletedToday,
+                cappedExcessMl = (remaining - safeFinalSip).coerceAtLeast(0),
             )
         }
 
-        // Safe physiological maximum volume consumable before bedtime cutoff (~750 mL / hour max)
+        // Compute adaptive spacing (60–90 min normally, tightening down to 45 min only when catching up safely)
         val remainingHours = (remainingActiveMinutes / 60.0).coerceAtLeast(0.5)
         val maxSafeCatchUpMl = (remainingHours * MAX_SAFE_HOURLY_ML).roundToInt()
         val cappedPlanTotalMl = remaining.coerceAtMost(maxSafeCatchUpMl)
-        val behindSafelyCapped = remaining > maxSafeCatchUpMl
 
-        // Compute adaptive spacing (60–90 min normally, tightening down to 45 min only when catching up safely)
         val idealSlotCount = ceil(cappedPlanTotalMl.toDouble() / DEFAULT_SIP_ML.toDouble()).toInt().coerceAtLeast(1)
         val maxSlotsAllowed = ((remainingActiveMinutes / MIN_INTERVAL_MIN) + 1).coerceAtLeast(1)
         val slotCount = idealSlotCount.coerceAtMost(maxSlotsAllowed)
@@ -165,46 +185,44 @@ object HydrationScheduler {
 
         // Front-loading weights: earlier slots get slightly larger sips (up to 350 mL), late slots taper down
         val afternoonSplitOffset = (effectiveDuration * 0.62f).toInt()
-        val rawWeights = List(slotCount) { idx ->
-            val offset = (startOffset + idx * spacing).coerceAtMost(effectiveDuration)
+        val slotOffsets = List(slotCount) { idx ->
+            (startOffset + idx * spacing).coerceAtMost(effectiveDuration)
+        }
+        val rawWeights = slotOffsets.map { offset ->
             when {
                 offset < afternoonSplitOffset -> 1.18f // Front-load morning/midday (~65-70%)
                 offset < (effectiveDuration * 0.88f).toInt() -> 0.92f // Early evening (~25-30%)
                 else -> 0.72f // Pre-cutoff taper
             }
         }
-        val weightSum = rawWeights.sum().coerceAtLeast(1f)
 
-        val slots = mutableListOf<ReminderSlot>()
-        var allocated = 0
-        for (idx in 0 until slotCount) {
-            val offset = (startOffset + idx * spacing).coerceAtMost(effectiveDuration)
+        val recalc = HydrationCalculator.recalculateAfterSkip(
+            remainingTargetMl = remaining,
+            remainingIntervalsCount = slotCount,
+            remainingActiveMinutes = remainingActiveMinutes,
+            unit = profile.unit,
+            bedtimeCutoffMinute = cutoffMin,
+            use24HourClock = use24HourClock,
+            minIntervalMl = MIN_SINGLE_REMINDER_ML,
+            maxIntervalMl = MAX_SINGLE_REMINDER_ML,
+            maxSafeHourlyMl = MAX_SAFE_HOURLY_ML,
+            slotWeights = rawWeights,
+        )
+
+        val slots = recalc.perIntervalAmountsMl.mapIndexed { idx, amountMl ->
+            val offset = slotOffsets[idx]
             val minuteOfDay = (wakeMin + offset) % 1440
             val phaseLabel = when {
                 offset < afternoonSplitOffset -> "Front-Load"
                 offset < (effectiveDuration * 0.88f).toInt() -> "Evening Pace"
                 else -> "Pre-Bed Taper"
             }
-            val rawMl = ((cappedPlanTotalMl * (rawWeights[idx] / weightSum))).roundToInt()
-            val roundedMl = (((rawMl + 25) / 50) * 50)
-                .coerceIn(MIN_SINGLE_REMINDER_ML, MAX_SINGLE_REMINDER_ML)
-            val cappedForRemaining = roundedMl.coerceAtMost((cappedPlanTotalMl - allocated).coerceAtLeast(MIN_SINGLE_REMINDER_ML))
-            allocated += cappedForRemaining
-            slots += ReminderSlot(
+            ReminderSlot(
                 minuteOfDay = minuteOfDay,
-                suggestedMl = cappedForRemaining.coerceAtMost(MAX_SINGLE_REMINDER_ML),
+                suggestedMl = amountMl.coerceAtMost(MAX_SINGLE_REMINDER_ML),
                 phaseLabel = phaseLabel,
                 isTaperZone = offset >= (effectiveDuration * 0.88f).toInt(),
             )
-            if (allocated >= cappedPlanTotalMl) break
-        }
-
-        val advisory = if (behindSafelyCapped) {
-            val cutoffLabel = HydrationCalculator.formatMinuteOfDay(cutoffMin, use24HourClock)
-            val sipLabel = HydrationCalculator.formatVolume(DEFAULT_SIP_ML, profile.unit)
-            "You're behind today — aim for steady $sipLabel sips until $cutoffLabel rather than chugging late and disrupting sleep."
-        } else {
-            null
         }
 
         return DailyHydrationPlan(
@@ -215,8 +233,11 @@ object HydrationScheduler {
             bedtimeCutoffMin = cutoffMin,
             slots = slots,
             nextReminderMinute = slots.firstOrNull()?.minuteOfDay,
-            advisoryMessage = advisory,
+            advisoryMessage = recalc.advisoryMessage,
             effectiveAgeYears = age,
+            skippedCountToday = skippedCountToday,
+            baselineCheckInCompletedToday = baselineCheckInCompletedToday,
+            cappedExcessMl = recalc.cappedExcessMl,
         )
     }
 }

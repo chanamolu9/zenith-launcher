@@ -128,6 +128,7 @@ data class LauncherUiState(
     val canScheduleExactAlarms: Boolean = true,
     val selectedBirthdayForWish: com.zenith.launcher.util.ContactBirthday? = null,
     val showOwnerBirthdayCelebration: Boolean = false,
+    val isBirthdayBannerDismissedToday: Boolean = false,
     val searchQuery: String = "",
     val activeOverlay: ActiveOverlay = ActiveOverlay.HOME,
     val requestedSettingsSubmenu: String? = null,
@@ -190,6 +191,7 @@ class LauncherViewModel(
     private val canScheduleExactAlarmsFlow = MutableStateFlow(birthdayRepository.canScheduleExactAlarms())
     private val selectedBirthdayForWishFlow = MutableStateFlow<com.zenith.launcher.util.ContactBirthday?>(null)
     private val showOwnerBirthdayCelebrationFlow = MutableStateFlow(false)
+    private val dismissedBirthdayBannerDayKeyFlow = MutableStateFlow("")
 
     // v3.0.0 feature flows
     private val nextCalendarEventFlow = MutableStateFlow<NextCalendarEvent?>(null)
@@ -261,14 +263,28 @@ class LauncherViewModel(
         canScheduleExactAlarmsFlow,
     ) { contacts, sms, exact -> Triple(contacts, sms, exact) }
 
+    private val birthdayUiFlagsFlow = combine(
+        showOwnerBirthdayCelebrationFlow,
+        dismissedBirthdayBannerDayKeyFlow,
+    ) { showCelebration, dismissedDay -> showCelebration to dismissedDay }
+
     private val birthdayState = combine(
         contactBirthdaysFlow,
         birthdayMessagingAppsFlow,
         birthdayPermsFlow,
         selectedBirthdayForWishFlow,
-        showOwnerBirthdayCelebrationFlow,
-    ) { contacts, messagingApps, (hasContacts, hasSms, exactAlarms), selectedWish, showCelebration ->
-        BirthdaySnapshot(contacts, messagingApps, hasContacts, hasSms, exactAlarms, selectedWish, showCelebration)
+        birthdayUiFlagsFlow,
+    ) { contacts, messagingApps, (hasContacts, hasSms, exactAlarms), selectedWish, (showCelebration, dismissedDay) ->
+        BirthdaySnapshot(
+            contacts = contacts,
+            messagingApps = messagingApps,
+            hasContactsPermission = hasContacts,
+            hasSmsPermission = hasSms,
+            canScheduleExactAlarms = exactAlarms,
+            selectedForWish = selectedWish,
+            showOwnerCelebration = showCelebration,
+            isBannerDismissedToday = dismissedDay == currentDayKey(),
+        )
     }
 
     private val smartCardsSnapshotFlow = combine(
@@ -296,6 +312,9 @@ class LauncherViewModel(
             ((System.currentTimeMillis() - it.timestampMillis) / 60_000L).toInt().coerceAtLeast(0)
         }
         val workoutMin = healthConnectAdapter.readTodayWorkoutMinutesSafe(profile.healthConnectSyncEnabled)
+        val skippedToday = hydrationRepository.skippedCountToday()
+        val baselineDone = hydrationRepository.isBaselineCompletedToday()
+        val justSkipped = hydrationRepository.wasSkippedRecently()
         val plan = HydrationScheduler.buildPlan(
             profile = profile,
             consumedMl = consumed,
@@ -305,6 +324,9 @@ class LauncherViewModel(
             temperatureC = weather.temperatureC,
             humidityPercent = weather.humidityPercent,
             workoutMinutes = workoutMin,
+            skippedCountToday = skippedToday,
+            justSkipped = justSkipped,
+            baselineCheckInCompletedToday = baselineDone,
         )
         val history = hydrationRepository.loadRecentHistory(plan.breakdown.totalTargetMl)
         val snapshot = HydrationUiSnapshot(
@@ -315,6 +337,8 @@ class LauncherViewModel(
             streakDays = hydrationRepository.computeStreakDays(history),
             correlationInsight = hydrationRepository.computeCorrelationInsight(history),
             healthConnectAvailable = healthConnectAdapter.isAvailable(),
+            skippedCountToday = skippedToday,
+            baselineCheckInCompletedToday = baselineDone,
         )
         snapshot to showCheckIn
     }
@@ -373,7 +397,7 @@ class LauncherViewModel(
             )
             val customMsg = settings.contactBirthdayMessages[c.contactId]?.takeIf { it.isNotBlank() }
             val customChan = settings.contactBirthdayChannels[c.contactId]?.takeIf { it.isNotBlank() }
-            val sentYear = maxOf(c.lastSentYear, settings.birthdayWishSentYears[c.contactId] ?: 0)
+            val sentYear = settings.birthdayWishSentYears[c.contactId] ?: 0
             c.copy(
                 customWishHour = customPair?.first,
                 customWishMinute = customPair?.second,
@@ -432,6 +456,7 @@ class LauncherViewModel(
             canScheduleExactAlarms = env.birthdays.canScheduleExactAlarms,
             selectedBirthdayForWish = refreshedSelectedBirthday,
             showOwnerBirthdayCelebration = env.birthdays.showOwnerCelebration,
+            isBirthdayBannerDismissedToday = env.birthdays.isBannerDismissedToday,
             searchQuery = query,
             activeOverlay = nav.activeOverlay,
             requestedSettingsSubmenu = extras.requestedSettingsSubmenu,
@@ -474,10 +499,17 @@ class LauncherViewModel(
                     )
                 } else {
                     settingsRepository.clearBirthdayWishSentYear(event.contactId)
+                    val detail = event.errorReason?.let { " ($it)" }.orEmpty()
                     _effects.tryEmit(
-                        LauncherEffect.ShowMessage("SMS couldn't be sent to ${event.contactName} — tap to retry")
+                        LauncherEffect.ShowMessage("SMS couldn't be sent to ${event.contactName}$detail")
                     )
                 }
+            }
+        }
+        viewModelScope.launch {
+            HydrationReminderManager.stateChangedEvents.collect {
+                hydrationRepository.reloadFromDisk()
+                hydrationTickFlow.value += 1
             }
         }
         refreshWeather(force = false)
@@ -492,6 +524,7 @@ class LauncherViewModel(
             val nextEvent = smartCardsRepository.loadNextCalendarEvent()
             val btDevice = smartCardsRepository.loadConnectedBluetoothBattery()
             val contacts = smartCardsRepository.loadSearchableContacts()
+            hydrationRepository.reloadFromDisk()
 
             isDefaultLauncherFlow.value = isDef
             installedIconPacksFlow.value = packs
@@ -1176,8 +1209,9 @@ class LauncherViewModel(
     }
 
     fun logHydrationWater(amountMl: Int) {
-        hydrationRepository.logWater(amountMl = amountMl, source = "home_card")
+        hydrationRepository.recordSlotDone(amountMl = amountMl)
         hydrationTickFlow.value += 1
+        HydrationReminderManager.cancelGraceFallback(appContext)
         HydrationReminderManager.dismissNotifications(appContext)
         syncHydrationAlarms()
         val unit = hydrationRepository.currentProfile.unit
@@ -1186,9 +1220,20 @@ class LauncherViewModel(
         )
     }
 
+    fun skipNextHydrationSlot() {
+        val missedMl = uiState.value.hydrationSnapshot.plan.nextSuggestedMl
+            ?: hydrationRepository.currentProfile.vesselSmallMl
+        hydrationRepository.recordSlotSkipped(missedMl = missedMl)
+        hydrationTickFlow.value += 1
+        HydrationReminderManager.dismissNotifications(appContext)
+        syncHydrationAlarms(justSkipped = true)
+        _effects.tryEmit(LauncherEffect.ShowMessage("Skipped interval — safely recalculated remaining reminders"))
+    }
+
     fun submitHydrationCheckIn(totalMl: Int, lastDrinkMinutesAgo: Int) {
         hydrationRepository.setTodayTotalFromCheckIn(totalMl, lastDrinkMinutesAgo)
         hydrationTickFlow.value += 1
+        HydrationReminderManager.cancelGraceFallback(appContext)
         HydrationReminderManager.dismissNotifications(appContext)
         syncHydrationAlarms()
         _effects.tryEmit(LauncherEffect.ShowMessage("Updated today's sleep-safe hydration pace"))
@@ -1210,6 +1255,7 @@ class LauncherViewModel(
     }
 
     fun openHydrationCheckIn() {
+        hydrationRepository.reloadFromDisk()
         hydrationTickFlow.value += 1
         showHydrationCheckInFlow.value = true
     }
@@ -1218,10 +1264,29 @@ class LauncherViewModel(
         showHydrationCheckInFlow.value = false
     }
 
-    private fun syncHydrationAlarms() {
+    private fun syncHydrationAlarms(justSkipped: Boolean = false) {
         val profile = hydrationRepository.currentProfile
-        val snap = uiState.value.hydrationSnapshot
-        HydrationReminderManager.syncSchedules(appContext, profile, snap.plan)
+        val logs = hydrationRepository.todayLogsFlow.value
+        val cal = Calendar.getInstance()
+        val nowMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        val lastLog = logs.maxByOrNull { it.timestampMillis }
+        val lastAgoMin = lastLog?.let {
+            ((System.currentTimeMillis() - it.timestampMillis) / 60_000L).toInt().coerceAtLeast(0)
+        }
+        val weather = weatherRepository.weatherState.value
+        val freshPlan = HydrationScheduler.buildPlan(
+            profile = profile,
+            consumedMl = logs.sumOf { it.amountMl },
+            nowMinuteOfDay = nowMin,
+            lastDrinkMinutesAgo = lastAgoMin,
+            lastDrinkAmountMl = lastLog?.amountMl ?: 0,
+            temperatureC = weather.temperatureC,
+            humidityPercent = weather.humidityPercent,
+            skippedCountToday = hydrationRepository.skippedCountToday(),
+            justSkipped = justSkipped || hydrationRepository.wasSkippedRecently(),
+            baselineCheckInCompletedToday = hydrationRepository.isBaselineCompletedToday(),
+        )
+        HydrationReminderManager.syncSchedules(appContext, profile, freshPlan)
     }
 
     // Backup & Restore
@@ -1479,15 +1544,13 @@ class LauncherViewModel(
         }
         selectedBirthdayForWishFlow.value = null
         val ok = birthdayRepository.sendWishViaApp(contact, trimmed, effective)
+        val appLabel = birthdayRepository.resolveChannelLabel(effective, uiState.value.birthdayMessagingApps)
         if (ok) {
-            viewModelScope.launch {
-                settingsRepository.markBirthdayWishSentYear(
-                    contact.contactId,
-                    com.zenith.launcher.util.BirthdayEngine.currentYear(),
-                )
-            }
+            _effects.tryEmit(
+                LauncherEffect.ShowMessage("Opened $appLabel with ${contact.displayName}'s wish — tap Send inside $appLabel"),
+            )
         } else {
-            _effects.tryEmit(LauncherEffect.ShowMessage("Unable to open selected messaging app"))
+            _effects.tryEmit(LauncherEffect.ShowMessage("Unable to open $appLabel"))
         }
     }
 
@@ -1503,74 +1566,50 @@ class LauncherViewModel(
         }
 
         if (birthdayRepository.hasSmsPermission()) {
-            val sent = birthdayRepository.sendSmsDirect(
+            val queued = birthdayRepository.sendSmsDirect(
                 contactId = contact.contactId,
                 contactName = contact.displayName,
                 phoneNumber = phone,
                 message = trimmed,
                 allowResendSameYear = true,
             )
-            if (sent) {
-                viewModelScope.launch {
-                    settingsRepository.markBirthdayWishSentYear(
-                        contact.contactId,
-                        com.zenith.launcher.util.BirthdayEngine.currentYear(),
-                    )
-                }
+            if (queued) {
+                // Do NOT mark Sent ✓ yet — BirthdayReminderManager.smsStatusEvents confirms Sent ✓
+                // only when the carrier reports Activity.RESULT_OK!
                 _effects.tryEmit(LauncherEffect.ShowMessage("Sending Birthday SMS to ${contact.displayName}…"))
                 return
             }
         }
         birthdayRepository.sendSmsWish(phone, trimmed)
-        viewModelScope.launch {
-            settingsRepository.markBirthdayWishSentYear(
-                contact.contactId,
-                com.zenith.launcher.util.BirthdayEngine.currentYear(),
-            )
-        }
+        _effects.tryEmit(LauncherEffect.ShowMessage("Opened Messages — tap Send to deliver"))
     }
 
     fun sendBirthdayWhatsApp(contact: com.zenith.launcher.util.ContactBirthday, message: String) {
         selectedBirthdayForWishFlow.value = null
         birthdayRepository.sendWhatsAppWish(contact.phoneNumber, message)
-        viewModelScope.launch {
-            settingsRepository.markBirthdayWishSentYear(
-                contact.contactId,
-                com.zenith.launcher.util.BirthdayEngine.currentYear(),
-            )
-        }
+        _effects.tryEmit(LauncherEffect.ShowMessage("Opened WhatsApp — tap Send to deliver"))
     }
 
     fun shareBirthdayWish(message: String, contact: com.zenith.launcher.util.ContactBirthday? = null) {
         selectedBirthdayForWishFlow.value = null
         birthdayRepository.shareWish(message)
-        if (contact != null) {
-            viewModelScope.launch {
-                settingsRepository.markBirthdayWishSentYear(
-                    contact.contactId,
-                    com.zenith.launcher.util.BirthdayEngine.currentYear(),
-                )
-            }
-        }
     }
 
     fun callBirthdayContact(contact: com.zenith.launcher.util.ContactBirthday) {
         val phone = contact.phoneNumber ?: return
         selectedBirthdayForWishFlow.value = null
         birthdayRepository.callContact(phone)
-        viewModelScope.launch {
-            settingsRepository.markBirthdayWishSentYear(
-                contact.contactId,
-                com.zenith.launcher.util.BirthdayEngine.currentYear(),
-            )
-        }
     }
 
-    fun dismissTodaysBirthdayBanner() = viewModelScope.launch {
-        val thisYear = com.zenith.launcher.util.BirthdayEngine.currentYear()
-        uiState.value.todaysBirthdays.forEach { contact ->
-            settingsRepository.markBirthdayWishSentYear(contact.contactId, thisYear)
-        }
+    fun dismissTodaysBirthdayBanner() {
+        dismissedBirthdayBannerDayKeyFlow.value = currentDayKey()
+    }
+
+    fun resetBirthdayWishSent(contactId: String) = viewModelScope.launch {
+        settingsRepository.clearBirthdayWishSentYear(contactId)
+        com.zenith.launcher.service.BirthdayReminderManager.clearSentYearForContact(appContext, contactId)
+        dismissedBirthdayBannerDayKeyFlow.value = ""
+        _effects.tryEmit(LauncherEffect.ShowMessage("Cleared Sent status — scheduled wish is armed again"))
     }
 
     fun setContactBirthdaysEnabled(enabled: Boolean) = viewModelScope.launch {
@@ -1595,11 +1634,14 @@ class LauncherViewModel(
 
     fun setContactBirthdayChannel(contactId: String, channelId: String?) = viewModelScope.launch {
         settingsRepository.setContactBirthdayChannel(contactId, channelId)
+        // Re-arm if the user explicitly switched messaging app for this contact
+        settingsRepository.clearBirthdayWishSentYear(contactId)
+        com.zenith.launcher.service.BirthdayReminderManager.clearSentYearForContact(appContext, contactId)
     }
 
     fun setContactCustomWishMessage(contactId: String, message: String) = viewModelScope.launch {
         settingsRepository.setContactCustomWishMessage(contactId, message)
-        _effects.tryEmit(LauncherEffect.ShowMessage("Saved Birthday message for auto-send"))
+        _effects.tryEmit(LauncherEffect.ShowMessage("Saved Birthday message"))
     }
 
     fun markBirthdayWishSentYear(contactId: String, year: Int) = viewModelScope.launch {
@@ -1623,17 +1665,33 @@ class LauncherViewModel(
 
     fun setContactCustomWishTime(contactId: String, hour: Int, minute: Int) = viewModelScope.launch {
         settingsRepository.setContactCustomWishTime(contactId, hour, minute)
+        // Re-arm today's wish whenever the user schedules a new time!
+        settingsRepository.clearBirthdayWishSentYear(contactId)
+        com.zenith.launcher.service.BirthdayReminderManager.clearSentYearForContact(appContext, contactId)
+        dismissedBirthdayBannerDayKeyFlow.value = ""
         val formatted = com.zenith.launcher.service.ScheduledRebootManager.formatScheduleTime(
             hour = hour,
             minute = minute,
             use24Hour = uiState.value.settings.use24HourClock,
         )
-        val mode = if (uiState.value.settings.birthdayAutoSendSms && birthdayRepository.hasSmsPermission()) {
-            "auto-send"
+        val contact = uiState.value.contactBirthdays.firstOrNull { it.contactId == contactId }
+        val channel = (contact?.preferredChannel ?: uiState.value.settings.birthdayDefaultChannel)
+            .ifBlank { com.zenith.launcher.util.BirthdayEngine.CHANNEL_SMS_AUTO }
+        val isSmsAuto = channel == com.zenith.launcher.util.BirthdayEngine.CHANNEL_SMS_AUTO &&
+            uiState.value.settings.birthdayAutoSendSms &&
+            birthdayRepository.hasSmsPermission()
+        val msg = if (isSmsAuto) {
+            "Scheduled automatic SMS for $formatted"
         } else {
-            "reminder"
+            val label = birthdayRepository.resolveChannelLabel(channel, uiState.value.birthdayMessagingApps)
+            "Scheduled $label Birthday reminder for $formatted"
         }
-        _effects.tryEmit(LauncherEffect.ShowMessage("Scheduled Birthday $mode for $formatted"))
+        _effects.tryEmit(LauncherEffect.ShowMessage(msg))
+    }
+
+    private fun currentDayKey(): String {
+        val cal = Calendar.getInstance()
+        return "${cal.get(Calendar.YEAR)}-${cal.get(Calendar.MONTH) + 1}-${cal.get(Calendar.DAY_OF_MONTH)}"
     }
 
     fun clearContactCustomWishTime(contactId: String) = viewModelScope.launch {
@@ -1729,6 +1787,7 @@ class LauncherViewModel(
         val canScheduleExactAlarms: Boolean,
         val selectedForWish: com.zenith.launcher.util.ContactBirthday?,
         val showOwnerCelebration: Boolean,
+        val isBannerDismissedToday: Boolean,
     )
 
     private data class SmartCardsSnapshot(

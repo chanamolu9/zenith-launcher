@@ -158,6 +158,8 @@ fun HydrationHomeCard(
                 )
                 val nextLabel = when {
                     plan.remainingMl <= 0 -> "Goal reached!"
+                    plan.nextReminderMinute != null && plan.nextSuggestedMl != null ->
+                        "Next: ${HydrationCalculator.formatVolumeCompact(plan.nextSuggestedMl!!, profile.unit)} at ${HydrationCalculator.formatMinuteOfDay(plan.nextReminderMinute, use24HourClock)}"
                     plan.nextReminderMinute != null ->
                         "Next sip ${HydrationCalculator.formatMinuteOfDay(plan.nextReminderMinute, use24HourClock)}"
                     else -> "Sleep taper · sips only"
@@ -223,7 +225,7 @@ private fun HydrationQuickLogPill(
 /**
  * Interactive Daily Check-In Bottom Sheet / Liquid Glass Dialog:
  * 1. "When did you last drink water?" (Just now / 30m / 1h / 2h+)
- * 2. "How much water have you had so far today?" (slider + quick buttons pre-filled from logged entries)
+ * 2. "How much water have you already consumed today?" (0 / None yet + slider + quick buttons)
  * 3. Live sleep-safe recalculated pace & calm advisory against late-day chugging
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -255,6 +257,8 @@ fun HydrationCheckInDialog(
             nowMinuteOfDay = nowMin,
             lastDrinkMinutesAgo = lastDrinkAgoMin,
             use24HourClock = use24HourClock,
+            skippedCountToday = snapshot.skippedCountToday,
+            baselineCheckInCompletedToday = true,
         )
     }
 
@@ -307,7 +311,7 @@ fun HydrationCheckInDialog(
                 }
             }
 
-            // Question 2: How much water have you had so far today?
+            // Question 2: How much water have you already consumed today?
             val maxSlider = (targetMl * 1.25f).coerceAtLeast(3000f)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -315,12 +319,16 @@ fun HydrationCheckInDialog(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    text = "2. Consumed so far today",
+                    text = "2. Already consumed today",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                 )
                 Text(
-                    text = HydrationCalculator.formatVolume(reportedTotalMl.roundToInt(), profile.unit),
+                    text = if (reportedTotalMl.roundToInt() == 0) {
+                        "0 (None yet)"
+                    } else {
+                        HydrationCalculator.formatVolume(reportedTotalMl.roundToInt(), profile.unit)
+                    },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground,
@@ -331,7 +339,15 @@ fun HydrationCheckInDialog(
                 onValueChange = { reportedTotalMl = (((it + 25f) / 50f).toInt() * 50).toFloat() },
                 valueRange = 0f..maxSlider,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                FilterChip(
+                    selected = reportedTotalMl.roundToInt() == 0,
+                    onClick = { reportedTotalMl = 0f },
+                    label = { Text("0 / None yet") },
+                )
                 listOf(profile.vesselSmallMl, profile.vesselMediumMl, profile.vesselLargeMl).distinct().forEach { v ->
                     FilterChip(
                         selected = false,
