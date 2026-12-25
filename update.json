@@ -1,15 +1,14 @@
 {
-  "versionCode": 19,
-  "versionName": "2.7.0",
-  "apkUrl": "https://drive.usercontent.google.com/download?id=1gLqVolcWPlAVB4BLrKQTobE3Z2xrDvk5&export=download&confirm=t",
-  "fallbackWebUrl": "https://drive.google.com/file/d/1gLqVolcWPlAVB4BLrKQTobE3Z2xrDvk5/view",
-  "sha256": "56379e78eb4c2b2c7ef263f9f62a5d05097ff3767becbbee26a914efbde5553b",
-  "fileSizeBytes": 17984741,
-  "publishedAt": "2026-12-25T04:27:04Z",
+  "versionCode": 20,
+  "versionName": "2.8.0",
+  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v2.8.0/ZenithLauncher-v2.8.0.apk",
+  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v2.8.0",
+  "sha256": "4bd14f4490dbcacfb0acbe247d8c16c466928b059d661c4700523127ed06dca2",
+  "fileSizeBytes": 18132752,
+  "publishedAt": "2026-12-25T05:15:55Z",
   "changelog": [
-    "In-App OTA Update System: automatically checks both update.json and GitHub Releases for new builds",
-    "1-tap verified in-app download & install with live progress bar and SHA-256 integrity check",
-    "Collaborator CI/CD workflow: any contributor pushing a v* tag publishes a verified OTA update automatically",
-    "Google Play safe: self-update permission is stripped from Play Store release bundles"
+    "fix(ci): fix release-apk.yml YAML & secret check, update v2.8.0 docs",
+    "chore(release): bump version to 2.8.0 (versionCode 20)",
+    "feat: merge reactive UX, spacing, gestures, media, charging StandBy & smooth notification shade onto v2.7.0"
   ]
 }
