@@ -1,14 +1,12 @@
 {
-  "versionCode": 31,
-  "versionName": "3.0.2",
-  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v3.0.2/ZenithLauncher-v3.0.2.apk",
-  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.2",
-  "sha256": "dd39ff8aea32ea7d78bc53a39a318bb5ce474fa79445f2bc8022b09bdc609809",
-  "fileSizeBytes": 18657794,
-  "publishedAt": "2026-12-25T21:39:09Z",
+  "versionCode": 32,
+  "versionName": "3.0.3",
+  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v3.0.3/ZenithLauncher-v3.0.3.apk",
+  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.3",
+  "sha256": "00f4b0093dc5ff77185934958b2008f8c215d971ac6835c1ca31c96a5f57931b",
+  "fileSizeBytes": 18657798,
+  "publishedAt": "2026-12-25T21:55:17Z",
   "changelog": [
-    "Release v3.0.2: enlarge touch targets, remove dead field, add Devin audit & screenshot suite",
-    "docs: update README, CHANGELOG, and UPDATES for v3.0.1+ changes and test suite",
-    "chore(v3.0.1): remove custom overlays, unify glass theme, fix OTA/wave/leaks & add test suite"
+    "Release v3.0.3: upgrade CI to Node 24 actions and add smooth transition animations"
   ]
 }
