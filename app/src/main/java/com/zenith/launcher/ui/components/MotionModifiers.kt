@@ -4,13 +4,23 @@ import android.graphics.Rect
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import kotlin.math.roundToInt
@@ -35,6 +45,89 @@ fun Modifier.springPressScale(
         scaleX = scale
         scaleY = scale
     }
+}
+
+/**
+ * Reactive Liquid Glass touch feedback:
+ * - Tracks the exact finger contact point passively on [PointerEventPass.Initial] so it never
+ *   steals clicks, long-presses, drags, or pager swipes.
+ * - Combines damped spring press compression with a soft radial specular light bloom following
+ *   the touch position inside buttons, chips, cards, and submenu rows.
+ */
+fun Modifier.reactiveGlassTouch(
+    enabled: Boolean = true,
+    pressedScale: Float = 0.965f,
+    glowColor: Color = Color.White,
+    glowAlpha: Float = 0.24f,
+): Modifier = composed {
+    if (!enabled) return@composed this
+
+    var isPressed by remember { mutableStateOf(false) }
+    var touchPoint by remember { mutableStateOf<Offset?>(null) }
+
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) pressedScale else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "reactiveTouchScale",
+    )
+    val bloom by animateFloatAsState(
+        targetValue = if (isPressed) 1f else 0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = if (isPressed) Spring.StiffnessHigh else Spring.StiffnessMediumLow,
+        ),
+        label = "reactiveTouchBloom",
+    )
+
+    this
+        .pointerInput(Unit) {
+            awaitEachGesture {
+                val down = awaitFirstDown(
+                    requireUnconsumed = false,
+                    pass = PointerEventPass.Initial,
+                )
+                touchPoint = down.position
+                isPressed = true
+                // Track gentle finger drift until release or cancellation without consuming events
+                try {
+                    while (true) {
+                        val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                        val active = event.changes.firstOrNull { it.id == down.id }
+                        if (active == null || !active.pressed) {
+                            break
+                        }
+                        touchPoint = active.position
+                    }
+                } finally {
+                    isPressed = false
+                }
+            }
+        }
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .drawWithContent {
+            drawContent()
+            val origin = touchPoint
+            if (bloom > 0.01f && origin != null) {
+                val radius = (size.maxDimension * (0.45f + bloom * 0.45f)).coerceAtLeast(36f)
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            glowColor.copy(alpha = glowAlpha * bloom),
+                            glowColor.copy(alpha = glowAlpha * 0.25f * bloom),
+                            Color.Transparent,
+                        ),
+                        center = origin,
+                        radius = radius,
+                    ),
+                )
+            }
+        }
 }
 
 /**

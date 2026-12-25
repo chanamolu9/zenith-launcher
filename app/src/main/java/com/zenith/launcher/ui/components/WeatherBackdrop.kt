@@ -100,16 +100,29 @@ fun WeatherBackdrop(
 ) {
     var timeSec by remember { mutableFloatStateOf(0f) }
 
-    LaunchedEffect(animate) {
+    LaunchedEffect(animate, condition) {
         if (!animate) return@LaunchedEffect
+        // Adaptive frame rate cap: slow atmospheric skies render at 30fps; precipitation at 60fps.
+        val minFrameIntervalNanos = when (condition) {
+            WeatherCondition.RAIN,
+            WeatherCondition.SNOW,
+            WeatherCondition.THUNDERSTORM,
+            -> 16_000_000L // ~60fps
+            else -> 32_000_000L // ~30fps
+        }
         var lastNanos = 0L
         while (true) {
             withFrameNanos { frameNanos ->
-                if (lastNanos != 0L) {
-                    val dt = ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
-                    timeSec += dt
+                if (lastNanos == 0L) {
+                    lastNanos = frameNanos
+                } else {
+                    val elapsed = frameNanos - lastNanos
+                    if (elapsed >= minFrameIntervalNanos) {
+                        val dt = (elapsed / 1_000_000_000f).coerceIn(0f, 0.06f)
+                        timeSec += dt
+                        lastNanos = frameNanos
+                    }
                 }
-                lastNanos = frameNanos
             }
         }
     }

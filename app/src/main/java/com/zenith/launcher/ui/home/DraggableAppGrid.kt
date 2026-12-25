@@ -37,6 +37,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -73,8 +74,10 @@ import com.zenith.launcher.model.ResolvedFolder
 import com.zenith.launcher.ui.components.AppIconView
 import com.zenith.launcher.ui.components.LiquidGlassProminence
 import com.zenith.launcher.ui.components.LiquidGlassSurface
+import com.zenith.launcher.ui.components.reactiveGlassTouch
 import com.zenith.launcher.ui.components.springPressScale
 import com.zenith.launcher.ui.components.toAndroidRect
+import com.zenith.launcher.util.HomeGestureEngine
 import com.zenith.launcher.util.LoadedAppIcon
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -114,6 +117,7 @@ fun DraggableHomeGrid(
     onDropAppOntoApp: (AppInfo, AppInfo) -> Unit = { _, _ -> },
     onTransferItemToPage: (HomeGridItem, Int) -> Unit = { _, _ -> },
     onDraggingStateChanged: (Boolean) -> Unit,
+    isOverlayOpen: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val gridState = rememberLazyGridState()
@@ -148,10 +152,30 @@ fun DraggableHomeGrid(
     val latestCanPrev by rememberUpdatedState(canMoveToPrevPage)
     val latestCanNext by rememberUpdatedState(canMoveToNextPage)
 
-    // Keep local list synchronized with ViewModel projection when not actively dragging
-    LaunchedEffect(items, draggingKey) {
-        if (draggingKey == null) {
+    // Keep local list synchronized and recover cleanly if items mutate or an overlay opens mid-drag
+    LaunchedEffect(items, draggingKey, isOverlayOpen) {
+        val visibleKeys = items.map { it.stableKey }.toSet()
+        if (HomeGestureEngine.shouldResetDragState(draggingKey, visibleKeys, isOverlayOpen)) {
+            draggingKey = null
+            dragTranslation = Offset.Zero
+            totalDragTravel = 0f
+            didReorder = false
+            hoverCandidateKey = null
+            armedMergeTargetKey = null
+            edgeTransferDir = 0
+            latestOnDraggingChanged(false)
             localItems = items
+        } else if (draggingKey == null) {
+            localItems = items
+        }
+    }
+
+    // Never leave parent pager/gestures locked if this grid leaves composition mid-drag
+    DisposableEffect(Unit) {
+        onDispose {
+            if (draggingKey != null) {
+                latestOnDraggingChanged(false)
+            }
         }
     }
 
@@ -597,8 +621,12 @@ private fun DraggableGridAppCell(
         modifier = modifier
             .fillMaxWidth()
             .onGloballyPositioned { coords -> itemBounds = coords.toAndroidRect() }
-            .springPressScale(interactionSource, pressedScale = 0.92f)
             .clip(RoundedCornerShape(14.dp))
+            .reactiveGlassTouch(
+                pressedScale = 0.92f,
+                glowColor = MaterialTheme.colorScheme.primary,
+                glowAlpha = 0.22f,
+            )
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,

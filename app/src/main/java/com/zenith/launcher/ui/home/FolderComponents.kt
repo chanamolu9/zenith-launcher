@@ -80,6 +80,7 @@ import com.zenith.launcher.model.ResolvedFolder
 import com.zenith.launcher.ui.components.AppIconView
 import com.zenith.launcher.ui.components.LiquidGlassProminence
 import com.zenith.launcher.ui.components.LiquidGlassSurface
+import com.zenith.launcher.ui.components.reactiveGlassTouch
 import com.zenith.launcher.ui.components.springPressScale
 import com.zenith.launcher.ui.components.toAndroidRect
 import com.zenith.launcher.util.SuggestedFolder
@@ -114,8 +115,12 @@ fun HomeGridFolderItem(
         verticalArrangement = Arrangement.Center,
         modifier = modifier
             .fillMaxWidth()
-            .springPressScale(interactionSource, pressedScale = 0.92f)
             .clip(RoundedCornerShape(14.dp))
+            .reactiveGlassTouch(
+                pressedScale = 0.92f,
+                glowColor = MaterialTheme.colorScheme.primary,
+                glowAlpha = 0.22f,
+            )
             .then(
                 if (enableLongClick) {
                     Modifier.combinedClickable(
@@ -344,8 +349,12 @@ fun LiquidGlassFolderOverlay(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .onGloballyPositioned { bounds = it.toAndroidRect() }
-                                .springPressScale(interactionSource, pressedScale = 0.92f)
                                 .clip(RoundedCornerShape(14.dp))
+                                .reactiveGlassTouch(
+                                    pressedScale = 0.92f,
+                                    glowColor = MaterialTheme.colorScheme.primary,
+                                    glowAlpha = 0.24f,
+                                )
                                 .combinedClickable(
                                     interactionSource = interactionSource,
                                     indication = null,

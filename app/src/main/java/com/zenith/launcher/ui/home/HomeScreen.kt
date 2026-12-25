@@ -3,8 +3,8 @@ package com.zenith.launcher.ui.home
 import android.graphics.Rect
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -45,6 +45,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.EditNote
@@ -62,9 +63,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,7 +79,12 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -98,15 +106,15 @@ import com.zenith.launcher.ui.components.LiquidGlassProminence
 import com.zenith.launcher.ui.components.LiquidGlassRowContainer
 import com.zenith.launcher.ui.components.LiquidGlassSurface
 import com.zenith.launcher.ui.components.liquidGlass
+import com.zenith.launcher.ui.components.reactiveGlassTouch
 import com.zenith.launcher.ui.components.springPressScale
 import com.zenith.launcher.ui.components.toAndroidRect
+import com.zenith.launcher.util.GestureActionsConfig
+import com.zenith.launcher.util.HomeGestureEngine
+import com.zenith.launcher.util.HorizontalOverscrollSnapshot
+import com.zenith.launcher.util.SwipeDirection
+import com.zenith.launcher.util.VerticalGestureSnapshot
 import kotlinx.coroutines.launch
-import kotlin.math.abs
-import kotlin.math.sign
-
-private enum class VerticalDragDir {
-    UP, DOWN
-}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -145,6 +153,7 @@ fun HomeScreen(
     onToggleQuickNote: (String) -> Unit,
     onTriggerGesture: (GestureAction) -> Unit,
     onDragProgressChanged: (Float) -> Unit,
+    isOverlayOpen: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val settings = uiState.settings
@@ -154,26 +163,275 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val triggerThresholdPx = with(density) { 80.dp.toPx() }
+    val horizontalThresholdPx = with(density) { 74.dp.toPx() }
     val maxOffsetPx = with(density) { 42.dp.toPx() }
 
-    val totalPages = 1 + uiState.secondaryPages.size
+    val totalPages = (1 + uiState.secondaryPages.size).coerceAtLeast(1)
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { totalPages })
     var isDraggingGridItem by remember { mutableStateOf(false) }
 
-    LaunchedEffect(homeResetSignal) {
-        if (homeResetSignal > 0 && pagerState.currentPage != 0) {
-            pagerState.animateScrollToPage(0)
+    val gestureConfig = remember(
+        settings.swipeUpAction,
+        settings.swipeDownAction,
+        settings.swipeLeftAction,
+        settings.swipeRightAction,
+        settings.doubleTapAction,
+    ) {
+        GestureActionsConfig(
+            swipeUp = settings.swipeUpAction,
+            swipeDown = settings.swipeDownAction,
+            swipeLeft = settings.swipeLeftAction,
+            swipeRight = settings.swipeRightAction,
+            doubleTap = settings.doubleTapAction,
+        )
+    }
+
+    val latestConfig by rememberUpdatedState(gestureConfig)
+    val latestIsDragging by rememberUpdatedState(isDraggingGridItem)
+    val latestIsOverlayOpen by rememberUpdatedState(isOverlayOpen)
+    val latestTotalPages by rememberUpdatedState(totalPages)
+    val latestOnTriggerGesture by rememberUpdatedState(onTriggerGesture)
+    val latestOnDragProgressChanged by rememberUpdatedState(onDragProgressChanged)
+
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    var dragOffsetX by remember { mutableFloatStateOf(0f) }
+    var animJobX by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var animJobY by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var verticalSnap by remember { mutableStateOf(VerticalGestureSnapshot()) }
+    var horizontalSnap by remember { mutableStateOf(HorizontalOverscrollSnapshot()) }
+
+    val smoothReturnSpec = remember {
+        spring<Float>(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        )
+    }
+
+    fun setOffsetXImmediate(value: Float) {
+        animJobX?.cancel()
+        animJobX = null
+        dragOffsetX = value
+    }
+
+    fun setOffsetYImmediate(value: Float) {
+        animJobY?.cancel()
+        animJobY = null
+        dragOffsetY = value
+    }
+
+    fun animateOffsetXToZero() {
+        val start = dragOffsetX
+        animJobX?.cancel()
+        if (start == 0f) return
+        animJobX = scope.launch {
+            animate(
+                initialValue = start,
+                targetValue = 0f,
+                animationSpec = smoothReturnSpec,
+            ) { value, _ -> dragOffsetX = value }
         }
     }
 
-    val dragOffsetY = remember { Animatable(0f) }
-    var activeDirection by remember { mutableStateOf<VerticalDragDir?>(null) }
-    var gestureArmed by remember { mutableStateOf(false) }
+    fun animateOffsetYToZero() {
+        val start = dragOffsetY
+        animJobY?.cancel()
+        if (start == 0f) return
+        animJobY = scope.launch {
+            animate(
+                initialValue = start,
+                targetValue = 0f,
+                animationSpec = smoothReturnSpec,
+            ) { value, _ -> dragOffsetY = value }
+        }
+    }
 
-    fun actionFor(direction: VerticalDragDir?): GestureAction = when (direction) {
-        VerticalDragDir.UP -> settings.swipeUpAction
-        VerticalDragDir.DOWN -> settings.swipeDownAction
-        null -> GestureAction.NONE
+    fun resetAllGestures(snapImmediately: Boolean = false) {
+        verticalSnap = VerticalGestureSnapshot()
+        horizontalSnap = HorizontalOverscrollSnapshot()
+        latestOnDragProgressChanged(0f)
+        if (snapImmediately) {
+            setOffsetYImmediate(0f)
+            setOffsetXImmediate(0f)
+        } else {
+            animateOffsetYToZero()
+            animateOffsetXToZero()
+        }
+    }
+
+    // Clamp pager cleanly whenever folders/hiding/focus changes reduce totalPages
+    LaunchedEffect(totalPages) {
+        val clamped = HomeGestureEngine.clampPageIndex(pagerState.currentPage, totalPages)
+        if (pagerState.currentPage != clamped) {
+            pagerState.animateScrollToPage(clamped)
+        }
+        horizontalSnap = HorizontalOverscrollSnapshot()
+        setOffsetXImmediate(0f)
+    }
+
+    // Always clear stuck drags or armed gestures when an overlay/folder opens or Home resets
+    LaunchedEffect(isOverlayOpen) {
+        if (isOverlayOpen) {
+            isDraggingGridItem = false
+            resetAllGestures(snapImmediately = true)
+        }
+    }
+
+    LaunchedEffect(homeResetSignal) {
+        if (homeResetSignal > 0) {
+            isDraggingGridItem = false
+            resetAllGestures(snapImmediately = true)
+            if (pagerState.currentPage != 0) {
+                pagerState.animateScrollToPage(0)
+            }
+        }
+    }
+
+    // Unified NestedScrollConnection handling both horizontal edge-overscroll (Left/Right) AND
+    // vertical overscroll (Up/Down) so swiping anywhere — even directly over icons/folders in
+    // LazyVerticalGrid or after mutating folders — always fires Home gestures smoothly!
+    val homeOverscrollConnection = remember(triggerThresholdPx, horizontalThresholdPx, maxOffsetPx) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput) return Offset.Zero
+                var consumedX = 0f
+                var consumedY = 0f
+
+                val curH = horizontalSnap
+                if (curH.rawX != 0f && available.x != 0f) {
+                    val pullingBackX = (curH.rawX > 0f && available.x < 0f) ||
+                        (curH.rawX < 0f && available.x > 0f)
+                    if (pullingBackX) {
+                        val updatedH = HomeGestureEngine.updateHorizontalOverscroll(
+                            previous = curH,
+                            unconsumedDeltaX = available.x,
+                            currentPage = pagerState.currentPage,
+                            totalPages = latestTotalPages,
+                            triggerThresholdPx = horizontalThresholdPx,
+                            maxOffsetPx = maxOffsetPx * 0.85f,
+                            isDraggingGridItem = latestIsDragging,
+                            isOverlayOpen = latestIsOverlayOpen,
+                            config = latestConfig,
+                        )
+                        horizontalSnap = updatedH
+                        setOffsetXImmediate(updatedH.dampedOffsetPx)
+                        consumedX = available.x
+                    }
+                }
+
+                val curV = verticalSnap
+                if (curV.rawY != 0f && available.y != 0f) {
+                    val pullingBackY = (curV.rawY > 0f && available.y < 0f) ||
+                        (curV.rawY < 0f && available.y > 0f)
+                    if (pullingBackY) {
+                        val updatedV = HomeGestureEngine.updateVertical(
+                            previous = curV,
+                            deltaY = available.y,
+                            triggerThresholdPx = triggerThresholdPx,
+                            maxOffsetPx = maxOffsetPx,
+                            isDraggingGridItem = latestIsDragging,
+                            isOverlayOpen = latestIsOverlayOpen,
+                            config = latestConfig,
+                        )
+                        verticalSnap = updatedV
+                        setOffsetYImmediate(updatedV.dampedOffsetPx)
+                        consumedY = available.y
+                    }
+                }
+
+                if (consumedX != 0f || consumedY != 0f) {
+                    latestOnDragProgressChanged(maxOf(verticalSnap.progress, horizontalSnap.progress))
+                }
+                return Offset(consumedX, consumedY)
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                if (source != NestedScrollSource.UserInput) return Offset.Zero
+                var consumedX = 0f
+                var consumedY = 0f
+
+                if (available.x != 0f) {
+                    val prevH = horizontalSnap
+                    val updatedH = HomeGestureEngine.updateHorizontalOverscroll(
+                        previous = prevH,
+                        unconsumedDeltaX = available.x,
+                        currentPage = pagerState.currentPage,
+                        totalPages = latestTotalPages,
+                        triggerThresholdPx = horizontalThresholdPx,
+                        maxOffsetPx = maxOffsetPx * 0.85f,
+                        isDraggingGridItem = latestIsDragging,
+                        isOverlayOpen = latestIsOverlayOpen,
+                        config = latestConfig,
+                    )
+                    if (updatedH.armed && !prevH.armed) {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                    horizontalSnap = updatedH
+                    setOffsetXImmediate(updatedH.dampedOffsetPx)
+                    if (updatedH.rawX != 0f) consumedX = available.x
+                }
+
+                if (available.y != 0f) {
+                    val prevV = verticalSnap
+                    val updatedV = HomeGestureEngine.updateVertical(
+                        previous = prevV,
+                        deltaY = available.y,
+                        triggerThresholdPx = triggerThresholdPx,
+                        maxOffsetPx = maxOffsetPx,
+                        isDraggingGridItem = latestIsDragging,
+                        isOverlayOpen = latestIsOverlayOpen,
+                        config = latestConfig,
+                    )
+                    if (updatedV.armed && !prevV.armed) {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                    verticalSnap = updatedV
+                    setOffsetYImmediate(updatedV.dampedOffsetPx)
+                    if (updatedV.rawY != 0f) consumedY = available.y
+                }
+
+                if (consumedX != 0f || consumedY != 0f) {
+                    latestOnDragProgressChanged(maxOf(verticalSnap.progress, horizontalSnap.progress))
+                }
+                return Offset(consumedX, consumedY)
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                val hAction = HomeGestureEngine.resolveHorizontalEnd(
+                    snapshot = horizontalSnap,
+                    isDraggingGridItem = latestIsDragging,
+                    isOverlayOpen = latestIsOverlayOpen,
+                    config = latestConfig,
+                )
+                val vAction = HomeGestureEngine.resolveVerticalEnd(
+                    snapshot = verticalSnap,
+                    isDraggingGridItem = latestIsDragging,
+                    isOverlayOpen = latestIsOverlayOpen,
+                    config = latestConfig,
+                )
+                val hadH = horizontalSnap.rawX != 0f
+                val hadV = verticalSnap.rawY != 0f
+                horizontalSnap = HorizontalOverscrollSnapshot()
+                verticalSnap = VerticalGestureSnapshot()
+                latestOnDragProgressChanged(0f)
+
+                animateOffsetXToZero()
+                animateOffsetYToZero()
+
+                val action = vAction ?: hAction
+                if (action != null) {
+                    latestOnTriggerGesture(action)
+                    return available
+                }
+                return Velocity(
+                    x = if (hadH) available.x else 0f,
+                    y = if (hadV) available.y else 0f,
+                )
+            }
+        }
     }
 
     val horizontalAlignment = when (settings.homeAlignment) {
@@ -181,83 +439,72 @@ fun HomeScreen(
         HomeAlignment.CENTER -> Alignment.CenterHorizontally
     }
 
-    val springBackSpec = spring<Float>(
-        dampingRatio = Spring.DampingRatioMediumBouncy,
-        stiffness = Spring.StiffnessMedium,
-    )
-
     Box(
         modifier = modifier
             .fillMaxSize()
-            .pointerInput(settings.doubleTapAction) {
+            .testTag("home_gesture_root")
+            .nestedScroll(homeOverscrollConnection)
+            .pointerInput(Unit) {
                 detectTapGestures(
                     onDoubleTap = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onTriggerGesture(settings.doubleTapAction)
+                        if (!latestIsOverlayOpen && !latestIsDragging) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            latestOnTriggerGesture(latestConfig.doubleTap)
+                        }
                     },
                     onLongPress = {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onOpenSettings()
+                        if (!latestIsOverlayOpen && !latestIsDragging) {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onOpenSettings()
+                        }
                     },
                 )
             }
-            // Vertical-only drag detector so HorizontalPager glides seamlessly across pages
-            .pointerInput(settings.swipeUpAction, settings.swipeDownAction) {
-                var rawY = 0f
-
+            // Vertical-only drag detector using latest config & drag guards so gestures never break
+            // after adding/editing folders, hiding apps, or switching Focus Modes.
+            .pointerInput(triggerThresholdPx, maxOffsetPx) {
                 detectVerticalDragGestures(
                     onDragStart = {
-                        rawY = 0f
-                        activeDirection = null
-                        gestureArmed = false
-                        onDragProgressChanged(0f)
+                        verticalSnap = VerticalGestureSnapshot()
+                        setOffsetYImmediate(0f)
+                        latestOnDragProgressChanged(0f)
                     },
                     onVerticalDrag = { _, dragAmount ->
-                        if (isDraggingGridItem) return@detectVerticalDragGestures
-                        rawY += dragAmount
-                        val absY = abs(rawY)
-                        val dir = when {
-                            absY < 14f -> null
-                            rawY < 0 -> VerticalDragDir.UP
-                            else -> VerticalDragDir.DOWN
-                        }
-                        activeDirection = dir
-
-                        val candidateAction = actionFor(dir)
-                        val progress = if (candidateAction == GestureAction.NONE) {
-                            0f
-                        } else {
-                            (absY / triggerThresholdPx).coerceIn(0f, 1.35f)
-                        }
-
-                        val nowArmed = candidateAction != GestureAction.NONE && absY >= triggerThresholdPx
-                        if (nowArmed && !gestureArmed) {
-                            gestureArmed = true
+                        val prev = verticalSnap
+                        val updated = HomeGestureEngine.updateVertical(
+                            previous = prev,
+                            deltaY = dragAmount,
+                            triggerThresholdPx = triggerThresholdPx,
+                            maxOffsetPx = maxOffsetPx,
+                            isDraggingGridItem = latestIsDragging,
+                            isOverlayOpen = latestIsOverlayOpen,
+                            config = latestConfig,
+                        )
+                        if (updated.armed && !prev.armed) {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        } else if (!nowArmed && gestureArmed) {
-                            gestureArmed = false
                         }
-
-                        val dampedY = rawY.sign * (maxOffsetPx * (1f - 1f / (1f + absY / (maxOffsetPx * 2.2f))))
-                        scope.launch { dragOffsetY.snapTo(dampedY) }
-                        onDragProgressChanged(progress.coerceIn(0f, 1f))
+                        verticalSnap = updated
+                        setOffsetYImmediate(updated.dampedOffsetPx)
+                        latestOnDragProgressChanged(maxOf(updated.progress, horizontalSnap.progress))
                     },
                     onDragEnd = {
-                        val triggerDir = activeDirection
-                        val shouldFire = gestureArmed && triggerDir != null && !isDraggingGridItem
-                        activeDirection = null
-                        gestureArmed = false
-                        onDragProgressChanged(0f)
-                        scope.launch { dragOffsetY.animateTo(0f, springBackSpec) }
-                        if (shouldFire) {
-                            onTriggerGesture(actionFor(triggerDir))
+                        val action = HomeGestureEngine.resolveVerticalEnd(
+                            snapshot = verticalSnap,
+                            isDraggingGridItem = latestIsDragging,
+                            isOverlayOpen = latestIsOverlayOpen,
+                            config = latestConfig,
+                        )
+                        verticalSnap = VerticalGestureSnapshot()
+                        latestOnDragProgressChanged(horizontalSnap.progress)
+                        animateOffsetYToZero()
+                        if (action != null) {
+                            latestOnTriggerGesture(action)
                         }
                     },
                     onDragCancel = {
-                        activeDirection = null
-                        gestureArmed = false
-                        onDragProgressChanged(0f)
-                        scope.launch { dragOffsetY.animateTo(0f, springBackSpec) }
+                        verticalSnap = VerticalGestureSnapshot()
+                        latestOnDragProgressChanged(horizontalSnap.progress)
+                        animateOffsetYToZero()
                     },
                 )
             }
@@ -269,7 +516,8 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    translationY = dragOffsetY.value
+                    translationX = dragOffsetX
+                    translationY = dragOffsetY
                 }
                 .padding(horizontal = 20.dp, vertical = 6.dp),
         ) {
@@ -302,6 +550,7 @@ fun HomeScreen(
                             if (dest != 0) scope.launch { pagerState.animateScrollToPage(dest) }
                         },
                         onDraggingStateChanged = { isDraggingGridItem = it },
+                        isOverlayOpen = isOverlayOpen,
                         onClockClick = onClockClick,
                         onDateClick = onDateClick,
                         onWeatherClick = onWeatherClick,
@@ -345,6 +594,7 @@ fun HomeScreen(
                             if (dest != pageIndex) scope.launch { pagerState.animateScrollToPage(dest) }
                         },
                         onDraggingStateChanged = { isDraggingGridItem = it },
+                        isOverlayOpen = isOverlayOpen,
                         onCreateFolderClick = onCreateFolderClick,
                     )
                 }
@@ -352,7 +602,7 @@ fun HomeScreen(
 
             // Dedicated Persistent Liquid Glass Section: Most Frequently Used Apps (shown across all pages)
             if (settings.showFrequentAppsDock && uiState.frequentApps.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 FrequentAppsGlassSection(
                     apps = uiState.frequentApps,
                     showIcons = settings.showHomeIcons,
@@ -412,12 +662,17 @@ fun HomeScreen(
             )
         }
 
-        // Reactive floating Liquid Glass gesture preview pill
-        val previewAction = actionFor(activeDirection)
-        val showPill = activeDirection != null && previewAction != GestureAction.NONE && !isDraggingGridItem
-        val pillAlignment = when (activeDirection) {
-            VerticalDragDir.DOWN -> Alignment.TopCenter
-            VerticalDragDir.UP, null -> Alignment.BottomCenter
+        // Reactive floating Liquid Glass gesture preview pill (supports UP, DOWN, LEFT & RIGHT overscroll)
+        val activeSwipeDir = verticalSnap.direction ?: horizontalSnap.direction
+        val previewArmed = if (verticalSnap.direction != null) verticalSnap.armed else horizontalSnap.armed
+        val previewAction = HomeGestureEngine.actionFor(activeSwipeDir, gestureConfig)
+        val showPill = activeSwipeDir != null && previewAction != GestureAction.NONE && !isDraggingGridItem
+        val pillAlignment = when (activeSwipeDir) {
+            SwipeDirection.DOWN -> Alignment.TopCenter
+            SwipeDirection.UP -> Alignment.BottomCenter
+            SwipeDirection.RIGHT -> Alignment.CenterStart
+            SwipeDirection.LEFT -> Alignment.CenterEnd
+            null -> Alignment.BottomCenter
         }
 
         AnimatedVisibility(
@@ -432,7 +687,7 @@ fun HomeScreen(
         ) {
             GesturePreviewPill(
                 action = previewAction,
-                isArmed = gestureArmed,
+                isArmed = previewArmed,
                 liquidGlassEnabled = glassEnabled,
             )
         }
@@ -456,6 +711,7 @@ private fun MainHomePage(
     onDropAppOntoApp: (AppInfo, AppInfo) -> Unit,
     onTransferItemToPage: (HomeGridItem, Int) -> Unit,
     onDraggingStateChanged: (Boolean) -> Unit,
+    isOverlayOpen: Boolean = false,
     onClockClick: () -> Unit,
     onDateClick: () -> Unit,
     onWeatherClick: () -> Unit,
@@ -595,6 +851,7 @@ private fun MainHomePage(
                     onDropAppOntoApp = onDropAppOntoApp,
                     onTransferItemToPage = onTransferItemToPage,
                     onDraggingStateChanged = onDraggingStateChanged,
+                    isOverlayOpen = isOverlayOpen,
                 )
             } else {
                 LazyColumn(
@@ -685,6 +942,7 @@ private fun SecondaryAppsPage(
     onDropAppOntoApp: (AppInfo, AppInfo) -> Unit,
     onTransferItemToPage: (HomeGridItem, Int) -> Unit,
     onDraggingStateChanged: (Boolean) -> Unit,
+    isOverlayOpen: Boolean = false,
     onCreateFolderClick: () -> Unit,
 ) {
     val newFolderInteraction = remember { MutableInteractionSource() }
@@ -766,6 +1024,7 @@ private fun SecondaryAppsPage(
             onDropAppOntoApp = onDropAppOntoApp,
             onTransferItemToPage = onTransferItemToPage,
             onDraggingStateChanged = onDraggingStateChanged,
+            isOverlayOpen = isOverlayOpen,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
@@ -1114,6 +1373,12 @@ private fun LiquidGlassBottomDock(
                 modifier = Modifier
                     .weight(1f)
                     .height(44.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .reactiveGlassTouch(
+                        pressedScale = 0.97f,
+                        glowColor = MaterialTheme.colorScheme.primary,
+                        glowAlpha = 0.20f,
+                    )
                     .clickable(
                         interactionSource = searchInteraction,
                         indication = null,
@@ -1169,6 +1434,12 @@ private fun LiquidGlassBottomDock(
                 interactionSource = switcherInteraction,
                 modifier = Modifier
                     .size(44.dp)
+                    .clip(CircleShape)
+                    .reactiveGlassTouch(
+                        pressedScale = 0.90f,
+                        glowColor = MaterialTheme.colorScheme.primary,
+                        glowAlpha = 0.24f,
+                    )
                     .clickable(
                         interactionSource = switcherInteraction,
                         indication = null,

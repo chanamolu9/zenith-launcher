@@ -2,6 +2,7 @@ package com.zenith.launcher.ui.components
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -12,11 +13,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -35,10 +36,17 @@ import com.zenith.launcher.util.IconContour
 import com.zenith.launcher.util.LoadedAppIcon
 import kotlin.math.roundToInt
 
+private val CachedFrostedColorFilter: ColorFilter = ColorFilter.colorMatrix(
+    ColorMatrix().apply { setToSaturation(0.28f) }
+)
+
 /**
  * Renders an app icon whose Liquid Glass lens dynamically adapts its exact shape
  * (Circle, exact measured Squircle corner radius, or unboxed Freeform) to each app's
- * own silhouette — zero stray square corners or oversized enclosures.
+ * own silhouette — engineered for zero-jank 120Hz scrolling:
+ * - Reads tilt strictly in the draw phase via [LocalGlassTiltState] (zero recompositions!)
+ * - Caches outlines, strokes, brushes & ColorFilter (zero per-frame allocations)
+ * - Replaces heavy hardware `Modifier.shadow` layers with a lightweight optical edge ring
  */
 @Composable
 fun AppIconView(
@@ -55,33 +63,34 @@ fun AppIconView(
     val contour = loaded?.contour ?: IconContour.CIRCLE
     val measuredRadiusPct = ((loaded?.cornerRadiusFraction ?: 0.5f) * 100f).roundToInt().coerceIn(14, 50)
 
-    val dynamicShape = when (contour) {
-        IconContour.CIRCLE -> CircleShape
-        IconContour.SQUIRCLE -> RoundedCornerShape(percent = measuredRadiusPct)
-        IconContour.FREEFORM -> CircleShape
+    val dynamicShape = remember(contour, measuredRadiusPct) {
+        when (contour) {
+            IconContour.CIRCLE -> CircleShape
+            IconContour.SQUIRCLE -> RoundedCornerShape(percent = measuredRadiusPct)
+            IconContour.FREEFORM -> CircleShape
+        }
     }
 
     val applyGlassPlate = glassStyle != GlassIconStyle.STANDARD && contour != IconContour.FREEFORM
     val primaryTint = MaterialTheme.colorScheme.primary
-    val tilt = LocalGlassTilt.current
-    val frostedMatrix = ColorMatrix().apply {
-        setToSaturation(0.28f)
-    }
+    val tiltState = LocalGlassTiltState.current
 
     val containerModifier = modifier
         .size(size)
         .then(
             if (applyGlassPlate) {
+                val isFrosted = glassStyle == GlassIconStyle.FROSTED_GLASS
                 Modifier
-                    .shadow(
-                        elevation = 5.dp,
-                        shape = dynamicShape,
-                        ambientColor = Color.Black.copy(alpha = 0.42f),
-                        spotColor = Color.Black.copy(alpha = 0.52f),
-                    )
                     .clip(dynamicShape)
-                    .background(
-                        if (glassStyle == GlassIconStyle.FROSTED_GLASS) {
+                    .border(
+                        width = 0.75.dp,
+                        color = Color.Black.copy(alpha = 0.28f),
+                        shape = dynamicShape,
+                    )
+                    .drawWithCache {
+                        val outline = dynamicShape.createOutline(this.size, layoutDirection, this)
+                        val strokeWidth = Stroke(width = 1.4.dp.toPx())
+                        val backWash = if (isFrosted) {
                             Brush.linearGradient(
                                 colors = listOf(
                                     Color.White.copy(alpha = 0.30f),
@@ -97,76 +106,81 @@ fun AppIconView(
                                 ),
                             )
                         }
-                    )
-                    .drawWithContent {
-                        drawContent()
-
-                        val outline = dynamicShape.createOutline(this.size, layoutDirection, this)
-                        val isFrosted = glassStyle == GlassIconStyle.FROSTED_GLASS
-
-                        // 1. Subtle glass depth wash hugging the icon's true silhouette
-                        if (isFrosted) {
-                            drawOutline(
-                                outline = outline,
-                                brush = Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color.White.copy(alpha = 0.22f),
-                                        primaryTint.copy(alpha = 0.10f),
-                                        Color.Black.copy(alpha = 0.14f),
-                                    ),
+                        val overlayWash = if (isFrosted) {
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.22f),
+                                    primaryTint.copy(alpha = 0.10f),
+                                    Color.Black.copy(alpha = 0.14f),
                                 ),
                             )
                         } else {
-                            drawOutline(
-                                outline = outline,
-                                brush = Brush.verticalGradient(
-                                    colorStops = arrayOf(
-                                        0.0f to Color.White.copy(alpha = 0.10f),
-                                        0.55f to Color.Transparent,
-                                        1.0f to Color.Black.copy(alpha = 0.14f),
-                                    ),
+                            Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0.0f to Color.White.copy(alpha = 0.10f),
+                                    0.55f to Color.Transparent,
+                                    1.0f to Color.Black.copy(alpha = 0.14f),
                                 ),
                             )
                         }
-
-                        // 2. Tilt-reactive curved glossy upper meniscus dome reflection inside the icon contour
-                        val meniscusShiftX = tilt.x * this.size.width * 0.14f
-                        val meniscusShiftY = tilt.y * this.size.height * 0.08f
-                        drawOval(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = if (isFrosted) 0.54f else 0.44f),
-                                    Color.White.copy(alpha = if (isFrosted) 0.14f else 0.08f),
-                                    Color.Transparent,
-                                ),
-                                startY = meniscusShiftY,
-                                endY = this.size.height * 0.52f + meniscusShiftY,
-                            ),
-                            topLeft = Offset(
-                                this.size.width * 0.08f + meniscusShiftX,
-                                -this.size.height * 0.10f + meniscusShiftY,
-                            ),
-                            size = Size(this.size.width * 0.84f, this.size.height * 0.52f),
+                        val meniscusColors = listOf(
+                            Color.White.copy(alpha = if (isFrosted) 0.54f else 0.44f),
+                            Color.White.copy(alpha = if (isFrosted) 0.14f else 0.08f),
+                            Color.Transparent,
                         )
-
-                        // 3. Crisp 1.4dp tilt-reactive directional specular glass rim matching the exact icon contour
-                        val rimShiftX = tilt.x * this.size.width * 0.42f
-                        val rimShiftY = tilt.y * this.size.height * 0.36f
-                        val rimBrush = Brush.linearGradient(
+                        val staticRimBrush = Brush.linearGradient(
                             colorStops = arrayOf(
                                 0.0f to Color.White.copy(alpha = 0.88f),
                                 0.32f to Color.White.copy(alpha = 0.34f),
                                 0.66f to Color.Black.copy(alpha = 0.16f),
                                 1.0f to Color.White.copy(alpha = 0.50f),
                             ),
-                            start = Offset(rimShiftX, rimShiftY),
-                            end = Offset(this.size.width + rimShiftX * 0.5f, this.size.height + rimShiftY * 0.5f),
+                            start = Offset.Zero,
+                            end = Offset(this.size.width, this.size.height),
                         )
-                        drawOutline(
-                            outline = outline,
-                            brush = rimBrush,
-                            style = Stroke(width = 1.4.dp.toPx()),
-                        )
+
+                        onDrawWithContent {
+                            drawOutline(outline = outline, brush = backWash)
+                            drawContent()
+                            drawOutline(outline = outline, brush = overlayWash)
+
+                            val tilt = tiltState.value
+                            val meniscusShiftX = tilt.x * this.size.width * 0.14f
+                            val meniscusShiftY = tilt.y * this.size.height * 0.08f
+                            drawOval(
+                                brush = Brush.verticalGradient(
+                                    colors = meniscusColors,
+                                    startY = meniscusShiftY,
+                                    endY = this.size.height * 0.52f + meniscusShiftY,
+                                ),
+                                topLeft = Offset(
+                                    this.size.width * 0.08f + meniscusShiftX,
+                                    -this.size.height * 0.10f + meniscusShiftY,
+                                ),
+                                size = Size(this.size.width * 0.84f, this.size.height * 0.52f),
+                            )
+
+                            if (tilt.x == 0f && tilt.y == 0f) {
+                                drawOutline(outline = outline, brush = staticRimBrush, style = strokeWidth)
+                            } else {
+                                val rimShiftX = tilt.x * this.size.width * 0.42f
+                                val rimShiftY = tilt.y * this.size.height * 0.36f
+                                drawOutline(
+                                    outline = outline,
+                                    brush = Brush.linearGradient(
+                                        colorStops = arrayOf(
+                                            0.0f to Color.White.copy(alpha = 0.88f),
+                                            0.32f to Color.White.copy(alpha = 0.34f),
+                                            0.66f to Color.Black.copy(alpha = 0.16f),
+                                            1.0f to Color.White.copy(alpha = 0.50f),
+                                        ),
+                                        start = Offset(rimShiftX, rimShiftY),
+                                        end = Offset(this.size.width + rimShiftX * 0.5f, this.size.height + rimShiftY * 0.5f),
+                                    ),
+                                    style = strokeWidth,
+                                )
+                            }
+                        }
                     }
             } else if (contour != IconContour.FREEFORM) {
                 Modifier.clip(dynamicShape)
@@ -192,11 +206,7 @@ fun AppIconView(
                 contentDescription = null,
                 contentScale = if (contour == IconContour.FREEFORM) ContentScale.Fit else ContentScale.Crop,
                 alpha = iconAlpha,
-                colorFilter = if (glassStyle == GlassIconStyle.FROSTED_GLASS) {
-                    ColorFilter.colorMatrix(frostedMatrix)
-                } else {
-                    null
-                },
+                colorFilter = if (glassStyle == GlassIconStyle.FROSTED_GLASS) CachedFrostedColorFilter else null,
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
