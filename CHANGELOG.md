@@ -2,6 +2,11 @@
 
 All notable changes to **Zenith Launcher** are documented in this file.
 
+## [2.9.2] - 2026-12-25
+### Changed
+- **Centered Page Dots + Right-Aligned Quick Note**: Centered the multi-page dots indicator cleanly in the middle of the row while moving the `+ Quick note` pill to the right edge with overlap-free adaptive dot spacing.
+- **Gemini AI Icon in Search Bar**: Added the signature 4-pointed gradient Gemini AI sparkle button directly before the Google Mic icon inside both the Home search bar and App Drawer search bar for 1-tap Gemini launch.
+
 ## [2.9.1] - 2026-12-25
 ### Changed
 - **Aligned Quick Note & Page Dots Bar**: Placed the compact `+ Quick note` pill and the multi-page dots indicator side-by-side on the same horizontal row, freeing extra grid space.

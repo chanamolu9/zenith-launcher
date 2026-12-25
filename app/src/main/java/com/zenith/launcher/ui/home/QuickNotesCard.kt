@@ -64,19 +64,21 @@ fun QuickNoteCompactPill(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
         ) {
             Icon(
                 imageVector = Icons.Rounded.Add,
                 contentDescription = "Quick note",
-                tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.72f),
-                modifier = Modifier.size(14.dp),
+                tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.76f),
+                modifier = Modifier.size(13.dp),
             )
-            Spacer(modifier = Modifier.width(5.dp))
+            Spacer(modifier = Modifier.width(4.dp))
             Text(
                 text = if (openCount > 0) "Notes · $openCount" else "Quick note",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.78f),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                ),
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.82f),
                 maxLines = 1,
             )
         }

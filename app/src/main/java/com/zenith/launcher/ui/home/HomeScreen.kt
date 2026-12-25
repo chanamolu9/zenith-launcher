@@ -20,6 +20,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -146,6 +147,7 @@ fun HomeScreen(
     onMediaNext: () -> Unit,
     onOpenDrawer: () -> Unit,
     onOpenSearch: () -> Unit,
+    onGeminiClick: () -> Unit = {},
     onVoiceSearchClick: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenQuickNotes: () -> Unit,
@@ -625,39 +627,75 @@ fun HomeScreen(
                 }
             }
 
-            // Aligned Row: Quick Note pill (left) + App Pages Dots bar (right) on the same row
+            // Aligned Row: Page Dots bar (center-aligned) + Quick Note pill (right-aligned) on the same row
             val showInlineQuickNotePill = settings.showQuickNotesWidget &&
                 (settings.quickNotes.isEmpty() || pagerState.currentPage > 0)
             val showPageDots = totalPages > 1
             if (showInlineQuickNotePill || showPageDots) {
                 Spacer(modifier = Modifier.height(6.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = when {
-                        showInlineQuickNotePill && showPageDots -> Arrangement.SpaceBetween
-                        showInlineQuickNotePill -> Arrangement.Start
-                        else -> Arrangement.Center
-                    },
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 2.dp),
                 ) {
-                    if (showInlineQuickNotePill) {
-                        QuickNoteCompactPill(
-                            openCount = settings.quickNotes.count { !it.completed },
-                            liquidGlassEnabled = glassEnabled,
-                            onOpenNotes = onOpenQuickNotes,
-                        )
-                    }
-                    if (showPageDots) {
-                        LiquidGlassPageIndicator(
-                            pageCount = totalPages,
-                            currentPage = pagerState.currentPage,
-                            liquidGlassEnabled = glassEnabled,
-                            onSelectPage = { idx ->
-                                scope.launch { pagerState.animateScrollToPage(idx) }
-                            },
-                        )
+                    val compactDots = totalPages >= 7
+                    val activeDotW = if (compactDots) 14.dp else 18.dp
+                    val inactiveDotW = if (compactDots) 5.dp else 6.dp
+                    val dotGap = if (compactDots) 4.5.dp else 6.dp
+                    val pillHorizPad = if (compactDots) 18.dp else 24.dp
+                    val estimatedDotsWidth = activeDotW +
+                        inactiveDotW * (totalPages - 1).coerceAtLeast(0) +
+                        dotGap * (totalPages - 1).coerceAtLeast(0) +
+                        pillHorizPad
+                    val reservedQuickNoteWidth = 96.dp
+                    val canTrueCenterWithRightPill =
+                        (maxWidth / 2f) - (estimatedDotsWidth / 2f) >= reservedQuickNoteWidth
+
+                    if (showPageDots && showInlineQuickNotePill && !canTrueCenterWithRightPill) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                LiquidGlassPageIndicator(
+                                    pageCount = totalPages,
+                                    currentPage = pagerState.currentPage,
+                                    liquidGlassEnabled = glassEnabled,
+                                    onSelectPage = { idx ->
+                                        scope.launch { pagerState.animateScrollToPage(idx) }
+                                    },
+                                )
+                            }
+                            QuickNoteCompactPill(
+                                openCount = settings.quickNotes.count { !it.completed },
+                                liquidGlassEnabled = glassEnabled,
+                                onOpenNotes = onOpenQuickNotes,
+                            )
+                        }
+                    } else {
+                        if (showPageDots) {
+                            LiquidGlassPageIndicator(
+                                pageCount = totalPages,
+                                currentPage = pagerState.currentPage,
+                                liquidGlassEnabled = glassEnabled,
+                                onSelectPage = { idx ->
+                                    scope.launch { pagerState.animateScrollToPage(idx) }
+                                },
+                                modifier = Modifier.align(Alignment.Center),
+                            )
+                        }
+                        if (showInlineQuickNotePill) {
+                            QuickNoteCompactPill(
+                                openCount = settings.quickNotes.count { !it.completed },
+                                liquidGlassEnabled = glassEnabled,
+                                onOpenNotes = onOpenQuickNotes,
+                                modifier = Modifier.align(Alignment.CenterEnd),
+                            )
+                        }
                     }
                 }
             }
@@ -680,11 +718,12 @@ fun HomeScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Separate Bottom Search + Voice Mic + Control Center (CC) + App Drawer Bar (zero overlap)
+            // Separate Bottom Search + Gemini AI + Voice Mic + Control Center (CC) + App Drawer Bar (zero overlap)
             HomeSearchActionBar(
                 showVoiceMic = settings.showVoiceMicOnDock,
                 liquidGlassEnabled = glassEnabled,
                 onOpenSearch = onOpenSearch,
+                onGeminiClick = onGeminiClick,
                 onVoiceSearchClick = onVoiceSearchClick,
                 onOpenControlCenter = onOpenControlCenter,
                 onOpenAppSwitcher = onOpenAppSwitcher,
@@ -1045,21 +1084,30 @@ private fun LiquidGlassPageIndicator(
     currentPage: Int,
     liquidGlassEnabled: Boolean,
     onSelectPage: (Int) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
+    val compact = pageCount >= 7
+    val dotHeight = if (compact) 5.dp else 6.dp
+    val activeDotWidth = if (compact) 14.dp else 18.dp
+    val inactiveDotWidth = if (compact) 5.dp else 6.dp
+    val dotSpacing = if (compact) 4.5.dp else 6.dp
+    val horizontalPadding = if (compact) 9.dp else 12.dp
+
     LiquidGlassSurface(
         shape = RoundedCornerShape(999.dp),
         prominence = LiquidGlassProminence.SUBTLE,
         enabled = liquidGlassEnabled,
+        modifier = modifier,
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(dotSpacing),
+            modifier = Modifier.padding(horizontal = horizontalPadding, vertical = 6.dp),
         ) {
             repeat(pageCount) { idx ->
                 val isSelected = idx == currentPage
                 val dotWidth by animateDpAsState(
-                    targetValue = if (isSelected) 18.dp else 6.dp,
+                    targetValue = if (isSelected) activeDotWidth else inactiveDotWidth,
                     animationSpec = spring(
                         dampingRatio = Spring.DampingRatioMediumBouncy,
                         stiffness = Spring.StiffnessMedium,
@@ -1068,7 +1116,7 @@ private fun LiquidGlassPageIndicator(
                 )
                 Box(
                     modifier = Modifier
-                        .height(6.dp)
+                        .height(dotHeight)
                         .width(dotWidth)
                         .clip(CircleShape)
                         .background(

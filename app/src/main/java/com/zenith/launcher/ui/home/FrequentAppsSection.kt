@@ -321,8 +321,45 @@ fun UnifiedHomeGlassDock(
 }
 
 /**
+ * Signature 4-pointed Google Gemini AI sparkle icon drawn crisply in Compose Canvas
+ * with Gemini's vibrant blue-indigo-violet-cyan gradient.
+ */
+@Composable
+fun GeminiSparkleIcon(
+    modifier: Modifier = Modifier,
+) {
+    androidx.compose.foundation.Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val cx = w * 0.5f
+        val cy = h * 0.5f
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(cx, 0f)
+            quadraticTo(cx, cy, w, cy)
+            quadraticTo(cx, cy, cx, h)
+            quadraticTo(cx, cy, 0f, cy)
+            quadraticTo(cx, cy, cx, 0f)
+            close()
+        }
+        drawPath(
+            path = path,
+            brush = androidx.compose.ui.graphics.Brush.linearGradient(
+                colors = listOf(
+                    Color(0xFF38BDF8), // Sky cyan
+                    Color(0xFF4285F4), // Google Blue
+                    Color(0xFF9B72CB), // Gemini Violet
+                    Color(0xFFD96570), // Gemini Rose
+                ),
+                start = Offset(0f, 0f),
+                end = Offset(w, h),
+            ),
+        )
+    }
+}
+
+/**
  * Standalone Bottom Search & Action Bar Row matching Figma Frame 1:
- * Search pill (`Search apps, math…`) + inline Voice Mic + `CC` (Control Center) + App Drawer grid orb,
+ * Search pill (`Search apps, math…`) + Gemini AI icon + Google Voice Mic + `CC` (Control Center) + App Drawer grid orb,
  * cleanly separated beneath the Frequently Used section with zero overlap.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -331,6 +368,7 @@ fun HomeSearchActionBar(
     showVoiceMic: Boolean,
     liquidGlassEnabled: Boolean,
     onOpenSearch: () -> Unit,
+    onGeminiClick: () -> Unit = {},
     onVoiceSearchClick: () -> Unit,
     onOpenControlCenter: () -> Unit,
     onOpenAppSwitcher: () -> Unit,
@@ -339,6 +377,7 @@ fun HomeSearchActionBar(
 ) {
     val haptics = LocalHapticFeedback.current
     val searchInteraction = remember { MutableInteractionSource() }
+    val geminiInteraction = remember { MutableInteractionSource() }
     val micInteraction = remember { MutableInteractionSource() }
     val ccInteraction = remember { MutableInteractionSource() }
     val drawerInteraction = remember { MutableInteractionSource() }
@@ -385,6 +424,21 @@ fun HomeSearchActionBar(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
+                // Gemini AI icon right before Google Mic icon
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .springPressScale(geminiInteraction, pressedScale = 0.88f)
+                        .clickable(
+                            interactionSource = geminiInteraction,
+                            indication = null,
+                            onClick = onGeminiClick,
+                        ),
+                ) {
+                    GeminiSparkleIcon(modifier = Modifier.size(18.dp))
+                }
                 if (showVoiceMic) {
                     Box(
                         contentAlignment = Alignment.Center,

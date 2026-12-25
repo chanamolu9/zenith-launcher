@@ -115,6 +115,7 @@ fun AppDrawerScreen(
     onPlayStoreSearch: (String) -> Unit,
     onCopySpotlightAnswer: (String) -> Unit,
     onClearFocusMode: () -> Unit,
+    onGeminiClick: () -> Unit = {},
     onVoiceSearchClick: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenAppSwitcher: () -> Unit,
@@ -199,7 +200,7 @@ fun AppDrawerScreen(
                     )
                 }
 
-                // Clean Liquid Glass search bar + Settings button
+                // Clean Liquid Glass search bar + Gemini AI + Voice Mic + Settings button
                 DrawerSearchBar(
                     query = uiState.searchQuery,
                     resultCount = uiState.drawerResults.size,
@@ -207,6 +208,10 @@ fun AppDrawerScreen(
                     focusRequester = focusRequester,
                     onQueryChange = onSearchQueryChange,
                     onSubmit = onLaunchTopMatch,
+                    onGeminiClick = {
+                        keyboardController?.hide()
+                        onGeminiClick()
+                    },
                     onVoiceSearchClick = {
                         keyboardController?.hide()
                         onVoiceSearchClick()
@@ -622,6 +627,7 @@ private fun DrawerSearchBar(
     focusRequester: FocusRequester,
     onQueryChange: (String) -> Unit,
     onSubmit: () -> Unit,
+    onGeminiClick: () -> Unit = {},
     onVoiceSearchClick: () -> Unit,
     onOpenSettings: () -> Unit,
     onBack: () -> Unit,
@@ -672,6 +678,13 @@ private fun DrawerSearchBar(
                     modifier = Modifier
                         .fillMaxWidth()
                         .focusRequester(focusRequester),
+                )
+            }
+
+            // Gemini AI shortcut right before Google Voice Mic
+            IconButton(onClick = onGeminiClick) {
+                com.zenith.launcher.ui.home.GeminiSparkleIcon(
+                    modifier = Modifier.size(19.dp),
                 )
             }
 

@@ -441,6 +441,21 @@ class AppRepository(
         startActivitySafely(intent)
     }
 
+    fun openGeminiAssistant() {
+        // 1. Prefer the installed Google Gemini app (com.google.android.apps.bard)
+        if (launchPackage("com.google.android.apps.bard")) return
+        // 2. Fallback to Android's default Assist action (launches Gemini if set as default assistant)
+        val assistIntent = Intent(Intent.ACTION_ASSIST).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (runCatching { context.startActivity(assistIntent) }.isSuccess) return
+        // 3. Final fallback to Gemini web
+        val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://gemini.google.com")).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        startActivitySafely(webIntent)
+    }
+
     fun openDefaultLauncherSettings() {
         val intent = Intent(Settings.ACTION_HOME_SETTINGS).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

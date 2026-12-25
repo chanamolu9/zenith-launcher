@@ -482,6 +482,10 @@ class LauncherViewModel(
         appRepository.openVoiceAssistantFallback()
     }
 
+    fun openGeminiAssistant() {
+        appRepository.openGeminiAssistant()
+    }
+
     fun openPowerMenuNow() {
         if (!ZenithAccessibilityService.openPowerDialog()) {
             _effects.tryEmit(LauncherEffect.PromptAccessibilityService)
