@@ -1,12 +1,14 @@
 {
-  "versionCode": 30,
-  "versionName": "3.0.1",
-  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v3.0.1/ZenithLauncher-v3.0.1.apk",
-  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.1",
-  "sha256": "84e58e215ddf577c5c59ffe58f6beb0e25efcf686d562d0283305f9be85425a6",
-  "fileSizeBytes": 18772378,
-  "publishedAt": "2026-12-25T19:13:10Z",
+  "versionCode": 31,
+  "versionName": "3.0.2",
+  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v3.0.2/ZenithLauncher-v3.0.2.apk",
+  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.2",
+  "sha256": "dd39ff8aea32ea7d78bc53a39a318bb5ce474fa79445f2bc8022b09bdc609809",
+  "fileSizeBytes": 18657794,
+  "publishedAt": "2026-12-25T21:39:09Z",
   "changelog": [
-    "Release v3.0.1: Selectable Messaging App for Birthday Wishes & Restricted SMS Guide"
+    "Release v3.0.2: enlarge touch targets, remove dead field, add Devin audit & screenshot suite",
+    "docs: update README, CHANGELOG, and UPDATES for v3.0.1+ changes and test suite",
+    "chore(v3.0.1): remove custom overlays, unify glass theme, fix OTA/wave/leaks & add test suite"
   ]
 }
