@@ -1,16 +1,12 @@
 {
   "versionCode": 28,
   "versionName": "2.10.4",
-  "apkUrl": "https://drive.usercontent.google.com/download?id=1MQHg9LSz2erUlJAOnF2VSOdRgVxwAczr&export=download&confirm=t",
+  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v2.10.4/ZenithLauncher-v2.10.4.apk",
   "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v2.10.4",
-  "sha256": "397ab5784444cbc31efdc12eda486d43b8fe1f5ea61175b0bb6aef2e16516f10",
+  "sha256": "eeb04c5c3cc4bebf1c16758cb9413f802c441dfc8fd03380040d69cc43b942f7",
   "fileSizeBytes": 18329452,
-  "publishedAt": "2026-12-25T13:54:28Z",
+  "publishedAt": "2026-12-25T13:59:05Z",
   "changelog": [
-    "Lock native 90/120Hz display refresh rate (preferredDisplayModeId / preferredRefreshRate) matching physical resolution",
-    "Unlock WeatherBackdrop sky canvas to native VSync cadence \u2014 eliminates 30fps-vs-120Hz judder and LTPO ARR refresh-rate switching behind swipes",
-    "Soften TiltSensorMonitor EMA (0.06f / 0.002f) and calm sky tilt parallax (8dp/6dp) to eliminate steppy micro-jitter",
-    "Remove jarring frame-1 full-screen homeBlur RenderEffect stall when opening overlays; refine calm 210ms fades & gentler slide distances",
-    "Add zero-recomposition GPU depth glide across HorizontalPager pages (alpha 1.0\u21920.78, scale 1.0\u21920.97) with crisp 620f snap spring and sharper label shadows"
+    "v2.10.4: Native 120Hz VSync lock, zero-judder sky cadence & eye-comfortable screen transitions"
   ]
 }
