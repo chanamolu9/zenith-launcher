@@ -116,4 +116,31 @@ class AppUpdateEngineTest {
         assertEquals("4 KB", AppUpdateEngine.formatBytes(4096))
         assertEquals("16.0 MB", AppUpdateEngine.formatBytes(16L * 1024L * 1024L))
     }
+
+    @Test
+    fun `appends cache-buster cleanly and compares signing certificate digests`() {
+        assertEquals(
+            "https://example.com/update.json?t=12345",
+            AppUpdateEngine.appendCacheBuster("https://example.com/update.json", 12345L),
+        )
+        assertEquals(
+            "https://example.com/update.json?v=1&t=12345",
+            AppUpdateEngine.appendCacheBuster("https://example.com/update.json?v=1", 12345L),
+        )
+
+        assertTrue(
+            AppUpdateEngine.hasMatchingSigningCertificate(
+                installedDigests = setOf("D967FF46"),
+                archiveDigests = setOf("d967ff46"),
+            )
+        )
+        assertFalse(
+            AppUpdateEngine.hasMatchingSigningCertificate(
+                installedDigests = setOf("d967ff46"),
+                archiveDigests = setOf("b6e876a0"),
+            )
+        )
+        // Graceful fallback if either side couldn't be queried
+        assertTrue(AppUpdateEngine.hasMatchingSigningCertificate(emptySet(), setOf("b6e876a0")))
+    }
 }

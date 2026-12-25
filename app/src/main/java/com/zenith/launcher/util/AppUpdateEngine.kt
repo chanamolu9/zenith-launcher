@@ -78,6 +78,27 @@ object AppUpdateEngine {
         return actualHex.trim().equals(expected, ignoreCase = true)
     }
 
+    /** Appends a cache-busting timestamp query parameter to bypass raw CDN caches. */
+    fun appendCacheBuster(url: String, timestampMillis: Long): String {
+        val trimmed = url.trim()
+        if (trimmed.isEmpty()) return trimmed
+        val sep = if (trimmed.contains('?')) '&' else '?'
+        return "$trimmed${sep}t=$timestampMillis"
+    }
+
+    /**
+     * Checks whether the downloaded APK shares at least one signing certificate digest with
+     * the currently installed package. Returns true when either set is empty (unable to read).
+     */
+    fun hasMatchingSigningCertificate(
+        installedDigests: Set<String>,
+        archiveDigests: Set<String>,
+    ): Boolean {
+        if (installedDigests.isEmpty() || archiveDigests.isEmpty()) return true
+        val normalizedInstalled = installedDigests.map { it.lowercase(Locale.US) }.toSet()
+        return archiveDigests.any { it.lowercase(Locale.US) in normalizedInstalled }
+    }
+
     fun formatBytes(bytes: Long): String {
         if (bytes <= 0L) return "0 B"
         val kb = bytes / 1024.0

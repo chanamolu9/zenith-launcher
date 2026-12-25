@@ -176,6 +176,7 @@ fun AppUpdateDialog(
                     )
                 }
                 is AppUpdateStatus.ReadyToInstall -> {
+                    LiquidGlassDialogButton(label = "Re-check", onClick = onRetryCheck)
                     LiquidGlassDialogButton(label = "Later", onClick = onDismiss)
                     if (!canInstallPackages) {
                         LiquidGlassDialogButton(

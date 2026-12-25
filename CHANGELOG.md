@@ -2,6 +2,11 @@
 
 All notable changes to **Zenith Launcher** are documented in this file.
 
+## [2.10.1] - 2026-12-25
+### Fixed
+- **Self-Healing In-App OTA Updater**: Added cache-busting query params to `update.json` fetches so CDN caches never serve stale manifests, added pre-install APK signing-certificate verification against the installed app, and added **Re-check / Re-download** buttons in both `AppUpdateDialog` and Settings so updates can never get stuck on a cached APK.
+- **Deterministic Shared CI Signing**: Explicitly bound `signingConfigs.debug` to `ZENITH_DEBUG_KEYSTORE_PATH` so every GitHub Actions release signs with the exact same certificate as local/Drive builds.
+
 ## [2.10.0] - 2026-12-25
 ### Added
 - **Automatic Birthday SMS Engine**: Zenith now genuinely sends Birthday SMS wishes automatically at each contact's scheduled time (e.g., `12:00 AM` or `9:00 AM`) via Android `SmsManager` without opening an extra Messages window.

@@ -74,8 +74,9 @@ class AppUpdateRepository(
 
         _status.value = AppUpdateStatus.Checking
         val result = runCatching {
+            val freshManifestUrl = AppUpdateEngine.appendCacheBuster(manifestUrl, now)
             val manifestRelease = runCatching {
-                AppUpdateEngine.parseUpdateManifest(fetchText(manifestUrl))
+                AppUpdateEngine.parseUpdateManifest(fetchText(freshManifestUrl))
             }.getOrNull()
             val githubRelease = runCatching {
                 AppUpdateEngine.parseGitHubLatestRelease(fetchText(AppUpdateEngine.GITHUB_LATEST_RELEASE_API))
@@ -192,6 +193,11 @@ class AppUpdateRepository(
                     error("APK checksum verification failed. Please retry or download manually.")
                 }
 
+                if (!hasMatchingInstalledSignature(targetFile)) {
+                    targetFile.delete()
+                    error("Downloaded APK has a different signing certificate than your installed Zenith build. Tap Retry or Open in Browser.")
+                }
+
                 AppUpdateStatus.ReadyToInstall(release = release, apkFilePath = targetFile.absolutePath)
             } finally {
                 conn.disconnect()
@@ -206,6 +212,48 @@ class AppUpdateRepository(
 
         _status.value = finalStatus
         finalStatus
+    }
+
+    @Suppress("DEPRECATION")
+    private fun hasMatchingInstalledSignature(apkFile: File): Boolean = runCatching {
+        val pm = context.packageManager
+        val installedDigests = readPackageCertDigests(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                pm.getPackageInfo(context.packageName, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES)
+            } else {
+                pm.getPackageInfo(context.packageName, android.content.pm.PackageManager.GET_SIGNATURES)
+            }
+        )
+        val archiveInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            pm.getPackageArchiveInfo(
+                apkFile.absolutePath,
+                android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES,
+            )
+        } else {
+            pm.getPackageArchiveInfo(
+                apkFile.absolutePath,
+                android.content.pm.PackageManager.GET_SIGNATURES,
+            )
+        }
+        val archiveDigests = archiveInfo?.let(::readPackageCertDigests).orEmpty()
+        AppUpdateEngine.hasMatchingSigningCertificate(installedDigests, archiveDigests)
+    }.getOrDefault(true)
+
+    @Suppress("DEPRECATION")
+    private fun readPackageCertDigests(info: android.content.pm.PackageInfo): Set<String> {
+        val sigs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val signingInfo = info.signingInfo ?: return emptySet()
+            if (signingInfo.hasMultipleSigners()) signingInfo.apkContentsSigners else signingInfo.signingCertificateHistory
+        } else {
+            info.signatures
+        } ?: return emptySet()
+
+        val md = MessageDigest.getInstance("SHA-256")
+        return sigs.mapNotNull { sig ->
+            runCatching {
+                md.digest(sig.toByteArray()).joinToString("") { "%02x".format(it) }
+            }.getOrNull()
+        }.toSet()
     }
 
     fun canRequestPackageInstalls(): Boolean {

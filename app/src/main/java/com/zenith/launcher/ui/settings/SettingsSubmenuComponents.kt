@@ -1698,12 +1698,24 @@ internal fun SystemRebootBackupSubmenu(
                         onClick = viewModel::openUpdateDialog,
                         modifier = Modifier.weight(1f),
                     )
+                    SettingsPillChip(
+                        label = "Check Again",
+                        selected = false,
+                        onClick = { viewModel.checkForUpdates(force = true, openDialogOnManual = true) },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
                 is AppUpdateStatus.ReadyToInstall -> {
                     SettingsPillChip(
                         label = "Finish Install",
                         selected = true,
                         onClick = viewModel::openUpdateDialog,
+                        modifier = Modifier.weight(1f),
+                    )
+                    SettingsPillChip(
+                        label = "Re-download",
+                        selected = false,
+                        onClick = { viewModel.checkForUpdates(force = true, openDialogOnManual = true) },
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -1714,6 +1726,12 @@ internal fun SystemRebootBackupSubmenu(
                         onClick = viewModel::openUpdateDialog,
                         modifier = Modifier.weight(1f),
                     )
+                    SettingsPillChip(
+                        label = "GitHub Releases",
+                        selected = false,
+                        onClick = { viewModel.openUpdateUrl(AppUpdateEngine.GITHUB_RELEASES_URL) },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
                 else -> {
                     SettingsPillChip(
@@ -1722,14 +1740,14 @@ internal fun SystemRebootBackupSubmenu(
                         onClick = { viewModel.checkForUpdates(force = true, openDialogOnManual = true) },
                         modifier = Modifier.weight(1f),
                     )
+                    SettingsPillChip(
+                        label = "GitHub Releases",
+                        selected = false,
+                        onClick = { viewModel.openUpdateUrl(AppUpdateEngine.GITHUB_RELEASES_URL) },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
-            SettingsPillChip(
-                label = "GitHub Releases",
-                selected = false,
-                onClick = { viewModel.openUpdateUrl(AppUpdateEngine.GITHUB_RELEASES_URL) },
-                modifier = Modifier.weight(1f),
-            )
         }
     }
 

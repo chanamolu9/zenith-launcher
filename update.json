@@ -1,15 +1,14 @@
 {
-  "versionCode": 24,
-  "versionName": "2.10.0",
-  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v2.10.0/ZenithLauncher-v2.10.0.apk",
-  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v2.10.0",
-  "sha256": "b45fbabcd1277a94c9b4960997f7bb58c6e3311dfea95a5e6d85f80d7738f9e0",
-  "fileSizeBytes": 18313068,
-  "publishedAt": "2026-12-25T13:13:46Z",
+  "versionCode": 25,
+  "versionName": "2.10.1",
+  "apkUrl": "https://drive.usercontent.google.com/download?id=1T-qr9krqHHw26Y606E23CEeLhxZtk6HY&export=download&confirm=t",
+  "fallbackWebUrl": "https://drive.google.com/file/d/1T-qr9krqHHw26Y606E23CEeLhxZtk6HY/view",
+  "sha256": "065630c8fe70d142fe57223729c185756c48d589f8bced293d8cbef23dd5bb97",
+  "fileSizeBytes": 18329448,
+  "publishedAt": "2026-12-25T13:20:33Z",
   "changelog": [
-    "Automatic Birthday SMS engine at scheduled times (e.g. 12:00 AM / 9:00 AM) with multipart emoji support & carrier confirmation",
-    "Zero-duplicate sent-year guard, same-day catch-up, saved custom messages per contact & multi-birthday switcher",
-    "Zero-recomposition 3D tilt-parallax weather sky & nighttime Partly Cloudy icon fix",
-    "Hardware-synced Control Center torch tile & polished 2x2 Birthday action grid"
+    "Self-healing in-app OTA updater: cache-busted update.json checks, pre-install signing certificate verification, and 1-tap Re-check / Re-download buttons",
+    "Deterministic shared CI signing so every GitHub Release APK matches your installed phone certificate",
+    "Includes all v2.10.0 features: Automatic Birthday SMS engine, 3D weather tilt parallax, night weather icon fix & hardware-synced Control Center torch"
   ]
 }

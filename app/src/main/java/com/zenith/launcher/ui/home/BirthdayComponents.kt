@@ -30,13 +30,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Cake
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -762,7 +762,7 @@ fun SendBirthdayWishDialog(
                             } else {
                                 "Text / SMS"
                             },
-                            icon = if (hasSmsPermission) Icons.Rounded.Send else Icons.Rounded.Sms,
+                            icon = if (hasSmsPermission) Icons.AutoMirrored.Rounded.Send else Icons.Rounded.Sms,
                             primary = true,
                             onClick = {
                                 if (messageModified) onSaveCustomMessage(message.trim())
