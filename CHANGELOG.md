@@ -2,6 +2,12 @@
 
 All notable changes to **Zenith Launcher** are documented in this file.
 
+## [2.10.4] - 2026-12-25
+### Display Refresh Rate & Eye-Comfort Transitions
+- **Native 120Hz Display Lock & True VSync Weather Sky**: Added `enableHighRefreshRate()` in `MainActivity` to lock the highest native refresh rate matching the display's physical resolution (`preferredDisplayModeId` / `preferredRefreshRate`), and removed the artificial 30fps/60fps throttle in `WeatherBackdrop` so the sky canvas advances cleanly on every native VSync frame without 30fps-vs-120Hz judder or LTPO Adaptive Refresh Rate (ARR) mode thrashing.
+- **Butter-Smooth Tilt Parallax**: Softened `TiltSensorMonitor` low-pass EMA (`0.14f → 0.06f`) and deadband (`0.015f → 0.002f`) and calmed `WeatherBackdrop` tilt parallax (`16dp/12dp → 8dp/6dp`) so subtle hand movements never cause stair-step sky jitter.
+- **Zero-Hitch Screen Overlays & Eye-Comfortable Page Glide**: Removed the jarring frame-1 full-screen `Modifier.blur` snap on the Home layer when opening App Drawer, Control Center, App Switcher, Quick Notes, or Settings; refined overlay fades (`210ms FastOutSlowInEasing`) and gentler slide distances (`it / 14` – `it / 16`); added a zero-recomposition GPU depth fade/scale (`alpha 1.0 → 0.78`, `scale 1.0 → 0.97`) across `HorizontalPager` pages with a crisp `620f` critically-damped snap spring; and sharpened app label shadows (`blurRadius 6f → 2.5f`) to eliminate visual fatigue during fast swipes.
+
 ## [2.10.3] - 2026-12-25
 ### Performance & Smoothness
 - **Silky 120Hz Home ↔ App Pages Swipe**: Eliminated per-frame `Rect` allocations and 50+ `mutableStateOf` writes inside `onGloballyPositioned` during horizontal page swipes (`DraggableAppGrid`).

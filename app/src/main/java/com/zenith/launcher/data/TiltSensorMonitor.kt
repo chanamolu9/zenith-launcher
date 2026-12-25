@@ -48,11 +48,11 @@ class TiltSensorMonitor(context: Context) {
                 // Resting portrait tilt has ~4.5 m/s^2 on Y axis; center around natural holding angle
                 val rawY = ((event.values[1] - 4.5f) / 5.5f).coerceIn(-1f, 1f)
 
-                smoothX += (rawX - smoothX) * 0.14f
-                smoothY += (rawY - smoothY) * 0.14f
+                smoothX += (rawX - smoothX) * 0.06f
+                smoothY += (rawY - smoothY) * 0.06f
 
-                if (kotlin.math.abs(smoothX - lastSentX) >= 0.015f ||
-                    kotlin.math.abs(smoothY - lastSentY) >= 0.015f
+                if (kotlin.math.abs(smoothX - lastSentX) >= 0.002f ||
+                    kotlin.math.abs(smoothY - lastSentY) >= 0.002f
                 ) {
                     lastSentX = smoothX
                     lastSentY = smoothY

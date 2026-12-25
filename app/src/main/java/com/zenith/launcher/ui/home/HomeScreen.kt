@@ -209,7 +209,7 @@ fun HomeScreen(
     val smoothReturnSpec = remember {
         spring<Float>(
             dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMediumLow,
+            stiffness = 620f,
         )
     }
 
@@ -452,10 +452,10 @@ fun HomeScreen(
 
     val pagerFlingBehavior = PagerDefaults.flingBehavior(
         state = pagerState,
-        snapPositionalThreshold = 0.25f,
+        snapPositionalThreshold = 0.22f,
         snapAnimationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMediumLow,
+            stiffness = 620f,
         ),
     )
 
@@ -557,74 +557,92 @@ fun HomeScreen(
                     .weight(1f)
                     .fillMaxWidth(),
             ) { pageIndex ->
-                if (pageIndex == 0) {
-                    MainHomePage(
-                        uiState = uiState,
-                        canMoveToNextPage = totalPages > 1,
-                        glassEnabled = glassEnabled,
-                        effectiveIconStyle = effectiveIconStyle,
-                        horizontalAlignment = horizontalAlignment,
-                        loadAppIcon = loadAppIcon,
-                        onAppClick = onAppClick,
-                        onAppLongClick = onAppLongClick,
-                        onFolderClick = onFolderClick,
-                        onFolderLongClick = onFolderLongClick,
-                        onReorderHomeItems = onReorderHomeItems,
-                        onDropAppIntoFolder = onDropAppIntoFolder,
-                        onDropAppOntoApp = { dragged, target -> onDropAppOntoApp(dragged, target, true) },
-                        onTransferItemToPage = { item, dir ->
-                            val dest = onTransferItemAcrossPages(item, 0, dir)
-                            if (dest != 0) scope.launch { pagerState.animateScrollToPage(dest) }
+                // GPU-only draw-phase transition (zero recompositions): gently softens peripheral
+                // contrast and depth so switching between dense app grids feels calm on the eyes.
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val pageOffset = (
+                                (pagerState.currentPage - pageIndex) +
+                                    pagerState.currentPageOffsetFraction
+                                ).coerceIn(-1f, 1f)
+                            val absOffset = kotlin.math.abs(pageOffset)
+                            alpha = 1f - absOffset * 0.22f
+                            val scale = 1f - absOffset * 0.03f
+                            scaleX = scale
+                            scaleY = scale
                         },
-                        onDraggingStateChanged = { isDraggingGridItem = it },
-                        isOverlayOpen = isOverlayOpen,
-                        onClockClick = onClockClick,
-                        onDateClick = onDateClick,
-                        onWeatherClick = onWeatherClick,
-                        onBirthdayBannerClick = onBirthdayBannerClick,
-                        onDismissBirthdayBanner = onDismissBirthdayBanner,
-                        availableUpdate = availableUpdate,
-                        onOpenUpdateDialog = onOpenUpdateDialog,
-                        onDismissUpdateBanner = onDismissUpdateBanner,
-                        onCycleFocusMode = onCycleFocusMode,
-                        onOpenDrawer = onOpenDrawer,
-                        onOpenQuickNotes = onOpenQuickNotes,
-                        onToggleQuickNote = onToggleQuickNote,
-                    )
-                } else {
-                    val secondaryIdx = pageIndex - 1
-                    val pageItems = uiState.secondaryPages.getOrNull(secondaryIdx).orEmpty()
-                    SecondaryAppsPage(
-                        pageNumber = pageIndex + 1,
-                        totalPages = totalPages,
-                        items = pageItems,
-                        unreadCounts = uiState.unreadCounts,
-                        canMoveToPrevPage = true,
-                        canMoveToNextPage = pageIndex < totalPages - 1,
-                        prevPageLabel = if (pageIndex == 1) "Main Home" else "Page $pageIndex",
-                        nextPageLabel = "Page ${pageIndex + 2}",
-                        columns = settings.homeGridColumns.coerceIn(3, 5),
-                        targetRows = settings.secondaryGridRows.coerceIn(5, 9),
-                        showIcons = settings.showHomeIcons,
-                        glassEnabled = glassEnabled,
-                        effectiveIconStyle = effectiveIconStyle,
-                        labelFontSize = settings.appLabelFontSize,
-                        loadAppIcon = loadAppIcon,
-                        onAppClick = onAppClick,
-                        onAppLongClick = onAppLongClick,
-                        onFolderClick = onFolderClick,
-                        onFolderLongClick = onFolderLongClick,
-                        onReorderItems = { ordered -> onReorderSecondaryItems(secondaryIdx, ordered) },
-                        onDropAppIntoFolder = onDropAppIntoFolder,
-                        onDropAppOntoApp = { dragged, target -> onDropAppOntoApp(dragged, target, false) },
-                        onTransferItemToPage = { item, dir ->
-                            val dest = onTransferItemAcrossPages(item, pageIndex, dir)
-                            if (dest != pageIndex) scope.launch { pagerState.animateScrollToPage(dest) }
-                        },
-                        onDraggingStateChanged = { isDraggingGridItem = it },
-                        isOverlayOpen = isOverlayOpen,
-                        onCreateFolderClick = onCreateFolderClick,
-                    )
+                ) {
+                    if (pageIndex == 0) {
+                        MainHomePage(
+                            uiState = uiState,
+                            canMoveToNextPage = totalPages > 1,
+                            glassEnabled = glassEnabled,
+                            effectiveIconStyle = effectiveIconStyle,
+                            horizontalAlignment = horizontalAlignment,
+                            loadAppIcon = loadAppIcon,
+                            onAppClick = onAppClick,
+                            onAppLongClick = onAppLongClick,
+                            onFolderClick = onFolderClick,
+                            onFolderLongClick = onFolderLongClick,
+                            onReorderHomeItems = onReorderHomeItems,
+                            onDropAppIntoFolder = onDropAppIntoFolder,
+                            onDropAppOntoApp = { dragged, target -> onDropAppOntoApp(dragged, target, true) },
+                            onTransferItemToPage = { item, dir ->
+                                val dest = onTransferItemAcrossPages(item, 0, dir)
+                                if (dest != 0) scope.launch { pagerState.animateScrollToPage(dest) }
+                            },
+                            onDraggingStateChanged = { isDraggingGridItem = it },
+                            isOverlayOpen = isOverlayOpen,
+                            onClockClick = onClockClick,
+                            onDateClick = onDateClick,
+                            onWeatherClick = onWeatherClick,
+                            onBirthdayBannerClick = onBirthdayBannerClick,
+                            onDismissBirthdayBanner = onDismissBirthdayBanner,
+                            availableUpdate = availableUpdate,
+                            onOpenUpdateDialog = onOpenUpdateDialog,
+                            onDismissUpdateBanner = onDismissUpdateBanner,
+                            onCycleFocusMode = onCycleFocusMode,
+                            onOpenDrawer = onOpenDrawer,
+                            onOpenQuickNotes = onOpenQuickNotes,
+                            onToggleQuickNote = onToggleQuickNote,
+                        )
+                    } else {
+                        val secondaryIdx = pageIndex - 1
+                        val pageItems = uiState.secondaryPages.getOrNull(secondaryIdx).orEmpty()
+                        SecondaryAppsPage(
+                            pageNumber = pageIndex + 1,
+                            totalPages = totalPages,
+                            items = pageItems,
+                            unreadCounts = uiState.unreadCounts,
+                            canMoveToPrevPage = true,
+                            canMoveToNextPage = pageIndex < totalPages - 1,
+                            prevPageLabel = if (pageIndex == 1) "Main Home" else "Page $pageIndex",
+                            nextPageLabel = "Page ${pageIndex + 2}",
+                            columns = settings.homeGridColumns.coerceIn(3, 5),
+                            targetRows = settings.secondaryGridRows.coerceIn(5, 9),
+                            showIcons = settings.showHomeIcons,
+                            glassEnabled = glassEnabled,
+                            effectiveIconStyle = effectiveIconStyle,
+                            labelFontSize = settings.appLabelFontSize,
+                            loadAppIcon = loadAppIcon,
+                            onAppClick = onAppClick,
+                            onAppLongClick = onAppLongClick,
+                            onFolderClick = onFolderClick,
+                            onFolderLongClick = onFolderLongClick,
+                            onReorderItems = { ordered -> onReorderSecondaryItems(secondaryIdx, ordered) },
+                            onDropAppIntoFolder = onDropAppIntoFolder,
+                            onDropAppOntoApp = { dragged, target -> onDropAppOntoApp(dragged, target, false) },
+                            onTransferItemToPage = { item, dir ->
+                                val dest = onTransferItemAcrossPages(item, pageIndex, dir)
+                                if (dest != pageIndex) scope.launch { pagerState.animateScrollToPage(dest) }
+                            },
+                            onDraggingStateChanged = { isDraggingGridItem = it },
+                            isOverlayOpen = isOverlayOpen,
+                            onCreateFolderClick = onCreateFolderClick,
+                        )
+                    }
                 }
             }
             // Live Now Playing Liquid Glass Pill (appears cleanly above dock when media is active)

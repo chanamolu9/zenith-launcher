@@ -17,10 +17,11 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -49,7 +50,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
@@ -189,6 +189,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        enableHighRefreshRate()
         registerUserPresentReceiver()
         handleActionIntent(intent)
 
@@ -421,6 +422,42 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        enableHighRefreshRate()
+    }
+
+    private fun enableHighRefreshRate() {
+        runCatching {
+            val activeDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                display
+            } else {
+                @Suppress("DEPRECATION")
+                windowManager.defaultDisplay
+            } ?: return
+
+            val currentMode = activeDisplay.mode
+            val supportedModes = activeDisplay.supportedModes
+            val bestMode = supportedModes
+                .filter {
+                    it.physicalWidth == currentMode.physicalWidth &&
+                        it.physicalHeight == currentMode.physicalHeight
+                }
+                .maxByOrNull { it.refreshRate }
+                ?: supportedModes.maxByOrNull { it.refreshRate }
+                ?: return
+
+            val attrs = window.attributes
+            if (attrs.preferredDisplayModeId != bestMode.modeId ||
+                attrs.preferredRefreshRate != bestMode.refreshRate
+            ) {
+                attrs.preferredDisplayModeId = bestMode.modeId
+                attrs.preferredRefreshRate = bestMode.refreshRate
+                window.attributes = attrs
+            }
+        }
+    }
+
     private fun updateWindowBackdropBlur(blurRadiusPx: Int) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             runCatching {
@@ -537,16 +574,16 @@ private fun ZenithLauncherRoot(
     val showWeatherBackdrop = activeWeather != null && !uiState.settings.showWallpaper
 
     val targetHomeScale = when {
-        isOverlayOpen -> 0.92f
-        inRecentsOrUnfocused -> 0.94f
-        else -> 1f - (liveHomeDragProgress * 0.06f)
+        isOverlayOpen -> 0.96f
+        inRecentsOrUnfocused -> 0.96f
+        else -> 1f - (liveHomeDragProgress * 0.04f)
     }
     val targetHomeAlpha = when {
-        uiState.openFolder != null || uiState.showWeatherSheet -> 0.45f
+        uiState.openFolder != null || uiState.showWeatherSheet -> 0.48f
         uiState.activeOverlay != ActiveOverlay.HOME && showWeatherBackdrop -> 0f
-        uiState.activeOverlay != ActiveOverlay.HOME -> 0.22f
-        inRecentsOrUnfocused -> 0.62f
-        else -> 1f - (liveHomeDragProgress * 0.28f)
+        uiState.activeOverlay != ActiveOverlay.HOME -> 0.20f
+        inRecentsOrUnfocused -> 0.68f
+        else -> 1f - (liveHomeDragProgress * 0.24f)
     }
     val targetWallpaperZoom = when {
         isOverlayOpen -> 1f
@@ -558,30 +595,23 @@ private fun ZenithLauncherRoot(
         targetValue = targetHomeScale,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMediumLow,
+            stiffness = 620f,
         ),
         label = "homeScale",
     )
     val homeAlpha by animateFloatAsState(
         targetValue = targetHomeAlpha,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMediumLow,
+        animationSpec = tween(
+            durationMillis = 210,
+            easing = FastOutSlowInEasing,
         ),
         label = "homeAlpha",
     )
-    // Snap blur cleanly instead of animating a full-screen GPU shader radius every frame
-    val homeBlur = when {
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.S -> 0.dp
-        isOverlayOpen -> 12.dp
-        inRecentsOrUnfocused -> 4.dp
-        else -> 0.dp
-    }
     val animatedWallpaperZoom by animateFloatAsState(
         targetValue = targetWallpaperZoom,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMediumLow,
+            stiffness = 520f,
         ),
         label = "wallpaperZoom",
     )
@@ -612,17 +642,17 @@ private fun ZenithLauncherRoot(
     }
     val scrimAlpha by animateFloatAsState(
         targetValue = targetScrimAlpha,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        animationSpec = tween(durationMillis = 210, easing = FastOutSlowInEasing),
         label = "scrimAlpha",
     )
 
     val overlaySlideSpec = spring<IntOffset>(
         dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = Spring.StiffnessMediumLow,
+        stiffness = 620f,
     )
-    val overlayFadeSpec = spring<Float>(
-        dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = Spring.StiffnessMedium,
+    val overlayFadeSpec = tween<Float>(
+        durationMillis = 210,
+        easing = FastOutSlowInEasing,
     )
 
     CompositionLocalProvider(
@@ -671,14 +701,7 @@ private fun ZenithLauncherRoot(
                         scaleX = homeScale
                         scaleY = homeScale
                         alpha = homeAlpha
-                    }
-                    .then(
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && homeBlur > 0.5.dp) {
-                            Modifier.blur(homeBlur)
-                        } else {
-                            Modifier
-                        }
-                    ),
+                    },
             ) {
                 HomeScreen(
                     uiState = uiState,
@@ -757,14 +780,14 @@ private fun ZenithLauncherRoot(
                 visible = uiState.openFolder != null,
                 enter = fadeIn(animationSpec = overlayFadeSpec) +
                     scaleIn(
-                        initialScale = 0.88f,
+                        initialScale = 0.94f,
                         animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessMedium,
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = 620f,
                         ),
                     ),
                 exit = fadeOut(animationSpec = overlayFadeSpec) +
-                    scaleOut(targetScale = 0.88f),
+                    scaleOut(animationSpec = overlayFadeSpec, targetScale = 0.94f),
             ) {
                 uiState.openFolder?.let { folder ->
                     com.zenith.launcher.ui.home.LiquidGlassFolderOverlay(
@@ -790,12 +813,12 @@ private fun ZenithLauncherRoot(
             // Spotlight Universal Search & App Drawer overlay
             AnimatedVisibility(
                 visible = uiState.activeOverlay == ActiveOverlay.APP_DRAWER,
-                enter = slideInVertically(animationSpec = overlaySlideSpec, initialOffsetY = { it / 6 }) +
+                enter = slideInVertically(animationSpec = overlaySlideSpec, initialOffsetY = { it / 14 }) +
                     fadeIn(animationSpec = overlayFadeSpec) +
-                    scaleIn(animationSpec = overlayFadeSpec, initialScale = 0.97f),
-                exit = slideOutVertically(animationSpec = overlaySlideSpec, targetOffsetY = { it / 6 }) +
+                    scaleIn(animationSpec = overlayFadeSpec, initialScale = 0.98f),
+                exit = slideOutVertically(animationSpec = overlaySlideSpec, targetOffsetY = { it / 14 }) +
                     fadeOut(animationSpec = overlayFadeSpec) +
-                    scaleOut(animationSpec = overlayFadeSpec, targetScale = 0.97f),
+                    scaleOut(animationSpec = overlayFadeSpec, targetScale = 0.98f),
             ) {
                 AppDrawerScreen(
                     uiState = uiState,
@@ -820,9 +843,9 @@ private fun ZenithLauncherRoot(
             // Custom Liquid Glass Control Center overlay (Figma Frame 2)
             AnimatedVisibility(
                 visible = uiState.activeOverlay == ActiveOverlay.CONTROL_CENTER,
-                enter = slideInVertically(animationSpec = overlaySlideSpec, initialOffsetY = { -it / 6 }) +
+                enter = slideInVertically(animationSpec = overlaySlideSpec, initialOffsetY = { -it / 14 }) +
                     fadeIn(animationSpec = overlayFadeSpec),
-                exit = slideOutVertically(animationSpec = overlaySlideSpec, targetOffsetY = { -it / 6 }) +
+                exit = slideOutVertically(animationSpec = overlaySlideSpec, targetOffsetY = { -it / 14 }) +
                     fadeOut(animationSpec = overlayFadeSpec),
             ) {
                 com.zenith.launcher.ui.home.ControlCenterOverlay(
@@ -848,9 +871,9 @@ private fun ZenithLauncherRoot(
             AnimatedVisibility(
                 visible = uiState.activeOverlay == ActiveOverlay.APP_SWITCHER,
                 enter = fadeIn(animationSpec = overlayFadeSpec) +
-                    scaleIn(animationSpec = overlayFadeSpec, initialScale = 0.94f),
+                    scaleIn(animationSpec = overlayFadeSpec, initialScale = 0.96f),
                 exit = fadeOut(animationSpec = overlayFadeSpec) +
-                    scaleOut(animationSpec = overlayFadeSpec, targetScale = 0.94f),
+                    scaleOut(animationSpec = overlayFadeSpec, targetScale = 0.96f),
             ) {
                 com.zenith.launcher.ui.home.AppSwitcherOverlay(
                     uiState = uiState,
@@ -871,10 +894,10 @@ private fun ZenithLauncherRoot(
             AnimatedVisibility(
                 visible = uiState.activeOverlay == ActiveOverlay.QUICK_NOTES,
                 enter = fadeIn(animationSpec = overlayFadeSpec) +
-                    slideInVertically(animationSpec = overlaySlideSpec, initialOffsetY = { it / 8 }) +
-                    scaleIn(animationSpec = overlayFadeSpec, initialScale = 0.98f),
+                    slideInVertically(animationSpec = overlaySlideSpec, initialOffsetY = { it / 16 }) +
+                    scaleIn(animationSpec = overlayFadeSpec, initialScale = 0.985f),
                 exit = fadeOut(animationSpec = overlayFadeSpec) +
-                    slideOutVertically(animationSpec = overlaySlideSpec, targetOffsetY = { it / 8 }),
+                    slideOutVertically(animationSpec = overlaySlideSpec, targetOffsetY = { it / 16 }),
             ) {
                 QuickNotesScreen(
                     notes = uiState.settings.quickNotes,
@@ -891,10 +914,10 @@ private fun ZenithLauncherRoot(
             AnimatedVisibility(
                 visible = uiState.activeOverlay == ActiveOverlay.SETTINGS,
                 enter = fadeIn(animationSpec = overlayFadeSpec) +
-                    slideInVertically(animationSpec = overlaySlideSpec, initialOffsetY = { it / 10 }) +
-                    scaleIn(animationSpec = overlayFadeSpec, initialScale = 0.98f),
+                    slideInVertically(animationSpec = overlaySlideSpec, initialOffsetY = { it / 16 }) +
+                    scaleIn(animationSpec = overlayFadeSpec, initialScale = 0.985f),
                 exit = fadeOut(animationSpec = overlayFadeSpec) +
-                    slideOutVertically(animationSpec = overlaySlideSpec, targetOffsetY = { it / 10 }),
+                    slideOutVertically(animationSpec = overlaySlideSpec, targetOffsetY = { it / 16 }),
             ) {
                 SettingsScreen(
                     uiState = uiState,

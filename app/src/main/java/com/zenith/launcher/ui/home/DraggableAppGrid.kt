@@ -660,9 +660,9 @@ private fun DraggableGridAppCell(
                 lineHeight = labelFontSize.gridLineHeightSp(compact).sp,
                 fontWeight = FontWeight.SemiBold,
                 shadow = Shadow(
-                    color = Color.Black.copy(alpha = 0.78f),
-                    offset = Offset(0f, 1.5f),
-                    blurRadius = 6f,
+                    color = Color.Black.copy(alpha = 0.65f),
+                    offset = Offset(0f, 1f),
+                    blurRadius = 2.5f,
                 ),
             ),
             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.98f),

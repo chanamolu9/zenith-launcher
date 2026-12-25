@@ -101,16 +101,10 @@ fun WeatherBackdrop(
 ) {
     var timeSec by remember { mutableFloatStateOf(0f) }
 
-    LaunchedEffect(animate, condition) {
+    LaunchedEffect(animate) {
         if (!animate) return@LaunchedEffect
-        // Adaptive frame rate cap: slow atmospheric skies render at 30fps; precipitation at 60fps.
-        val minFrameIntervalNanos = when (condition) {
-            WeatherCondition.RAIN,
-            WeatherCondition.SNOW,
-            WeatherCondition.THUNDERSTORM,
-            -> 16_000_000L // ~60fps
-            else -> 32_000_000L // ~30fps
-        }
+        // Lock to native display VSync (60/90/120Hz) so the sky canvas never fights
+        // LTPO Adaptive Refresh Rate (ARR) or creates 30fps-vs-120Hz frame-pacing judder.
         var lastNanos = 0L
         while (true) {
             withFrameNanos { frameNanos ->
@@ -118,11 +112,9 @@ fun WeatherBackdrop(
                     lastNanos = frameNanos
                 } else {
                     val elapsed = frameNanos - lastNanos
-                    if (elapsed >= minFrameIntervalNanos) {
-                        val dt = (elapsed / 1_000_000_000f).coerceIn(0f, 0.06f)
-                        timeSec += dt
-                        lastNanos = frameNanos
-                    }
+                    val dt = (elapsed / 1_000_000_000f).coerceIn(0f, 0.05f)
+                    timeSec += dt
+                    lastNanos = frameNanos
                 }
             }
         }
@@ -195,8 +187,8 @@ fun WeatherBackdrop(
 
     Canvas(modifier = modifier.fillMaxSize()) {
         val liveTilt = tiltState?.value ?: tilt
-        val px = liveTilt.x * 16.dp.toPx()
-        val py = liveTilt.y * 12.dp.toPx()
+        val px = liveTilt.x * 8.dp.toPx()
+        val py = liveTilt.y * 6.dp.toPx()
 
         // 1. Atmospheric multi-stop sky gradient
         drawRect(
