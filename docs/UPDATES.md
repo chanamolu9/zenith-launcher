@@ -34,23 +34,23 @@ Anyone with write access to `chanamolu9/zenith-launcher` can ship an update to a
 Increment `versionCode` by 1 and update `versionName`:
 
 ```kotlin
-versionCode = 20
-versionName = "2.8.0"
+versionCode = 21
+versionName = "2.9.0"
 ```
 
 Commit and push your changes to `main`.
 
 ### 2. Push a release tag (or trigger manually in GitHub UI)
 ```bash
-git tag v2.8.0
-git push origin v2.8.0
+git tag v2.9.0
+git push origin v2.9.0
 ```
 
 That's it! GitHub Actions (`.github/workflows/release-apk.yml`) automatically:
 1. Runs the full unit test suite (`./gradlew :app:testDebugUnitTest`).
-2. Builds `ZenithLauncher-v2.8.0.apk`.
+2. Builds `ZenithLauncher-v2.9.0.apk`.
 3. Computes the exact **SHA-256** checksum and byte size.
-4. Creates GitHub Release `v2.8.0` and attaches `ZenithLauncher-v2.8.0.apk`.
+4. Creates GitHub Release `v2.9.0` and attaches `ZenithLauncher-v2.9.0.apk`.
 5. Updates and commits `update.json` on `main` (`[skip ci]`).
 
 Alternatively, any collaborator can open **GitHub → Actions → Build & Publish OTA APK Release → Run workflow** right from their browser!
@@ -70,7 +70,7 @@ To make sure GitHub Actions builds and collaborator builds always upgrade in-pla
    - **Name**: `ZENITH_KEYSTORE_BASE64`
    - **Value**: the base64 output from step 1.
 
-Once set, **every** CI release triggered by **any** collaborator is automatically signed with the identical key — so every phone updates in-place with zero data loss and zero need to share the keystore file manually!
+Once set, **every** CI release triggered by **any** collaborator is automatically signed with the identical key — so every phone updates in-place with zero data loss and zero need to share the keystore file manually! (The workflow checks `ZENITH_KEYSTORE_BASE64` inside `run:` via `env:` rather than in a step-level `if:` condition, as required by GitHub Actions.)
 
 ---
 
