@@ -111,6 +111,7 @@ fun SettingsScreen(
     onRequestLocationPermission: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
     onRequestContactsPermission: () -> Unit,
+    onRequestSmsPermission: () -> Unit = {},
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
     onBack: () -> Unit,
@@ -263,6 +264,7 @@ fun SettingsScreen(
                                         viewModel = viewModel,
                                         onRequestContactsPermission = onRequestContactsPermission,
                                         onRequestNotificationPermission = onRequestNotificationPermission,
+                                        onRequestSmsPermission = onRequestSmsPermission,
                                         onPickDefaultWishTime = { showBirthdayWishTimePicker = true },
                                         onPickOwnerBirthday = { showOwnerBirthdayPicker = true },
                                     )

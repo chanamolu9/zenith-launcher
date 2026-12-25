@@ -451,10 +451,15 @@ private fun WeatherPill(
         else -> activeCondition.label
     }
 
+    val isDayNow = when (weatherMode) {
+        com.zenith.launcher.model.WeatherBackdropMode.CLEAR_NIGHT -> false
+        com.zenith.launcher.model.WeatherBackdropMode.CLEAR_DAY -> true
+        else -> weatherState.isDay
+    }
     val glyph = when (activeCondition) {
         com.zenith.launcher.model.WeatherCondition.CLEAR_DAY -> "☀"
         com.zenith.launcher.model.WeatherCondition.CLEAR_NIGHT -> "☾"
-        com.zenith.launcher.model.WeatherCondition.PARTLY_CLOUDY -> "⛅"
+        com.zenith.launcher.model.WeatherCondition.PARTLY_CLOUDY -> if (isDayNow) "⛅" else "☁"
         com.zenith.launcher.model.WeatherCondition.CLOUDY -> "☁"
         com.zenith.launcher.model.WeatherCondition.FOG -> "🌫"
         com.zenith.launcher.model.WeatherCondition.RAIN -> "🌧"

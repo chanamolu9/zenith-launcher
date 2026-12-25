@@ -833,6 +833,11 @@ private fun MainHomePage(
                 todaysBirthdays = uiState.todaysBirthdays,
                 liquidGlassEnabled = glassEnabled,
                 onClick = onBirthdayBannerClick,
+                autoSendSms = settings.birthdayAutoSendSms,
+                hasSmsPermission = uiState.hasSmsPermission,
+                defaultWishHour = settings.birthdayWishHour,
+                defaultWishMinute = settings.birthdayWishMinute,
+                use24HourClock = settings.use24HourClock,
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
         }

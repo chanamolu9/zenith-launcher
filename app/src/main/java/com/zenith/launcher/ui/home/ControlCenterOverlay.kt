@@ -156,6 +156,18 @@ fun ControlCenterOverlay(
     }
 
     var torchOn by remember { mutableStateOf(false) }
+    androidx.compose.runtime.DisposableEffect(context) {
+        val cm = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
+        val callback = object : CameraManager.TorchCallback() {
+            override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
+                torchOn = enabled
+            }
+        }
+        runCatching { cm?.registerTorchCallback(callback, null) }
+        onDispose {
+            runCatching { cm?.unregisterTorchCallback(callback) }
+        }
+    }
     var dndOn by remember(refreshTick) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
         val active = nm?.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL

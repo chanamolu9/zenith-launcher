@@ -79,9 +79,12 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val SOCIAL_TIMER_LIMIT_MINUTES = intPreferencesKey("social_timer_limit_minutes")
         val SOCIAL_TIMER_PACKAGES = stringPreferencesKey("social_timer_packages")
         val CONTACT_BIRTHDAYS_ENABLED = booleanPreferencesKey("contact_birthdays_enabled")
+        val BIRTHDAY_AUTO_SEND_SMS = booleanPreferencesKey("birthday_auto_send_sms")
         val BIRTHDAY_WISH_HOUR = intPreferencesKey("birthday_wish_hour")
         val BIRTHDAY_WISH_MINUTE = intPreferencesKey("birthday_wish_minute")
         val CONTACT_BIRTHDAY_WISH_TIMES = stringPreferencesKey("contact_birthday_wish_times")
+        val CONTACT_BIRTHDAY_MESSAGES = stringPreferencesKey("contact_birthday_messages")
+        val BIRTHDAY_WISH_SENT_YEARS = stringPreferencesKey("birthday_wish_sent_years")
         val OWNER_BIRTHDAY_MONTH = intPreferencesKey("owner_birthday_month")
         val OWNER_BIRTHDAY_DAY = intPreferencesKey("owner_birthday_day")
         val OWNER_NAME = stringPreferencesKey("owner_name")
@@ -151,9 +154,12 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
                 socialTimerLimitMinutes = (prefs[Keys.SOCIAL_TIMER_LIMIT_MINUTES] ?: 15).coerceIn(1, 240),
                 socialTimerPackages = SettingsCodec.decodeList(prefs[Keys.SOCIAL_TIMER_PACKAGES]).toSet(),
                 contactBirthdaysEnabled = prefs[Keys.CONTACT_BIRTHDAYS_ENABLED] ?: true,
+                birthdayAutoSendSms = prefs[Keys.BIRTHDAY_AUTO_SEND_SMS] ?: true,
                 birthdayWishHour = (prefs[Keys.BIRTHDAY_WISH_HOUR] ?: 9).coerceIn(0, 23),
                 birthdayWishMinute = (prefs[Keys.BIRTHDAY_WISH_MINUTE] ?: 0).coerceIn(0, 59),
                 contactBirthdayWishTimes = SettingsCodec.decodeMap(prefs[Keys.CONTACT_BIRTHDAY_WISH_TIMES]),
+                contactBirthdayMessages = SettingsCodec.decodeMap(prefs[Keys.CONTACT_BIRTHDAY_MESSAGES]),
+                birthdayWishSentYears = SettingsCodec.decodeIntMap(prefs[Keys.BIRTHDAY_WISH_SENT_YEARS]),
                 ownerBirthdayMonth = (prefs[Keys.OWNER_BIRTHDAY_MONTH] ?: 0).coerceIn(0, 12),
                 ownerBirthdayDay = (prefs[Keys.OWNER_BIRTHDAY_DAY] ?: 0).coerceIn(0, 31),
                 ownerName = prefs[Keys.OWNER_NAME] ?: "",
@@ -241,6 +247,32 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val map = SettingsCodec.decodeMap(prefs[Keys.CONTACT_BIRTHDAY_WISH_TIMES]).toMutableMap()
         map.remove(contactId)
         prefs[Keys.CONTACT_BIRTHDAY_WISH_TIMES] = SettingsCodec.encodeMap(map)
+    }
+    suspend fun setBirthdayAutoSendSms(enabled: Boolean) = editPref {
+        it[Keys.BIRTHDAY_AUTO_SEND_SMS] = enabled
+    }
+    suspend fun setContactCustomWishMessage(contactId: String, message: String?) = editPref { prefs ->
+        val map = SettingsCodec.decodeMap(prefs[Keys.CONTACT_BIRTHDAY_MESSAGES]).toMutableMap()
+        val trimmed = message?.trim().orEmpty()
+        if (trimmed.isEmpty()) {
+            map.remove(contactId)
+        } else {
+            map[contactId] = trimmed
+        }
+        prefs[Keys.CONTACT_BIRTHDAY_MESSAGES] = SettingsCodec.encodeMap(map)
+    }
+    suspend fun markBirthdayWishSentYear(contactId: String, year: Int) = editPref { prefs ->
+        val map = SettingsCodec.decodeIntMap(prefs[Keys.BIRTHDAY_WISH_SENT_YEARS]).toMutableMap()
+        if ((map[contactId] ?: 0) < year) {
+            map[contactId] = year
+            prefs[Keys.BIRTHDAY_WISH_SENT_YEARS] = SettingsCodec.encodeIntMap(map)
+        }
+    }
+    suspend fun clearBirthdayWishSentYear(contactId: String) = editPref { prefs ->
+        val map = SettingsCodec.decodeIntMap(prefs[Keys.BIRTHDAY_WISH_SENT_YEARS]).toMutableMap()
+        if (map.remove(contactId) != null) {
+            prefs[Keys.BIRTHDAY_WISH_SENT_YEARS] = SettingsCodec.encodeIntMap(map)
+        }
     }
     suspend fun setOwnerBirthday(month: Int, day: Int) = editPref {
         it[Keys.OWNER_BIRTHDAY_MONTH] = month.coerceIn(0, 12)
@@ -511,9 +543,11 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         prefs[Keys.SOCIAL_TIMER_LIMIT_MINUTES] = backup.socialTimerLimitMinutes.coerceIn(1, 240)
         prefs[Keys.SOCIAL_TIMER_PACKAGES] = SettingsCodec.encodeList(backup.socialTimerPackages.toList().sorted())
         prefs[Keys.CONTACT_BIRTHDAYS_ENABLED] = backup.contactBirthdaysEnabled
+        prefs[Keys.BIRTHDAY_AUTO_SEND_SMS] = backup.birthdayAutoSendSms
         prefs[Keys.BIRTHDAY_WISH_HOUR] = backup.birthdayWishHour.coerceIn(0, 23)
         prefs[Keys.BIRTHDAY_WISH_MINUTE] = backup.birthdayWishMinute.coerceIn(0, 59)
         prefs[Keys.CONTACT_BIRTHDAY_WISH_TIMES] = SettingsCodec.encodeMap(backup.contactBirthdayWishTimes)
+        prefs[Keys.CONTACT_BIRTHDAY_MESSAGES] = SettingsCodec.encodeMap(backup.contactBirthdayMessages)
         prefs[Keys.OWNER_BIRTHDAY_MONTH] = backup.ownerBirthdayMonth.coerceIn(0, 12)
         prefs[Keys.OWNER_BIRTHDAY_DAY] = backup.ownerBirthdayDay.coerceIn(0, 31)
         prefs[Keys.OWNER_NAME] = backup.ownerName

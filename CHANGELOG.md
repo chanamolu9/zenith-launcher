@@ -2,6 +2,19 @@
 
 All notable changes to **Zenith Launcher** are documented in this file.
 
+## [2.10.0] - 2026-12-25
+### Added
+- **Automatic Birthday SMS Engine**: Zenith now genuinely sends Birthday SMS wishes automatically at each contact's scheduled time (e.g., `12:00 AM` or `9:00 AM`) via Android `SmsManager` without opening an extra Messages window.
+- **Multipart Emoji Safety, Delivery Confirmation & Zero-Duplicate Guard**: Splits emoji-rich messages via `divideMessage` + `sendMultipartTextMessage`, listens for real carrier `ACTION_BIRTHDAY_SMS_SENT` confirmation, posts a confirmation notification, and persists a per-contact sent-year marker so wishes are never double-sent.
+- **Same-Day Catch-Up & Reboot-Safe Custom Alarms**: Automatically catches up unsent same-day birthdays once their scheduled time arrives (e.g., unlocking after midnight or granting SMS permission) and restores both daily and per-contact custom alarms after device reboots (`BOOT_COMPLETED`), with optional `SCHEDULE_EXACT_ALARM` guidance for on-the-dot delivery.
+- **Custom Saved Messages & Multi-Birthday Switcher**: Persist a personalized wish message per contact for automatic sending, switch seamlessly between multiple birthday contacts sharing the same day, and see live status right on the Home banner (`Auto-sends 12:00 AM` → emerald `Wish sent ✓`).
+
+### Fixed & Enhanced
+- **Zero-Recomposition 3D Tilt Weather Sky**: Fixed `WeatherBackdrop` tilt parallax (which was previously hardcoded to `Offset.Zero`) by reading live gyroscopic tilt inside the `Canvas` draw phase for fluid depth across clouds, stars, sun rays, fog, and snow with zero extra recompositions.
+- **Nighttime Weather Pill Icon**: Fixed `Partly Cloudy` showing a daytime sun icon (`⛅`) at night — now displays a crisp night cloud icon after sunset.
+- **Live Hardware-Synced Control Center Torch**: Registered `CameraManager.TorchCallback` so the Torch quick action tile always reflects the true flashlight state across Control Center opens/closes.
+- **Polished Birthday Dialog Layout**: Balanced 2×2 equal-width action grid (`Send SMS Now`, `WhatsApp`, `Call`, `Share`), clean spacing on the scheduled time row, and replaced deprecated `Icons.Rounded.Chat`.
+
 ## [2.9.2] - 2026-12-25
 ### Changed
 - **Centered Page Dots + Right-Aligned Quick Note**: Centered the multi-page dots indicator cleanly in the middle of the row while moving the `+ Quick note` pill to the right edge with overlap-free adaptive dot spacing.

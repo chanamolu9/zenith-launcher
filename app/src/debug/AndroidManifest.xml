@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Included strictly in direct/debug APK builds for 1-tap OTA updates; excluded from Play Store release .aab bundles -->
+    <!-- Included strictly in direct/debug APK builds for 1-tap OTA updates & automatic background Birthday SMS; excluded from Play Store release .aab bundles -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.SEND_SMS" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 </manifest>

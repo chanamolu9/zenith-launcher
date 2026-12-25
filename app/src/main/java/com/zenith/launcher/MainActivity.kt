@@ -133,6 +133,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val smsPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        viewModel.refreshBirthdays()
+        if (granted) {
+            viewModel.showToastMessage("Auto-Send Birthday SMS enabled!")
+        } else {
+            viewModel.showToastMessage("SMS permission denied — Birthday reminders will still notify you")
+        }
+    }
+
     private val voiceSearchLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
     ) { result ->
@@ -215,17 +226,40 @@ class MainActivity : ComponentActivity() {
 
             LaunchedEffect(
                 uiState.settings.contactBirthdaysEnabled,
+                uiState.settings.birthdayAutoSendSms,
                 uiState.settings.birthdayWishHour,
                 uiState.settings.birthdayWishMinute,
+                uiState.settings.contactBirthdayWishTimes,
+                uiState.settings.contactBirthdayMessages,
+                uiState.settings.birthdayWishSentYears,
+                uiState.hasSmsPermission,
                 uiState.contactBirthdays,
             ) {
                 com.zenith.launcher.service.BirthdayReminderManager.syncSchedule(
                     context = applicationContext,
                     enabled = uiState.settings.contactBirthdaysEnabled,
+                    autoSendSms = uiState.settings.birthdayAutoSendSms,
                     defaultHour = uiState.settings.birthdayWishHour,
                     defaultMinute = uiState.settings.birthdayWishMinute,
+                    customWishTimes = uiState.settings.contactBirthdayWishTimes,
+                    customWishMessages = uiState.settings.contactBirthdayMessages,
+                    sentYearsFromSettings = uiState.settings.birthdayWishSentYears,
                     contacts = uiState.contactBirthdays,
                 )
+                val dispatched = com.zenith.launcher.service.BirthdayReminderManager.dispatchDueAutoSendBirthdays(
+                    context = applicationContext,
+                    contacts = uiState.contactBirthdays,
+                    enabled = uiState.settings.contactBirthdaysEnabled,
+                    autoSendSms = uiState.settings.birthdayAutoSendSms,
+                    defaultHour = uiState.settings.birthdayWishHour,
+                    defaultMinute = uiState.settings.birthdayWishMinute,
+                    customWishMessages = uiState.settings.contactBirthdayMessages,
+                    sentYearsFromSettings = uiState.settings.birthdayWishSentYears,
+                )
+                val thisYear = com.zenith.launcher.util.BirthdayEngine.currentYear()
+                dispatched.forEach { contact ->
+                    viewModel.markBirthdayWishSentYear(contact.contactId, thisYear)
+                }
             }
 
             val tiltActive = isWindowFocused &&
@@ -261,6 +295,9 @@ class MainActivity : ComponentActivity() {
                     onRequestNotificationPermission = ::requestNotificationPermissionIfNeeded,
                     onRequestContactsPermission = {
                         contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+                    },
+                    onRequestSmsPermission = {
+                        smsPermissionLauncher.launch(Manifest.permission.SEND_SMS)
                     },
                     onLaunchVoiceSearch = ::launchVoiceSearch,
                     onExportBackup = {
@@ -404,6 +441,7 @@ private fun ZenithLauncherRoot(
     onRequestLocationPermission: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
     onRequestContactsPermission: () -> Unit,
+    onRequestSmsPermission: () -> Unit,
     onLaunchVoiceSearch: () -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
@@ -489,12 +527,6 @@ private fun ZenithLauncherRoot(
         uiState.activeOverlay != ActiveOverlay.HOME -> 0.22f
         inRecentsOrUnfocused -> 0.62f
         else -> 1f - (liveHomeDragProgress * 0.28f)
-    }
-    val targetHomeBlur = when {
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.S -> 0.dp
-        isOverlayOpen -> 14.dp
-        inRecentsOrUnfocused -> 4.dp
-        else -> (liveHomeDragProgress * 6f).dp
     }
     val targetWallpaperZoom = when {
         isOverlayOpen -> 1f
@@ -582,7 +614,7 @@ private fun ZenithLauncherRoot(
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background.copy(alpha = scrimAlpha)),
         ) {
-            // Live Location-Based Animated Weather Backdrop with 3D tilt parallax
+            // Live Location-Based Animated Weather Backdrop with zero-recomposition 3D tilt parallax
             if (showWeatherBackdrop) {
                 val effectiveIsDay = when (uiState.settings.weatherBackdropMode) {
                     WeatherBackdropMode.CLEAR_NIGHT -> false
@@ -594,7 +626,7 @@ private fun ZenithLauncherRoot(
                     isDay = effectiveIsDay,
                     isDarkTheme = isDark,
                     animate = isWindowFocused && !uiState.showChargingPreview,
-                    tilt = Offset.Zero,
+                    tiltState = tiltState,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else if (!uiState.settings.showWallpaper) {
@@ -646,7 +678,9 @@ private fun ZenithLauncherRoot(
                     onDateClick = viewModel::openCalendar,
                     onWeatherClick = viewModel::openWeatherSheet,
                     onBirthdayBannerClick = {
-                        uiState.todaysBirthdays.firstOrNull()?.let { viewModel.openBirthdayWishDialog(it) }
+                        val target = uiState.todaysBirthdays.firstOrNull { !it.isSentInYear() }
+                            ?: uiState.todaysBirthdays.firstOrNull()
+                        target?.let { viewModel.openBirthdayWishDialog(it) }
                     },
                     availableUpdate = bannerUpdateRelease,
                     onOpenUpdateDialog = viewModel::openUpdateDialog,
@@ -849,6 +883,7 @@ private fun ZenithLauncherRoot(
                     onRequestLocationPermission = onRequestLocationPermission,
                     onRequestNotificationPermission = onRequestNotificationPermission,
                     onRequestContactsPermission = onRequestContactsPermission,
+                    onRequestSmsPermission = onRequestSmsPermission,
                     onExportBackup = onExportBackup,
                     onImportBackup = onImportBackup,
                     onBack = viewModel::openHome,
@@ -991,7 +1026,7 @@ private fun ZenithLauncherRoot(
         )
     }
 
-    // Contact Birthday Wish submenu (editable wish + selectable wish time + SMS/WhatsApp/Call/Share)
+    // Contact Birthday Wish submenu (auto-send SMS + custom message + selectable time + WhatsApp/Call/Share)
     uiState.selectedBirthdayForWish?.let { birthdayContact ->
         com.zenith.launcher.ui.home.SendBirthdayWishDialog(
             contact = birthdayContact,
@@ -999,6 +1034,17 @@ private fun ZenithLauncherRoot(
             defaultWishMinute = uiState.settings.birthdayWishMinute,
             use24HourClock = uiState.settings.use24HourClock,
             liquidGlassEnabled = glassEnabled,
+            todaysBirthdays = uiState.todaysBirthdays,
+            onSelectBirthdayContact = viewModel::openBirthdayWishDialog,
+            autoSendSms = uiState.settings.birthdayAutoSendSms,
+            hasSmsPermission = uiState.hasSmsPermission,
+            canScheduleExactAlarms = uiState.canScheduleExactAlarms,
+            onToggleAutoSendSms = viewModel::setBirthdayAutoSendSms,
+            onRequestSmsPermission = onRequestSmsPermission,
+            onOpenExactAlarmSettings = viewModel::openExactAlarmSettings,
+            onSaveCustomMessage = { msg ->
+                viewModel.setContactCustomWishMessage(birthdayContact.contactId, msg)
+            },
             onSendSms = { msg -> viewModel.sendBirthdaySms(birthdayContact, msg) },
             onSendWhatsApp = { msg -> viewModel.sendBirthdayWhatsApp(birthdayContact, msg) },
             onShareWish = { msg -> viewModel.shareBirthdayWish(msg) },

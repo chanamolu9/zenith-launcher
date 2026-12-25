@@ -141,4 +141,95 @@ class BirthdayEngineTest {
         assertEquals(1, BirthdayEngine.daysUntilBirthday(12, 26, dec25, utc))
         assertEquals(7, BirthdayEngine.daysUntilBirthday(1, 1, dec25, utc))
     }
+
+    @Test
+    fun `auto-send evaluation respects scheduled time, phone number, birthday date, and once-per-year guard`() {
+        val utc = TimeZone.getTimeZone("UTC")
+        val dec25At0041 = Calendar.getInstance(utc).apply {
+            set(2026, Calendar.DECEMBER, 25, 0, 41, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+        // Scheduled for 12:00 AM on Dec 25, current time is 12:41 AM -> MUST auto-send!
+        assertTrue(
+            BirthdayEngine.shouldAutoSendNow(
+                birthdayMonth = 12,
+                birthdayDay = 25,
+                phoneNumber = "+15551234567",
+                lastSentYear = 2025,
+                scheduledHour = 0,
+                scheduledMinute = 0,
+                nowMillis = dec25At0041,
+                timeZone = utc,
+            )
+        )
+
+        // Scheduled for 9:00 AM on Dec 25, current time is 12:41 AM -> too early, wait!
+        assertFalse(
+            BirthdayEngine.shouldAutoSendNow(
+                birthdayMonth = 12,
+                birthdayDay = 25,
+                phoneNumber = "+15551234567",
+                lastSentYear = 0,
+                scheduledHour = 9,
+                scheduledMinute = 0,
+                nowMillis = dec25At0041,
+                timeZone = utc,
+            )
+        )
+
+        // Already sent in 2026 -> NEVER duplicate!
+        assertFalse(
+            BirthdayEngine.shouldAutoSendNow(
+                birthdayMonth = 12,
+                birthdayDay = 25,
+                phoneNumber = "+15551234567",
+                lastSentYear = 2026,
+                scheduledHour = 0,
+                scheduledMinute = 0,
+                nowMillis = dec25At0041,
+                timeZone = utc,
+            )
+        )
+
+        // Missing phone number -> cannot auto-send SMS
+        assertFalse(
+            BirthdayEngine.shouldAutoSendNow(
+                birthdayMonth = 12,
+                birthdayDay = 25,
+                phoneNumber = "   ",
+                lastSentYear = 0,
+                scheduledHour = 0,
+                scheduledMinute = 0,
+                nowMillis = dec25At0041,
+                timeZone = utc,
+            )
+        )
+
+        // Not their birthday today -> must NOT auto-send
+        assertFalse(
+            BirthdayEngine.shouldAutoSendNow(
+                birthdayMonth = 12,
+                birthdayDay = 26,
+                phoneNumber = "+15551234567",
+                lastSentYear = 0,
+                scheduledHour = 0,
+                scheduledMinute = 0,
+                nowMillis = dec25At0041,
+                timeZone = utc,
+            )
+        )
+    }
+
+    @Test
+    fun `resolveWishMessage prefers trimmed custom message and falls back to default`() {
+        assertEquals(
+            "Happy Birthday Rashmita!",
+            BirthdayEngine.resolveWishMessage("Rashmita Chanamolu", "  Happy Birthday Rashmita!  "),
+        )
+        assertEquals(
+            BirthdayEngine.defaultBirthdayWishMessage("Rashmita Chanamolu"),
+            BirthdayEngine.resolveWishMessage("Rashmita Chanamolu", "   "),
+        )
+    }
 }

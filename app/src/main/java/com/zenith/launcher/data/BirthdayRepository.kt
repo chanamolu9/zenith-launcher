@@ -27,8 +27,32 @@ class BirthdayRepository(
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) ==
             PackageManager.PERMISSION_GRANTED
 
+    fun hasSmsPermission(): Boolean =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS) ==
+            PackageManager.PERMISSION_GRANTED
+
+    fun canScheduleExactAlarms(): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) return true
+        val am = context.getSystemService(Context.ALARM_SERVICE) as? android.app.AlarmManager ?: return false
+        return am.canScheduleExactAlarms()
+    }
+
+    fun openExactAlarmSettings() {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            val intent = Intent(
+                android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                Uri.parse("package:${context.packageName}"),
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            runCatching { context.startActivity(intent) }
+        }
+    }
+
     suspend fun loadContactBirthdays(
         customWishTimes: Map<String, String> = emptyMap(),
+        customWishMessages: Map<String, String> = emptyMap(),
+        sentYearsByContact: Map<String, Int> = emptyMap(),
     ): List<ContactBirthday> = withContext(ioDispatcher) {
         if (!hasContactsPermission()) return@withContext emptyList()
         runCatching {
@@ -93,6 +117,8 @@ class BirthdayRepository(
                     daysUntil = BirthdayEngine.daysUntilBirthday(month, day, nowMillis = now),
                     customWishHour = customPair?.first,
                     customWishMinute = customPair?.second,
+                    customWishMessage = customWishMessages[contactId]?.takeIf { it.isNotBlank() },
+                    lastSentYear = sentYearsByContact[contactId] ?: 0,
                 )
             }.sortedWith(
                 compareBy<ContactBirthday> { it.daysUntil }.thenBy { it.displayName.lowercase() }
@@ -134,6 +160,25 @@ class BirthdayRepository(
             null
         }.getOrNull()
     }
+
+    fun sendSmsDirect(
+        contactId: String,
+        contactName: String,
+        phoneNumber: String,
+        message: String,
+        allowResendSameYear: Boolean = true,
+    ): Boolean = com.zenith.launcher.service.BirthdayReminderManager.sendBirthdaySmsDirectly(
+        context = context,
+        contactId = contactId,
+        contactName = contactName,
+        phoneNumber = phoneNumber,
+        message = message,
+        autoSent = false,
+        allowResendSameYear = allowResendSameYear,
+    )
+
+    fun readMirrorSentYears(): Map<String, Int> =
+        com.zenith.launcher.service.BirthdayReminderManager.readMirrorSentYears(context)
 
     fun sendSmsWish(phoneNumber: String, message: String): Boolean {
         val cleaned = phoneNumber.trim()

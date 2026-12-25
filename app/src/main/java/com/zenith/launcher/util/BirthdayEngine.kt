@@ -23,8 +23,11 @@ data class ContactBirthday(
     val daysUntil: Int = 0,
     val customWishHour: Int? = null,
     val customWishMinute: Int? = null,
+    val customWishMessage: String? = null,
+    val lastSentYear: Int = 0,
 ) {
     val isToday: Boolean get() = daysUntil == 0
+    fun isSentInYear(year: Int = BirthdayEngine.currentYear()): Boolean = lastSentYear >= year
 }
 
 /**
@@ -225,6 +228,39 @@ object BirthdayEngine {
     fun defaultBirthdayWishMessage(contactName: String): String {
         val firstName = contactName.trim().substringBefore(" ").ifEmpty { "friend" }
         return "Happy Birthday, $firstName! \uD83C\uDF82\uD83C\uDF89 Wishing you an amazing year ahead filled with happiness and great moments!"
+    }
+
+    fun resolveWishMessage(contactName: String, customMessage: String?): String =
+        customMessage?.trim()?.takeIf { it.isNotEmpty() } ?: defaultBirthdayWishMessage(contactName)
+
+    /**
+     * Pure-Kotlin evaluation of whether a contact's birthday wish should be auto-sent right now:
+     * - Today matches the contact's birthday (respecting Feb 29 -> Feb 28 in non-leap years)
+     * - Contact has a non-blank phone number
+     * - Wish has NOT already been sent in the current calendar year (prevents duplicates)
+     * - Current local time is at or after the contact's scheduled wish hour:minute
+     */
+    fun shouldAutoSendNow(
+        birthdayMonth: Int,
+        birthdayDay: Int,
+        phoneNumber: String?,
+        lastSentYear: Int,
+        scheduledHour: Int,
+        scheduledMinute: Int,
+        nowMillis: Long = System.currentTimeMillis(),
+        timeZone: TimeZone = TimeZone.getDefault(),
+    ): Boolean {
+        if (phoneNumber.isNullOrBlank()) return false
+        val cal = Calendar.getInstance(timeZone).apply { timeInMillis = nowMillis }
+        val year = cal.get(Calendar.YEAR)
+        val month = cal.get(Calendar.MONTH) + 1
+        val day = cal.get(Calendar.DAY_OF_MONTH)
+        if (lastSentYear >= year) return false
+        if (!isBirthdayOnDate(birthdayMonth, birthdayDay, month, day, year)) return false
+
+        val nowMinutes = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        val targetMinutes = scheduledHour.coerceIn(0, 23) * 60 + scheduledMinute.coerceIn(0, 59)
+        return nowMinutes >= targetMinutes
     }
 
     fun formatCountdownBadge(daysUntil: Int): String = when (daysUntil) {

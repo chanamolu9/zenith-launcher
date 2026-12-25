@@ -97,6 +97,7 @@ fun WeatherBackdrop(
     animate: Boolean,
     modifier: Modifier = Modifier,
     tilt: Offset = Offset.Zero,
+    tiltState: androidx.compose.runtime.State<Offset>? = null,
 ) {
     var timeSec by remember { mutableFloatStateOf(0f) }
 
@@ -193,8 +194,9 @@ fun WeatherBackdrop(
     val bottomColor by animateColorAsState(targetBottom, tween(900), label = "skyBottom")
 
     Canvas(modifier = modifier.fillMaxSize()) {
-        val px = tilt.x * 16.dp.toPx()
-        val py = tilt.y * 12.dp.toPx()
+        val liveTilt = tiltState?.value ?: tilt
+        val px = liveTilt.x * 16.dp.toPx()
+        val py = liveTilt.y * 12.dp.toPx()
 
         // 1. Atmospheric multi-stop sky gradient
         drawRect(
