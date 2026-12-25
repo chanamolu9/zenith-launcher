@@ -1,11 +1,11 @@
 {
   "versionCode": 24,
   "versionName": "2.10.0",
-  "apkUrl": "https://drive.usercontent.google.com/download?id=1gply0oEXh0fCd6HYjbV58FXliIW8qxtB&export=download&confirm=t",
-  "fallbackWebUrl": "https://drive.google.com/file/d/1gply0oEXh0fCd6HYjbV58FXliIW8qxtB/view",
-  "sha256": "cadec165621c0532814ebda9ecdfd52c335c5492f5d4938bc1125e7be3140ee2",
+  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v2.10.0/ZenithLauncher-v2.10.0.apk",
+  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v2.10.0",
+  "sha256": "b45fbabcd1277a94c9b4960997f7bb58c6e3311dfea95a5e6d85f80d7738f9e0",
   "fileSizeBytes": 18313068,
-  "publishedAt": "2026-12-25T13:09:25Z",
+  "publishedAt": "2026-12-25T13:13:46Z",
   "changelog": [
     "Automatic Birthday SMS engine at scheduled times (e.g. 12:00 AM / 9:00 AM) with multipart emoji support & carrier confirmation",
     "Zero-duplicate sent-year guard, same-day catch-up, saved custom messages per contact & multi-birthday switcher",
