@@ -90,7 +90,7 @@ fun LiquidGlassWeatherSheet(
             .padding(horizontal = 18.dp, vertical = 18.dp),
     ) {
         LiquidGlassSurface(
-            shape = RoundedCornerShape(30.dp),
+            shape = com.zenith.launcher.ui.theme.ZenithShapes.Dialog,
             prominence = LiquidGlassProminence.PROMINENT,
             enabled = liquidGlassEnabled,
             modifier = Modifier
@@ -197,7 +197,7 @@ fun LiquidGlassWeatherSheet(
                 if (!weatherState.hasLocationPermission) {
                     Spacer(modifier = Modifier.height(10.dp))
                     LiquidGlassSurface(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = com.zenith.launcher.ui.theme.ZenithShapes.CardCompact,
                         prominence = LiquidGlassProminence.SUBTLE,
                         tint = MaterialTheme.colorScheme.primary,
                         enabled = liquidGlassEnabled,
@@ -348,7 +348,7 @@ private fun WeatherStatChip(
     modifier: Modifier = Modifier,
 ) {
     LiquidGlassSurface(
-        shape = RoundedCornerShape(16.dp),
+        shape = com.zenith.launcher.ui.theme.ZenithShapes.CardCompact,
         prominence = LiquidGlassProminence.SUBTLE,
         enabled = liquidGlassEnabled,
         modifier = modifier,

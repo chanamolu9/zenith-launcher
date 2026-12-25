@@ -3,6 +3,7 @@ package com.zenith.launcher.ui.home
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -113,7 +114,11 @@ fun NowPlayingGlassPill(
         }
     }
 
-    val shape = RoundedCornerShape(if (expanded) 26.dp else 999.dp)
+    val shape = if (expanded) {
+        com.zenith.launcher.ui.theme.ZenithShapes.Section
+    } else {
+        com.zenith.launcher.ui.theme.ZenithShapes.Pill
+    }
     val interactionSource = remember { MutableInteractionSource() }
 
     LiquidGlassSurface(
@@ -124,9 +129,9 @@ fun NowPlayingGlassPill(
         modifier = modifier
             .fillMaxWidth()
             .animateContentSize(
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMedium,
+                animationSpec = tween(
+                    durationMillis = 190,
+                    easing = FastOutSlowInEasing,
                 ),
             )
             .clip(shape)
@@ -230,8 +235,10 @@ fun NowPlayingGlassPill(
             // Expanded Dynamic Pill Controls (scrubber + full transport + open app)
             AnimatedVisibility(
                 visible = expanded,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically(),
+                enter = fadeIn(animationSpec = tween(durationMillis = 150)) +
+                    expandVertically(animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing)),
+                exit = fadeOut(animationSpec = tween(durationMillis = 110)) +
+                    shrinkVertically(animationSpec = tween(durationMillis = 170, easing = FastOutSlowInEasing)),
             ) {
                 Column(
                     modifier = Modifier

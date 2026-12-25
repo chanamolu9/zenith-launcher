@@ -143,4 +143,63 @@ class AppUpdateEngineTest {
         // Graceful fallback if either side couldn't be queried
         assertTrue(AppUpdateEngine.hasMatchingSigningCertificate(emptySet(), setOf("b6e876a0")))
     }
+
+    @Test
+    fun `selectBestRelease falls back to GitHub release when manifest apkUrl is blank or older`() {
+        val manifestMissingUrl = AppUpdateRelease(
+            versionCode = 28,
+            versionName = "2.10.4",
+            releaseTitle = "Zenith 2.10.4",
+            publishedAt = "",
+            apkUrl = "",
+            fallbackWebUrl = "https://github.com/chanamolu9/zenith-launcher/releases/tag/v2.10.4",
+            releaseNotesUrl = "",
+            sha256 = "",
+            fileSizeBytes = 0L,
+            changelog = emptyList(),
+        )
+        val ghValid = manifestMissingUrl.copy(
+            versionCode = 0,
+            apkUrl = "https://github.com/chanamolu9/zenith-launcher/releases/download/v2.10.4/ZenithLauncher-v2.10.4.apk",
+        )
+        assertEquals(ghValid, AppUpdateEngine.selectBestRelease(manifestMissingUrl, ghValid))
+
+        val manifestValidOlder = manifestMissingUrl.copy(
+            versionCode = 27,
+            versionName = "2.10.3",
+            apkUrl = "https://example.com/v2.10.3.apk",
+            sha256 = "abc123",
+        )
+        assertEquals(ghValid, AppUpdateEngine.selectBestRelease(manifestValidOlder, ghValid))
+
+        val manifestValidSame = manifestMissingUrl.copy(
+            apkUrl = "https://example.com/v2.10.4.apk",
+            sha256 = "eeb04c5c",
+        )
+        assertEquals(manifestValidSame, AppUpdateEngine.selectBestRelease(manifestValidSame, ghValid))
+    }
+
+    @Test
+    fun `parses live v2_10_4 manifest format and detects upgrade from v2_9_2`() {
+        val liveJson = """
+            {
+              "versionCode": 28,
+              "versionName": "2.10.4",
+              "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v2.10.4/ZenithLauncher-v2.10.4.apk",
+              "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v2.10.4",
+              "sha256": "eeb04c5c3cc4bebf1c16758cb9413f802c441dfc8fd03380040d69cc43b942f7",
+              "fileSizeBytes": 18329452,
+              "publishedAt": "2026-12-25T13:59:05Z",
+              "changelog": [
+                "v2.10.4: Native 120Hz VSync lock, zero-judder sky cadence & eye-comfortable screen transitions"
+              ]
+            }
+        """.trimIndent()
+        val release = AppUpdateEngine.parseUpdateManifest(liveJson)
+        assertNotNull(release)
+        assertEquals(28, release!!.versionCode)
+        assertEquals("2.10.4", release.versionName)
+        assertTrue(AppUpdateEngine.isNewerVersion(22, "2.9.2", release.versionCode, release.versionName))
+        assertFalse(AppUpdateEngine.isNewerVersion(28, "2.10.4", release.versionCode, release.versionName))
+    }
 }

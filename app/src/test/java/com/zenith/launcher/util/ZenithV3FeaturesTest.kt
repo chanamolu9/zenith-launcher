@@ -11,6 +11,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
 import java.util.Calendar
 import java.util.TimeZone
 
@@ -138,6 +139,27 @@ class ZenithV3FeaturesTest {
                 explicitlyEmpty = true,
             )
         )
+    }
+
+    @Test
+    fun niagaraWaveFormsSmoothGaussianPeakAndAdaptsToKeyboardHeight() {
+        val centerScale = ZenithUxMath.prominentWaveScale(distance = 0f, isCenter = true)
+        val neighborScale = ZenithUxMath.prominentWaveScale(distance = 1f, isCenter = false)
+        assertTrue("Center letter should be prominently larger", centerScale > neighborScale && centerScale >= 2.0f)
+
+        val centerShift = ZenithUxMath.prominentWaveShiftPx(distance = 0f, maxShiftPx = 200f, isCenter = true)
+        val neighborShift = ZenithUxMath.prominentWaveShiftPx(distance = 1f, maxShiftPx = 200f, isCenter = false)
+        val farShift = ZenithUxMath.prominentWaveShiftPx(distance = 5f, maxShiftPx = 200f, isCenter = false)
+        // True Niagara arc: active letter peaks farthest left, neighbors taper smoothly back toward edge
+        assertTrue("Center shift ($centerShift) must peak farthest left than neighbor ($neighborShift)", abs(centerShift) > abs(neighborShift))
+        assertTrue("Wave should decay cleanly at distance", abs(farShift) < abs(neighborShift))
+
+        // Compact keyboard height scales font down and increases display stride so labels never collide
+        val normalFont = ZenithUxMath.niagaraLetterFontSp(availableHeightDp = 620f, sectionCount = 24)
+        val imeFont = ZenithUxMath.niagaraLetterFontSp(availableHeightDp = 220f, sectionCount = 24)
+        assertTrue("Keyboard font ($imeFont) should be smaller than normal ($normalFont)", imeFont < normalFont)
+        assertEquals(1, ZenithUxMath.niagaraDisplayStep(availableHeightDp = 620f, sectionCount = 24))
+        assertTrue(ZenithUxMath.niagaraDisplayStep(availableHeightDp = 220f, sectionCount = 24) >= 2)
     }
 
     @Test

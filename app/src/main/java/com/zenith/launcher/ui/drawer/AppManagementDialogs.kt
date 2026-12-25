@@ -42,6 +42,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -101,11 +102,11 @@ fun AppActionsBottomSheet(
     onUninstall: () -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
-    val shortcuts by produceState<List<AppRepository.AppShortcutItem>>(
-        initialValue = emptyList(),
-        key1 = app.componentKey,
-    ) {
-        value = loadAppShortcuts(app)
+    var shortcuts by remember(app.componentKey) {
+        androidx.compose.runtime.mutableStateOf<List<AppRepository.AppShortcutItem>>(emptyList())
+    }
+    androidx.compose.runtime.LaunchedEffect(app.componentKey) {
+        shortcuts = loadAppShortcuts(app)
     }
 
     val sheetDark = MaterialTheme.colorScheme.background.luminance() < 0.45f

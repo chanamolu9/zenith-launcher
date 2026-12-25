@@ -106,8 +106,8 @@ enum class SettingsSubmenu(
         iconColor = Color(0xFF10B981),
     ),
     GESTURES_CONTROLS(
-        title = "Gestures & Control Center",
-        keywords = "gestures swipe up down left right double tap lock screen control center app switcher haptics accessibility",
+        title = "Gestures & System",
+        keywords = "gestures swipe up down left right double tap lock screen notifications shade recents app switcher haptics accessibility",
         iconColor = Color(0xFF8B5CF6),
     ),
     NOTIFS_MEDIA_SEARCH(
@@ -152,23 +152,29 @@ internal fun SettingsGlassCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val dark = isSettingsDark()
-    val bg = if (dark) {
-        Color(0xFF0B1325).copy(alpha = if (sheer) 0.50f else 0.66f)
-    } else {
-        Color(0xFFFFFFFF).copy(alpha = if (sheer) 0.72f else 0.86f)
+    val bg = com.zenith.launcher.ui.theme.ZenithTokens.glassFill(
+        colorScheme = MaterialTheme.colorScheme,
+        isDark = dark,
+        alpha = if (sheer) 0.44f else 0.62f,
+    )
+    val sheenBrush = remember(dark, sheer) {
+        com.zenith.launcher.ui.theme.ZenithTokens.glassFrostSheenBrush(isDark = dark, sheer = sheer)
     }
-    val border = if (dark) Color.White.copy(alpha = 0.13f) else Color.Black.copy(alpha = 0.10f)
+    val rimBrush = remember(dark) {
+        com.zenith.launcher.ui.theme.ZenithTokens.glassRimBrush(isDark = dark)
+    }
 
     Surface(
-        shape = RoundedCornerShape(22.dp),
+        shape = com.zenith.launcher.ui.theme.ZenithShapes.Section,
         color = bg,
-        border = BorderStroke(1.dp, border),
+        border = BorderStroke(1.dp, rimBrush),
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .fillMaxWidth()
+                .background(sheenBrush)
                 .padding(horizontal = 15.dp, vertical = 14.dp),
             content = content,
         )
@@ -186,7 +192,7 @@ internal fun SettingsEmeraldCard(
     val border = ZenithEmeraldBorder.copy(alpha = if (dark) 0.55f else 0.45f)
 
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = com.zenith.launcher.ui.theme.ZenithShapes.CardCompact,
         color = bg,
         border = BorderStroke(1.dp, border),
         modifier = modifier
@@ -879,7 +885,7 @@ internal fun LookGlassWeatherSubmenu(
                 tier = "TIER 3 · REGULAR GLASS",
                 pct = "62%",
                 range = "54–68% scrim · Balanced frosted depth",
-                uses = "Control Center, Settings Hub, Submenus, Now Playing, Quick Notes",
+                uses = "Settings Hub, Submenus, Now Playing, Quick Notes",
                 accent = Color(0xFF818CF8),
             )
             SkyMatrixTierRow(
@@ -1171,21 +1177,9 @@ internal fun GesturesControlsSubmenu(
 ) {
     val settings = uiState.settings
 
-    // SYSTEM REPLACEMENT SWITCHES
+    // SYSTEM GESTURE SWITCHES
     SettingsGlassCard {
-        SettingsMicroHeader("System Replacement Switches")
-        SettingsInlineSwitchRow(
-            title = "Zenith Control Center",
-            subtitle = "Replace swipe-down on Home",
-            checked = settings.controlCenterEnabled,
-            onCheckedChange = viewModel::setControlCenterEnabled,
-        )
-        SettingsInlineSwitchRow(
-            title = "Custom App Switcher",
-            subtitle = "Recent cards + quick-jump dock",
-            checked = settings.customAppSwitcherEnabled,
-            onCheckedChange = viewModel::setCustomAppSwitcherEnabled,
-        )
+        SettingsMicroHeader("System Gesture Switches")
         SettingsInlineSwitchRow(
             title = "Gesture Haptics",
             subtitle = "Subtle tick when action arms",
@@ -1214,7 +1208,7 @@ internal fun GesturesControlsSubmenu(
             options = listOf(
                 GestureAction.APP_DRAWER to "Drawer",
                 GestureAction.SEARCH to "Search",
-                GestureAction.APP_SWITCHER to "Switcher",
+                GestureAction.APP_SWITCHER to "Recents",
             ),
             onSelect = viewModel::setSwipeUpAction,
             onMore = { onPickCustomGesture("Swipe Up Action", settings.swipeUpAction, viewModel::setSwipeUpAction) },
@@ -1223,9 +1217,9 @@ internal fun GesturesControlsSubmenu(
             title = "Swipe Down",
             current = settings.swipeDownAction,
             options = listOf(
-                GestureAction.CONTROL_CENTER to "Controls",
+                GestureAction.NOTIFICATIONS to "Shade",
                 GestureAction.SEARCH to "Search",
-                GestureAction.NOTIFICATIONS to "Notifs",
+                GestureAction.APP_DRAWER to "Drawer",
             ),
             onSelect = viewModel::setSwipeDownAction,
             onMore = { onPickCustomGesture("Swipe Down Action", settings.swipeDownAction, viewModel::setSwipeDownAction) },
@@ -1257,7 +1251,7 @@ internal fun GesturesControlsSubmenu(
             current = settings.doubleTapAction,
             options = listOf(
                 GestureAction.LOCK_SCREEN to "Lock",
-                GestureAction.CONTROL_CENTER to "Controls",
+                GestureAction.NOTIFICATIONS to "Shade",
                 GestureAction.NONE to "Off",
             ),
             onSelect = viewModel::setDoubleTapAction,

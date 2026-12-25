@@ -39,7 +39,9 @@ import androidx.compose.ui.unit.sp
 import com.zenith.launcher.model.ClockStyle
 import com.zenith.launcher.model.DeviceStatus
 import com.zenith.launcher.model.HomeAlignment
+import com.zenith.launcher.ui.components.reactiveGlassTouch
 import com.zenith.launcher.ui.components.springPressScale
+import com.zenith.launcher.ui.theme.ZenithShapes
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -81,14 +83,24 @@ fun ClockWidget(
     val dateStr = remember(date, dateFmt) { dateFmt.format(date) }
 
     val showWeatherPill = weatherMode != com.zenith.launcher.model.WeatherBackdropMode.OFF
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val clockInteraction = remember { MutableInteractionSource() }
     val clockModifier = Modifier
-        .springPressScale(clockInteraction, pressedScale = 0.97f)
+        .clip(RoundedCornerShape(14.dp))
+        .reactiveGlassTouch(
+            pressedScale = 0.95f,
+            glowColor = MaterialTheme.colorScheme.primary,
+            glowAlpha = 0.24f,
+        )
         .clickable(
             interactionSource = clockInteraction,
             indication = null,
-            onClick = onClockClick,
+            onClick = {
+                haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                onClockClick()
+            },
         )
+        .padding(horizontal = 6.dp, vertical = 3.dp)
 
     @Composable
     fun ClockDisplay(align: Alignment.Horizontal) {
@@ -235,14 +247,21 @@ fun ClockWidget(
                                 ),
                                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.78f),
                                 modifier = Modifier
-                                    .springPressScale(dateInteraction, pressedScale = 0.96f)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(ZenithShapes.Pill)
+                                    .reactiveGlassTouch(
+                                        pressedScale = 0.94f,
+                                        glowColor = MaterialTheme.colorScheme.primary,
+                                        glowAlpha = 0.22f,
+                                    )
                                     .clickable(
                                         interactionSource = dateInteraction,
                                         indication = null,
-                                        onClick = onDateClick,
+                                        onClick = {
+                                            haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                            onDateClick()
+                                        },
                                     )
-                                    .padding(vertical = 1.dp),
+                                    .padding(horizontal = 8.dp, vertical = 5.dp),
                             )
                         }
                         if (!activeFocusLabel.isNullOrBlank()) {
@@ -302,14 +321,21 @@ fun ClockWidget(
                             ),
                             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.78f),
                             modifier = Modifier
-                                .springPressScale(dateInteraction, pressedScale = 0.96f)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(ZenithShapes.Pill)
+                                .reactiveGlassTouch(
+                                    pressedScale = 0.94f,
+                                    glowColor = MaterialTheme.colorScheme.primary,
+                                    glowAlpha = 0.22f,
+                                )
                                 .clickable(
                                     interactionSource = dateInteraction,
                                     indication = null,
-                                    onClick = onDateClick,
+                                    onClick = {
+                                        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                        onDateClick()
+                                    },
                                 )
-                                .padding(vertical = 1.dp),
+                                .padding(horizontal = 8.dp, vertical = 5.dp),
                         )
                     }
 

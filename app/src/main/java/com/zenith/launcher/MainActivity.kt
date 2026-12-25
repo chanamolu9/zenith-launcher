@@ -922,7 +922,7 @@ private fun ZenithLauncherRoot(
                 )
             }
 
-            // Multi-Page Home Screen layer with spatial depth + App Switcher reactivity
+            // Multi-Page Home Screen layer with spatial depth
             val bannerUpdateRelease = when (val st = updateStatus) {
                 is com.zenith.launcher.data.AppUpdateStatus.Available ->
                     st.release.takeIf { it.versionName != dismissedUpdateVersion }
@@ -976,8 +976,8 @@ private fun ZenithLauncherRoot(
                     onVoiceSearchClick = onLaunchVoiceSearch,
                     onOpenSettings = { viewModel.openSettings() },
                     onOpenQuickNotes = viewModel::openQuickNotes,
-                    onOpenControlCenter = { viewModel.triggerGesture(GestureAction.CONTROL_CENTER) },
-                    onOpenAppSwitcher = { viewModel.triggerGesture(GestureAction.APP_SWITCHER) },
+                    onOpenControlCenter = { viewModel.triggerGesture(GestureAction.NOTIFICATIONS) },
+                    onOpenAppSwitcher = { viewModel.openSystemRecentsFallback() },
                     onToggleQuickNote = viewModel::toggleQuickNote,
                     onTriggerGesture = viewModel::triggerGesture,
                     onDragProgressChanged = { liveHomeDragProgress = it },
@@ -1096,57 +1096,7 @@ private fun ZenithLauncherRoot(
                     onOpenNotification = viewModel::openNotification,
                     onClearFocusMode = { viewModel.setActiveFocusMode(FocusMode.STANDARD) },
                     onOpenSettings = { viewModel.openSettings() },
-                    onOpenAppSwitcher = { viewModel.triggerGesture(GestureAction.APP_SWITCHER) },
-                    onDismiss = viewModel::openHome,
-                )
-            }
-
-            // Custom Liquid Glass Control Center overlay (Figma Frame 2)
-            AnimatedVisibility(
-                visible = uiState.activeOverlay == ActiveOverlay.CONTROL_CENTER,
-                enter = slideInVertically(animationSpec = overlaySlideSpec, initialOffsetY = { -it / 14 }) +
-                    fadeIn(animationSpec = overlayFadeSpec),
-                exit = slideOutVertically(animationSpec = overlaySlideSpec, targetOffsetY = { -it / 14 }) +
-                    fadeOut(animationSpec = overlayFadeSpec),
-            ) {
-                com.zenith.launcher.ui.home.ControlCenterOverlay(
-                    uiState = uiState,
-                    onSelectFocusMode = viewModel::setActiveFocusMode,
-                    onToggleSocialTimer = viewModel::setSocialTimerEnabled,
-                    onOpenMediaApp = viewModel::openMediaApp,
-                    onMediaPrevious = viewModel::mediaSkipPrevious,
-                    onMediaPlayPause = viewModel::mediaTogglePlayPause,
-                    onMediaNext = viewModel::mediaSkipNext,
-                    onRestartClick = viewModel::openPowerMenuNow,
-                    onLockClick = { viewModel.triggerGesture(GestureAction.LOCK_SCREEN) },
-                    onOpenSettings = { viewModel.openSettings() },
-                    onOpenNotificationAccess = viewModel::openNotificationListenerSettings,
-                    onOpenNotification = viewModel::openNotification,
-                    onDismissNotification = viewModel::dismissNotification,
-                    onClearAllNotifications = viewModel::clearAllNotifications,
-                    onDismiss = viewModel::openHome,
-                )
-            }
-
-            // Custom Liquid Glass App Switcher overlay (Figma Frame 3)
-            AnimatedVisibility(
-                visible = uiState.activeOverlay == ActiveOverlay.APP_SWITCHER,
-                enter = fadeIn(animationSpec = overlayFadeSpec) +
-                    scaleIn(animationSpec = overlayFadeSpec, initialScale = 0.96f),
-                exit = fadeOut(animationSpec = overlayFadeSpec) +
-                    scaleOut(animationSpec = overlayFadeSpec, targetScale = 0.96f),
-            ) {
-                com.zenith.launcher.ui.home.AppSwitcherOverlay(
-                    uiState = uiState,
-                    loadAppIcon = viewModel::loadAppIcon,
-                    loadAppShortcuts = viewModel::loadAppShortcuts,
-                    onAppClick = launchAppWithBiometricGate,
-                    onShortcutClick = viewModel::launchAppShortcut,
-                    onSplitClick = viewModel::openSystemRecentsFallback,
-                    onAppInfoClick = viewModel::openAppInfo,
-                    onCloseCard = { app -> viewModel.removeRecentApp(app.componentKey) },
-                    onClearAll = viewModel::clearRecentApps,
-                    onOpenSearch = { viewModel.openDrawer(focusSearch = true) },
+                    onOpenAppSwitcher = { viewModel.openSystemRecentsFallback() },
                     onDismiss = viewModel::openHome,
                 )
             }
@@ -1523,7 +1473,7 @@ private fun ZenithLauncherRoot(
         ) {
             Text(
                 text = "Zenith Launcher uses Android's optional AccessibilityService solely for features you turn on:\n\n" +
-                    "• Lock your screen, expand notifications, or open the App Switcher / Restart menu\n" +
+                    "• Lock your screen, expand notifications, or open Recents / Restart menu\n" +
                     "• Close timed Social Media apps when your session or daily limit expires\n" +
                     "• Opt-in Reply & Grammar Assistant: only when enabled by you and only inside your allow-listed messaging apps, reads visible chat lines & draft box in memory to check grammar and replace text on tap\n\n" +
                     "Zenith strictly blocks password fields, banking apps, and auth screens, and never saves or logs your conversations.",

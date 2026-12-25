@@ -115,13 +115,7 @@ class AppUpdateRepository(
     private fun selectNewestRelease(
         manifest: AppUpdateRelease?,
         github: AppUpdateRelease?,
-    ): AppUpdateRelease? {
-        val usableGithub = github?.takeIf { it.apkUrl.isNotBlank() }
-        if (manifest == null) return usableGithub ?: github
-        if (usableGithub == null) return manifest
-        val semVerCmp = AppUpdateEngine.compareSemVer(usableGithub.versionName, manifest.versionName)
-        return if (semVerCmp > 0) usableGithub else manifest
-    }
+    ): AppUpdateRelease? = AppUpdateEngine.selectBestRelease(manifest, github)
 
     suspend fun downloadUpdate(release: AppUpdateRelease): AppUpdateStatus = withContext(ioDispatcher) {
         if (release.apkUrl.isBlank()) {

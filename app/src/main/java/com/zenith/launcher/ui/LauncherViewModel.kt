@@ -205,7 +205,7 @@ class LauncherViewModel(
     private var cachedSearchableContacts: List<SpotlightContact> = emptyList()
     private var contactsSearchJob: Job? = null
     private var pendingBreathPauseBounds: android.graphics.Rect? = null
-    private var pendingBreathPauseHostView: android.view.View? = null
+    private var pendingBreathPauseHostViewRef: java.lang.ref.WeakReference<android.view.View>? = null
 
     val updateStatus: StateFlow<com.zenith.launcher.data.AppUpdateStatus> = appUpdateRepository.status
     private val _showUpdateDialog = MutableStateFlow(false)
@@ -601,13 +601,15 @@ class LauncherViewModel(
     fun openControlCenter() {
         selectedAppForSheet.value = null
         showWeatherSheet.value = false
-        activeOverlay.value = ActiveOverlay.CONTROL_CENTER
+        if (!ZenithAccessibilityService.expandNotifications()) {
+            _effects.tryEmit(LauncherEffect.PromptAccessibilityService)
+        }
     }
 
     fun openAppSwitcherOverlay() {
         selectedAppForSheet.value = null
         showWeatherSheet.value = false
-        activeOverlay.value = ActiveOverlay.APP_SWITCHER
+        openSystemRecentsFallback()
     }
 
     fun openSystemRecentsFallback() {
@@ -770,7 +772,7 @@ class LauncherViewModel(
             SocialMediaTimerEngine.isMonitoredApp(app.packageName, s.socialTimerPackages, s.socialTimerExplicitlyEmpty)
         ) {
             pendingBreathPauseBounds = sourceBounds
-            pendingBreathPauseHostView = hostView
+            pendingBreathPauseHostViewRef = hostView?.let { java.lang.ref.WeakReference(it) }
             pendingBreathPauseAppFlow.value = app
             return
         }
@@ -780,7 +782,7 @@ class LauncherViewModel(
     fun confirmBreathPauseLaunch() {
         val app = pendingBreathPauseAppFlow.value ?: return
         val bounds = pendingBreathPauseBounds
-        val host = pendingBreathPauseHostView
+        val host = pendingBreathPauseHostViewRef?.get()
         dismissBreathPause()
         launchAppImmediate(app, bounds, host)
     }
@@ -788,7 +790,7 @@ class LauncherViewModel(
     fun dismissBreathPause() {
         pendingBreathPauseAppFlow.value = null
         pendingBreathPauseBounds = null
-        pendingBreathPauseHostView = null
+        pendingBreathPauseHostViewRef = null
     }
 
     private fun launchAppImmediate(
@@ -905,18 +907,12 @@ class LauncherViewModel(
             GestureAction.APP_DRAWER -> openDrawer(focusSearch = uiState.value.settings.autoOpenKeyboardInDrawer)
             GestureAction.SEARCH -> openDrawer(focusSearch = true)
             GestureAction.CONTROL_CENTER -> {
-                if (uiState.value.settings.controlCenterEnabled) {
-                    openControlCenter()
-                } else if (!ZenithAccessibilityService.expandNotifications()) {
+                if (!ZenithAccessibilityService.expandNotifications()) {
                     _effects.tryEmit(LauncherEffect.PromptAccessibilityService)
                 }
             }
             GestureAction.APP_SWITCHER -> {
-                if (uiState.value.settings.customAppSwitcherEnabled) {
-                    openAppSwitcherOverlay()
-                } else if (!ZenithAccessibilityService.openRecents()) {
-                    _effects.tryEmit(LauncherEffect.PromptAccessibilityService)
-                }
+                openSystemRecentsFallback()
             }
             GestureAction.QUICK_NOTES -> openQuickNotes()
             GestureAction.FOCUS_MODE -> cycleFocusMode()
