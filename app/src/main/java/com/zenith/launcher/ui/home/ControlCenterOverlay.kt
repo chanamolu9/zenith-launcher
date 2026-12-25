@@ -55,7 +55,7 @@ import androidx.compose.material.icons.rounded.SignalCellularAlt
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.WifiTethering
@@ -85,8 +85,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zenith.launcher.model.FocusMode
+import com.zenith.launcher.service.ActiveNotificationItem
 import com.zenith.launcher.service.MediaPlaybackState
-import com.zenith.launcher.service.NotificationItem
 import com.zenith.launcher.ui.LauncherUiState
 import com.zenith.launcher.ui.components.LiquidGlassProminence
 import com.zenith.launcher.ui.components.LiquidGlassSurface
@@ -328,7 +328,7 @@ fun ControlCenterOverlay(
                                 },
                             )
                             ControlSliderRow(
-                                icon = Icons.Rounded.VolumeUp,
+                                icon = Icons.AutoMirrored.Rounded.VolumeUp,
                                 label = "Media Volume",
                                 value = volumeFraction,
                                 activeColor = VolumeSky,
@@ -840,7 +840,7 @@ private fun QuickActionTile(
 
 @Composable
 private fun ControlCenterNotificationsTab(
-    notifications: List<NotificationItem>,
+    notifications: List<ActiveNotificationItem>,
     isGranted: Boolean,
     glassEnabled: Boolean,
     onGrantAccess: () -> Unit,
@@ -1001,7 +1001,7 @@ private fun ControlCenterNotificationsTab(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = timeFmt.format(Date(item.postTimeMillis)),
+                                    text = timeFmt.format(Date(item.postTimeMs)),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color.White.copy(alpha = 0.52f),
                                 )

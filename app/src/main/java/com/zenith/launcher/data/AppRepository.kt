@@ -132,22 +132,32 @@ class AppRepository(
                 val rawBitmap = drawableToBitmap(drawable, sizePx = 144)
                 val w = rawBitmap.width
                 val h = rawBitmap.height
-                val pixels = IntArray(w * h)
-                rawBitmap.getPixels(pixels, 0, w, 0, 0, w, h)
-                val alphas = IntArray(pixels.size) { (pixels[it] ushr 24) and 0xFF }
+                // Downscale to 48x48 for contour analysis (9x fewer pixels -> cuts GC churn dramatically)
+                val sampleSize = 48
+                val sampleBitmap = Bitmap.createScaledBitmap(rawBitmap, sampleSize, sampleSize, false)
+                val samplePixels = IntArray(sampleSize * sampleSize)
+                sampleBitmap.getPixels(samplePixels, 0, sampleSize, 0, 0, sampleSize, sampleSize)
+                val alphas = IntArray(samplePixels.size) { (samplePixels[it] ushr 24) and 0xFF }
+                if (sampleBitmap !== rawBitmap) sampleBitmap.recycle()
 
-                val analysis = com.zenith.launcher.util.IconShapeAnalyzer.analyze(alphas, w, h)
-                val cropW = (analysis.cropRight - analysis.cropLeft).coerceAtLeast(1)
-                val cropH = (analysis.cropBottom - analysis.cropTop).coerceAtLeast(1)
+                val smallAnalysis = com.zenith.launcher.util.IconShapeAnalyzer.analyze(alphas, sampleSize, sampleSize)
+                val scaleX = w.toFloat() / sampleSize
+                val scaleY = h.toFloat() / sampleSize
+                val cropLeft = (smallAnalysis.cropLeft * scaleX).toInt().coerceIn(0, w - 1)
+                val cropTop = (smallAnalysis.cropTop * scaleY).toInt().coerceIn(0, h - 1)
+                val cropRight = (smallAnalysis.cropRight * scaleX).toInt().coerceIn(cropLeft + 1, w)
+                val cropBottom = (smallAnalysis.cropBottom * scaleY).toInt().coerceIn(cropTop + 1, h)
+                val cropW = (cropRight - cropLeft).coerceAtLeast(1)
+                val cropH = (cropBottom - cropTop).coerceAtLeast(1)
                 val cropped = if (cropW < w || cropH < h) {
-                    Bitmap.createBitmap(rawBitmap, analysis.cropLeft, analysis.cropTop, cropW, cropH)
+                    Bitmap.createBitmap(rawBitmap, cropLeft, cropTop, cropW, cropH)
                 } else {
                     rawBitmap
                 }
                 val loaded = com.zenith.launcher.util.LoadedAppIcon(
                     bitmap = cropped.asImageBitmap(),
-                    contour = analysis.contour,
-                    cornerRadiusFraction = analysis.cornerRadiusFraction,
+                    contour = smallAnalysis.contour,
+                    cornerRadiusFraction = smallAnalysis.cornerRadiusFraction,
                 )
                 iconCache.put(app.componentKey, loaded)
                 loaded
@@ -446,10 +456,14 @@ class AppRepository(
     }
 
     fun openPrivacyPolicy() {
-        val intent = Intent(
-            Intent.ACTION_VIEW,
-            Uri.parse("https://github.com/chanamolu9/zenith-launcher/blob/main/PRIVACY.md"),
-        ).apply {
+        openUrl("https://github.com/chanamolu9/zenith-launcher/blob/main/PRIVACY.md")
+    }
+
+    fun openUrl(url: String) {
+        val uri = Uri.parse(url.trim())
+        val scheme = uri.scheme?.lowercase()
+        if (scheme != "https" && scheme != "http") return
+        val intent = Intent(Intent.ACTION_VIEW, uri).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         startActivitySafely(intent)

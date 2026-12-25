@@ -24,6 +24,7 @@ import com.zenith.launcher.model.ResolvedFolder
 import com.zenith.launcher.model.ThemeMode
 import com.zenith.launcher.model.WeatherBackdropMode
 import com.zenith.launcher.model.WeatherState
+import com.zenith.launcher.service.ActiveNotificationItem
 import com.zenith.launcher.service.MediaPlaybackState
 import com.zenith.launcher.service.NotificationPreview
 import com.zenith.launcher.service.ZenithAccessibilityService
@@ -77,7 +78,7 @@ data class LauncherUiState(
     val focusHiddenCount: Int = 0,
     val unreadCounts: Map<String, Int> = emptyMap(),
     val notificationPreviews: Map<String, NotificationPreview> = emptyMap(),
-    val activeNotifications: List<com.zenith.launcher.service.NotificationItem> = emptyList(),
+    val activeNotifications: List<ActiveNotificationItem> = emptyList(),
     val nowPlaying: MediaPlaybackState? = null,
     val isNotificationAccessGranted: Boolean = false,
     val contactBirthdays: List<com.zenith.launcher.util.ContactBirthday> = emptyList(),
@@ -88,6 +89,7 @@ data class LauncherUiState(
     val searchQuery: String = "",
     val activeOverlay: ActiveOverlay = ActiveOverlay.HOME,
     val showWeatherSheet: Boolean = false,
+    val showChargingPreview: Boolean = false,
     val focusSearchOnDrawerOpen: Boolean = false,
     val selectedAppForSheet: AppInfo? = null,
     val renameDialogApp: AppInfo? = null,
@@ -118,6 +120,7 @@ class LauncherViewModel(
     private val searchQuery = MutableStateFlow("")
     private val activeOverlay = MutableStateFlow(ActiveOverlay.HOME)
     private val showWeatherSheet = MutableStateFlow(false)
+    private val showChargingPreview = MutableStateFlow(false)
     private val focusSearchOnDrawerOpen = MutableStateFlow(false)
     private val selectedAppForSheet = MutableStateFlow<AppInfo?>(null)
     private val renameDialogApp = MutableStateFlow<AppInfo?>(null)
@@ -163,11 +166,21 @@ class LauncherViewModel(
     private val liveSignalsState = combine(
         ZenithNotificationListenerService.unreadCounts,
         ZenithNotificationListenerService.latestPreviews,
-        ZenithNotificationListenerService.activeItems,
+        ZenithNotificationListenerService.activeNotificationsList,
         ZenithNotificationListenerService.nowPlaying,
         ZenithNotificationListenerService.isConnected,
-    ) { counts, previews, items, media, connected ->
-        LiveSignalsSnapshot(counts, previews, items, media, connected)
+    ) { counts, previews, activeList, media, connected ->
+        LiveSignalsSnapshot(counts, previews, activeList, media, connected)
+    }
+
+    // Memoized projection flow: battery %, time ticks, and incoming notifications NEVER
+    // trigger an expensive full-app re-sort or folder rebuild!
+    private val projectedFlow = combine(
+        rawApps,
+        settingsRepository.settingsFlow,
+        searchQuery,
+    ) { apps, settings, query ->
+        Triple(settings, query, LauncherStateProjector.project(apps, settings, query))
     }
 
     private val birthdayState = combine(
@@ -184,19 +197,16 @@ class LauncherViewModel(
         weatherRepository.weatherState,
         folderDialogState,
         liveSignalsState,
-        birthdayState,
-    ) { status, weather, folderDlg, signals, birthdays ->
-        EnvSnapshot(status, weather, folderDlg, signals, birthdays)
+        combine(birthdayState, showChargingPreview) { birthdays, chargingPreview -> birthdays to chargingPreview },
+    ) { status, weather, folderDlg, signals, (birthdays, chargingPreview) ->
+        EnvSnapshot(status, weather, folderDlg, signals, birthdays, chargingPreview)
     }
 
     val uiState: StateFlow<LauncherUiState> = combine(
-        rawApps,
-        settingsRepository.settingsFlow,
+        projectedFlow,
         envState,
-        searchQuery,
         navState,
-    ) { apps, settings, env, query, nav ->
-        val projected = LauncherStateProjector.project(apps, settings, query)
+    ) { (settings, query, projected), env, nav ->
         val spotlight = SpotlightEngine.evaluate(query)
         val folderDlg = env.folderDlg
 
@@ -247,7 +257,7 @@ class LauncherViewModel(
             focusHiddenCount = projected.focusHiddenCount,
             unreadCounts = if (settings.showNotificationDots) env.signals.unreadCounts else emptyMap(),
             notificationPreviews = if (settings.showNotificationPreviews) env.signals.previews else emptyMap(),
-            activeNotifications = env.signals.activeItems,
+            activeNotifications = env.signals.activeList,
             nowPlaying = if (settings.showNowPlayingPill) env.signals.nowPlaying else null,
             isNotificationAccessGranted = env.signals.isConnected,
             contactBirthdays = enrichedBirthdays,
@@ -262,6 +272,7 @@ class LauncherViewModel(
             searchQuery = query,
             activeOverlay = nav.activeOverlay,
             showWeatherSheet = folderDlg.showWeatherSheet,
+            showChargingPreview = env.showChargingPreview,
             focusSearchOnDrawerOpen = nav.focusSearchOnDrawerOpen,
             selectedAppForSheet = refreshedSheetApp,
             renameDialogApp = refreshedRenameApp,
@@ -301,6 +312,14 @@ class LauncherViewModel(
 
     fun closeWeatherSheet() {
         showWeatherSheet.value = false
+    }
+
+    fun openChargingPreview() {
+        showChargingPreview.value = true
+    }
+
+    fun closeChargingPreview() {
+        showChargingPreview.value = false
     }
 
     fun refreshApps() {
@@ -691,6 +710,7 @@ class LauncherViewModel(
 
     fun moveAppToFolder(app: AppInfo, folder: ResolvedFolder) {
         folderPickerApp.value = null
+        selectedAppForSheet.value = null
         viewModelScope.launch {
             settingsRepository.moveAppToFolder(app.componentKey, folder.id)
             _effects.tryEmit(LauncherEffect.ShowMessage("Moved ${app.displayLabel} to ${folder.name}"))
@@ -1142,7 +1162,7 @@ class LauncherViewModel(
     private data class LiveSignalsSnapshot(
         val unreadCounts: Map<String, Int>,
         val previews: Map<String, NotificationPreview>,
-        val activeItems: List<com.zenith.launcher.service.NotificationItem>,
+        val activeList: List<ActiveNotificationItem>,
         val nowPlaying: MediaPlaybackState?,
         val isConnected: Boolean,
     )
@@ -1160,6 +1180,7 @@ class LauncherViewModel(
         val folderDlg: FolderDialogSnapshot,
         val signals: LiveSignalsSnapshot,
         val birthdays: BirthdaySnapshot,
+        val showChargingPreview: Boolean,
     )
 
     class Factory(

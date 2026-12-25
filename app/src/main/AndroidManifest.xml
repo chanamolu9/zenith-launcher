@@ -69,6 +69,20 @@
             </intent-filter>
         </service>
 
+        <service
+            android:name=".service.ZenithChargingDreamService"
+            android:exported="true"
+            android:label="Zenith StandBy"
+            android:permission="android.permission.BIND_DREAM_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.dreams.DreamService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.dream"
+                android:resource="@xml/dream_info" />
+        </service>
+
         <receiver
             android:name=".service.ScheduledRebootReceiver"
             android:exported="false">

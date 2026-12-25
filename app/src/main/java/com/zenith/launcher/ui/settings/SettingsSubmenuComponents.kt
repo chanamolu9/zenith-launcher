@@ -697,6 +697,38 @@ internal fun LookGlassWeatherSubmenu(
         }
     }
 
+    // OLED CHARGING STANDBY (Preserves collaborator v2.8.0 ZenithChargingDreamService)
+    val standByContext = androidx.compose.ui.platform.LocalContext.current
+    SettingsGlassCard(sheer = true) {
+        SettingsMicroHeader("OLED Charging StandBy")
+        Text(
+            text = "Burn-in-safe Always-On charging clock with battery arc, live weather, and Now Playing.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            SettingsPillChip(
+                label = "Preview StandBy",
+                selected = true,
+                onClick = viewModel::openChargingPreview,
+                modifier = Modifier.weight(1f),
+            )
+            SettingsPillChip(
+                label = "Screen Saver Setup",
+                selected = false,
+                onClick = {
+                    runCatching {
+                        standByContext.startActivity(
+                            android.content.Intent(android.provider.Settings.ACTION_DREAM_SETTINGS)
+                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }
+                },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+
     // FRAME 12: LIQUID GLASS SKY MATRIX REFERENCE CARD (Expandable)
     SettingsGlassCard(sheer = true) {
         Row(

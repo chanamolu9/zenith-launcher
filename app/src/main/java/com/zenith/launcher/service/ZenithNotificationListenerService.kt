@@ -1,15 +1,21 @@
 package com.zenith.launcher.service
 
 import android.app.Notification
+import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
+import android.graphics.Bitmap
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import com.zenith.launcher.util.ZenithUxMath
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,12 +29,12 @@ data class NotificationPreview(
 )
 
 @Immutable
-data class NotificationItem(
+data class ActiveNotificationItem(
     val key: String,
     val packageName: String,
     val title: String,
     val text: String,
-    val postTimeMillis: Long,
+    val postTimeMs: Long,
 )
 
 @Immutable
@@ -37,14 +43,17 @@ data class MediaPlaybackState(
     val title: String,
     val artist: String,
     val isPlaying: Boolean,
+    val albumArt: ImageBitmap? = null,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val positionUpdatedAtMs: Long = 0L,
 )
 
 /**
  * Optional, privacy-first on-device NotificationListenerService powering:
- * 1. Subtle unread notification dots on Home & Folder icons
- * 2. Latest notification preview inside an app's long-press sheet
- * 3. Live notification list in Control Center & Recent App Switcher cards
- * 4. Live "Now Playing" Liquid Glass media controller pill & Control Center card
+ * 1. Subtle unread notification dots on Home, Drawer & Folder icons
+ * 2. Latest notification preview & inline Notification Inbox (Open / Dismiss / Clear All)
+ * 3. Reliable live "Now Playing" pill with album art, progress & multi-session switching
  *
  * All data stays strictly in volatile RAM and is never stored or transmitted.
  */
@@ -52,10 +61,17 @@ class ZenithNotificationListenerService : NotificationListenerService() {
 
     private var mediaSessionManager: MediaSessionManager? = null
     private var activeController: MediaController? = null
+    private val pendingIntents = linkedMapOf<String, PendingIntent>()
 
     private val controllerCallback = object : MediaController.Callback() {
         override fun onPlaybackStateChanged(state: PlaybackState?) {
-            publishMediaState(activeController)
+            val st = state?.state
+            // If current player paused or stopped, check if another session started playing!
+            if (st == PlaybackState.STATE_STOPPED || st == PlaybackState.STATE_NONE || st == PlaybackState.STATE_PAUSED) {
+                refreshMediaSessions()
+            } else {
+                publishMediaState(activeController)
+            }
         }
 
         override fun onMetadataChanged(metadata: MediaMetadata?) {
@@ -101,12 +117,12 @@ class ZenithNotificationListenerService : NotificationListenerService() {
         val active = runCatching { activeNotifications }.getOrNull().orEmpty()
         val counts = linkedMapOf<String, Int>()
         val previews = linkedMapOf<String, NotificationPreview>()
-        val items = mutableListOf<NotificationItem>()
+        val items = mutableListOf<ActiveNotificationItem>()
+        pendingIntents.clear()
 
-        for (sbn in active.sortedByDescending { it.postTime }) {
+        for (sbn in active) {
             if (sbn.packageName == packageName) continue
             val notif = sbn.notification ?: continue
-            // Skip ongoing/foreground service notifications and summary group headers
             val isOngoing = (notif.flags and Notification.FLAG_ONGOING_EVENT) != 0 ||
                 (notif.flags and Notification.FLAG_FOREGROUND_SERVICE) != 0
             val isGroupSummary = (notif.flags and Notification.FLAG_GROUP_SUMMARY) != 0
@@ -120,13 +136,6 @@ class ZenithNotificationListenerService : NotificationListenerService() {
             val title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
             val text = extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
             if (title.isNotEmpty() || text.isNotEmpty()) {
-                items += NotificationItem(
-                    key = sbn.key,
-                    packageName = pkg,
-                    title = title,
-                    text = text,
-                    postTimeMillis = sbn.postTime,
-                )
                 val existing = previews[pkg]
                 if (existing == null) {
                     previews[pkg] = NotificationPreview(
@@ -138,12 +147,21 @@ class ZenithNotificationListenerService : NotificationListenerService() {
                 } else {
                     previews[pkg] = existing.copy(count = nextCount)
                 }
+                items += ActiveNotificationItem(
+                    key = sbn.key,
+                    packageName = pkg,
+                    title = title,
+                    text = text,
+                    postTimeMs = sbn.postTime,
+                )
+                notif.contentIntent?.let { pi -> pendingIntents[sbn.key] = pi }
             }
         }
 
+        items.sortByDescending { it.postTimeMs }
         _unreadCounts.value = counts
         _latestPreviews.value = previews
-        _activeItems.value = items
+        _activeNotificationsList.value = items
     }
 
     private fun startMediaSessionTracking() {
@@ -166,15 +184,20 @@ class ZenithNotificationListenerService : NotificationListenerService() {
     }
 
     private fun bindBestController(controllers: List<MediaController>) {
+        val chosen = controllers.firstOrNull { ctrl ->
+            val st = ctrl.playbackState?.state
+            st == PlaybackState.STATE_PLAYING || st == PlaybackState.STATE_BUFFERING
+        } ?: controllers.firstOrNull { ctrl ->
+            ctrl.playbackState?.state == PlaybackState.STATE_PAUSED
+        }
+
+        if (chosen?.sessionToken == activeController?.sessionToken) {
+            publishMediaState(chosen)
+            return
+        }
+
         activeController?.unregisterCallback(controllerCallback)
         activeController = null
-
-        val chosen = controllers.firstOrNull { ctrl ->
-            ctrl.playbackState?.state == PlaybackState.STATE_PLAYING
-        } ?: controllers.firstOrNull { ctrl ->
-            val st = ctrl.playbackState?.state
-            st == PlaybackState.STATE_PAUSED || st == PlaybackState.STATE_BUFFERING
-        }
 
         if (chosen != null) {
             activeController = chosen
@@ -190,7 +213,8 @@ class ZenithNotificationListenerService : NotificationListenerService() {
             _nowPlaying.value = null
             return
         }
-        val state = controller.playbackState?.state
+        val playbackState = controller.playbackState
+        val state = playbackState?.state
         val isActive = state == PlaybackState.STATE_PLAYING ||
             state == PlaybackState.STATE_PAUSED ||
             state == PlaybackState.STATE_BUFFERING
@@ -199,19 +223,43 @@ class ZenithNotificationListenerService : NotificationListenerService() {
             return
         }
         val meta = controller.metadata
-        val title = meta?.getString(MediaMetadata.METADATA_KEY_TITLE)?.trim().orEmpty()
+        val title = ZenithUxMath.resolveMediaTitle(
+            title = meta?.getString(MediaMetadata.METADATA_KEY_TITLE),
+            displayTitle = meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE),
+            packageName = controller.packageName,
+        )
         val artist = meta?.getString(MediaMetadata.METADATA_KEY_ARTIST)?.trim()
             ?: meta?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)?.trim()
+            ?: meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)?.trim()
             ?: ""
-        if (title.isEmpty()) {
-            _nowPlaying.value = null
-            return
+
+        val rawArt = meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+            ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+        val scaledArt = rawArt?.let { bmp ->
+            runCatching {
+                val target = 96
+                if (bmp.width > target || bmp.height > target) {
+                    Bitmap.createScaledBitmap(bmp, target, target, true).asImageBitmap()
+                } else {
+                    bmp.asImageBitmap()
+                }
+            }.getOrNull()
         }
+
+        val durationMs = (meta?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L).coerceAtLeast(0L)
+        val positionMs = (playbackState?.position ?: 0L).coerceAtLeast(0L)
+        val updatedAtMs = playbackState?.lastPositionUpdateTime?.takeIf { it > 0L }
+            ?: SystemClock.elapsedRealtime()
+
         _nowPlaying.value = MediaPlaybackState(
             packageName = controller.packageName.orEmpty(),
             title = title,
             artist = artist,
             isPlaying = state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_BUFFERING,
+            albumArt = scaledArt,
+            positionMs = positionMs,
+            durationMs = durationMs,
+            positionUpdatedAtMs = updatedAtMs,
         )
     }
 
@@ -220,11 +268,12 @@ class ZenithNotificationListenerService : NotificationListenerService() {
         activeController = null
         runCatching { mediaSessionManager?.removeOnActiveSessionsChangedListener(sessionsListener) }
         mediaSessionManager = null
+        pendingIntents.clear()
         if (instance === this) instance = null
         _isConnected.value = false
         _unreadCounts.value = emptyMap()
         _latestPreviews.value = emptyMap()
-        _activeItems.value = emptyList()
+        _activeNotificationsList.value = emptyList()
         _nowPlaying.value = null
     }
 
@@ -241,23 +290,16 @@ class ZenithNotificationListenerService : NotificationListenerService() {
         private val _latestPreviews = MutableStateFlow<Map<String, NotificationPreview>>(emptyMap())
         val latestPreviews: StateFlow<Map<String, NotificationPreview>> = _latestPreviews.asStateFlow()
 
-        private val _activeItems = MutableStateFlow<List<NotificationItem>>(emptyList())
-        val activeItems: StateFlow<List<NotificationItem>> = _activeItems.asStateFlow()
+        private val _activeNotificationsList = MutableStateFlow<List<ActiveNotificationItem>>(emptyList())
+        val activeNotificationsList: StateFlow<List<ActiveNotificationItem>> = _activeNotificationsList.asStateFlow()
 
         private val _nowPlaying = MutableStateFlow<MediaPlaybackState?>(null)
         val nowPlaying: StateFlow<MediaPlaybackState?> = _nowPlaying.asStateFlow()
 
-        fun dismissNotification(key: String) {
-            runCatching { instance?.cancelNotification(key) }
-        }
-
-        fun clearAllNotifications() {
-            runCatching { instance?.cancelAllNotifications() }
-        }
-
         fun togglePlayPause() {
             val ctrl = instance?.activeController ?: return
-            val isPlaying = ctrl.playbackState?.state == PlaybackState.STATE_PLAYING
+            val st = ctrl.playbackState?.state
+            val isPlaying = st == PlaybackState.STATE_PLAYING || st == PlaybackState.STATE_BUFFERING
             runCatching {
                 if (isPlaying) ctrl.transportControls.pause() else ctrl.transportControls.play()
             }
@@ -269,6 +311,26 @@ class ZenithNotificationListenerService : NotificationListenerService() {
 
         fun skipPrevious() {
             runCatching { instance?.activeController?.transportControls?.skipToPrevious() }
+        }
+
+        fun seekTo(positionMs: Long) {
+            runCatching { instance?.activeController?.transportControls?.seekTo(positionMs.coerceAtLeast(0L)) }
+        }
+
+        fun dismissNotification(key: String) {
+            runCatching { instance?.cancelNotification(key) }
+        }
+
+        fun openNotification(key: String): Boolean {
+            val pi = instance?.pendingIntents?.get(key) ?: return false
+            return runCatching {
+                pi.send()
+                true
+            }.getOrDefault(false)
+        }
+
+        fun clearAllNotifications() {
+            runCatching { instance?.cancelAllNotifications() }
         }
     }
 }

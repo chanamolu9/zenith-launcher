@@ -46,7 +46,7 @@ import androidx.compose.ui.unit.sp
 import com.zenith.launcher.data.AppRepository
 import com.zenith.launcher.model.AppInfo
 import com.zenith.launcher.model.GlassIconStyle
-import com.zenith.launcher.service.NotificationItem
+import com.zenith.launcher.service.ActiveNotificationItem
 import com.zenith.launcher.ui.LauncherUiState
 import com.zenith.launcher.ui.components.AppIconView
 import com.zenith.launcher.ui.components.LiquidGlassProminence
@@ -347,7 +347,7 @@ fun AppSwitcherOverlay(
 private fun RecentAppCarouselCard(
     app: AppInfo,
     unreadCount: Int,
-    notifications: List<NotificationItem>,
+    notifications: List<ActiveNotificationItem>,
     glassEnabled: Boolean,
     glassIconStyle: GlassIconStyle,
     loadAppIcon: suspend (AppInfo) -> LoadedAppIcon?,
@@ -460,7 +460,7 @@ private fun RecentAppCarouselCard(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = timeFmt.format(Date(notif.postTimeMillis)),
+                                        text = timeFmt.format(Date(notif.postTimeMs)),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color.White.copy(alpha = 0.50f),
                                     )

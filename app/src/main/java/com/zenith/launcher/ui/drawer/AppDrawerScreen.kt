@@ -47,6 +47,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.ViewCarousel
@@ -88,12 +89,15 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zenith.launcher.model.AppInfo
+import com.zenith.launcher.service.ZenithNotificationListenerService
 import com.zenith.launcher.ui.LauncherUiState
 import com.zenith.launcher.ui.components.AppIconView
+import com.zenith.launcher.ui.components.reactiveGlassTouch
 import com.zenith.launcher.ui.components.springPressScale
 import com.zenith.launcher.ui.components.toAndroidRect
 import com.zenith.launcher.util.FuzzyMatchResult
 import com.zenith.launcher.util.FuzzyMatcher
+import com.zenith.launcher.util.ZenithUxMath
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.exp
@@ -128,14 +132,17 @@ fun AppDrawerScreen(
     var scrubbingIndex by remember { mutableIntStateOf(-1) }
     var scrubbingLetter by remember { mutableStateOf<Char?>(null) }
     var headerDragY by remember { mutableFloatStateOf(0f) }
+    var showNotifInbox by remember { mutableStateOf(false) }
 
+    val showNotifPill = uiState.searchQuery.isBlank() && uiState.activeNotifications.isNotEmpty()
     val showFocusBanner = uiState.searchQuery.isBlank() &&
         uiState.settings.activeFocusMode != com.zenith.launcher.model.FocusMode.STANDARD
     val showRecentsStrip = uiState.searchQuery.isBlank() &&
         uiState.settings.showRecentAppsInDrawer &&
         uiState.recentApps.isNotEmpty()
     val showSpotlightCard = uiState.spotlightAnswer != null
-    val headerItemsOffset = (if (showFocusBanner) 1 else 0) +
+    val headerItemsOffset = (if (showNotifPill) 1 else 0) +
+        (if (showFocusBanner) 1 else 0) +
         (if (showRecentsStrip) 1 else 0) +
         (if (showSpotlightCard) 1 else 0)
 
@@ -239,6 +246,52 @@ fun AppDrawerScreen(
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                             modifier = Modifier.fillMaxSize(),
                         ) {
+                            if (showNotifPill) {
+                                item(key = "notif_inbox_pill") {
+                                    com.zenith.launcher.ui.components.LiquidGlassSurface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        prominence = com.zenith.launcher.ui.components.LiquidGlassProminence.SUBTLE,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        enabled = uiState.settings.liquidGlassEnabled,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(bottom = 10.dp)
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .reactiveGlassTouch(pressedScale = 0.97f, glowColor = MaterialTheme.colorScheme.primary)
+                                            .clickable { showNotifInbox = true },
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.NotificationsActive,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text(
+                                                    text = "${uiState.activeNotifications.size} unread notification${if (uiState.activeNotifications.size == 1) "" else "s"}",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.94f),
+                                                )
+                                            }
+                                            Text(
+                                                text = "View ›",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
                             if (showFocusBanner) {
                                 item(key = "focus_banner") {
                                     com.zenith.launcher.ui.components.LiquidGlassSurface(
@@ -350,6 +403,7 @@ fun AppDrawerScreen(
                                         showIcon = uiState.settings.showDrawerIcons,
                                         liquidGlassEnabled = uiState.settings.liquidGlassEnabled,
                                         labelFontSize = uiState.settings.appLabelFontSize,
+                                        unreadCount = uiState.unreadCounts[match.app.packageName] ?: 0,
                                         loadAppIcon = loadAppIcon,
                                         onClick = { bounds ->
                                             keyboardController?.hide()
@@ -440,6 +494,16 @@ fun AppDrawerScreen(
                 }
             }
         }
+    }
+
+    if (showNotifInbox) {
+        NotificationInboxSheet(
+            notifications = uiState.activeNotifications,
+            onOpen = { item -> ZenithNotificationListenerService.openNotification(item.key) },
+            onDismissItem = { key -> ZenithNotificationListenerService.dismissNotification(key) },
+            onClearAll = { ZenithNotificationListenerService.clearAllNotifications() },
+            onDismissSheet = { showNotifInbox = false },
+        )
     }
 }
 
@@ -650,6 +714,7 @@ private fun DrawerAppRow(
     showIcon: Boolean,
     liquidGlassEnabled: Boolean,
     labelFontSize: com.zenith.launcher.model.AppLabelFontSize,
+    unreadCount: Int = 0,
     loadAppIcon: suspend (AppInfo) -> com.zenith.launcher.util.LoadedAppIcon?,
     onClick: (Rect?) -> Unit,
     onLongClick: () -> Unit,
@@ -740,6 +805,24 @@ private fun DrawerAppRow(
             }
         }
 
+        if (unreadCount > 0) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .padding(end = 8.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.22f))
+                    .padding(horizontal = 7.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    text = unreadCount.toString(),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+
         if (app.isFavorite) {
             Icon(
                 imageVector = Icons.Rounded.PushPin,
@@ -797,11 +880,15 @@ private fun WaveAlphabetScroller(
     ) {
         sections.forEachIndexed { idx, letter ->
             val distance = if (activeIndex >= 0) abs(idx - activeIndex).toFloat() else 99f
-            // Smooth Gaussian Niagara-style magnification wave
-            val wave = if (activeIndex >= 0) exp(-(distance * distance) / 3.5f) else 0f
+            val isActive = idx == activeIndex
+            // Prominent Niagara-style wave: keep active letter centered & bold while sweeping
+            // neighboring letters dramatically further outward so the wave silhouette pops!
+            val targetScale = if (activeIndex >= 0) ZenithUxMath.prominentWaveScale(distance, isActive) else 1f
+            val targetShiftX = if (activeIndex >= 0) ZenithUxMath.prominentWaveShiftPx(distance, maxShiftPx = 112f, isCenter = isActive) else 0f
+            val wave = if (activeIndex >= 0) ZenithUxMath.prominentWaveFactor(distance) else 0f
 
             val animatedScale by animateFloatAsState(
-                targetValue = 1f + wave * 0.55f,
+                targetValue = targetScale,
                 animationSpec = spring(
                     dampingRatio = Spring.DampingRatioMediumBouncy,
                     stiffness = Spring.StiffnessMedium,
@@ -809,7 +896,7 @@ private fun WaveAlphabetScroller(
                 label = "waveScale_$idx",
             )
             val animatedShiftX by animateFloatAsState(
-                targetValue = -wave * 24f,
+                targetValue = targetShiftX,
                 animationSpec = spring(
                     dampingRatio = Spring.DampingRatioMediumBouncy,
                     stiffness = Spring.StiffnessMedium,
@@ -817,15 +904,14 @@ private fun WaveAlphabetScroller(
                 label = "waveShift_$idx",
             )
 
-            val isActive = idx == activeIndex
             Text(
                 text = letter.toString(),
-                fontSize = 10.5.sp,
+                fontSize = 11.5.sp,
                 fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
                 color = if (isActive) {
                     MaterialTheme.colorScheme.primary
                 } else {
-                    MaterialTheme.colorScheme.onBackground.copy(alpha = 0.42f + wave * 0.48f)
+                    MaterialTheme.colorScheme.onBackground.copy(alpha = 0.48f + wave * 0.48f)
                 },
                 modifier = Modifier.graphicsLayer {
                     scaleX = animatedScale

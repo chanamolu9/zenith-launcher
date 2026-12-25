@@ -1,5 +1,8 @@
 package com.zenith.launcher.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -28,21 +31,26 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.launch
 
 /**
  * Cohesive Liquid Glass submenu & dialog shell replacing stock Android AlertDialogs
  * across Zenith (Create Folder, Move to Folder, Rename, Pickers, and Disclosures).
+ * Features a smooth spring scale+fade reveal and reactive touch pills.
  */
 @Composable
 fun LiquidGlassDialog(
@@ -55,6 +63,30 @@ fun LiquidGlassDialog(
     actions: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val enterScale = remember { Animatable(0.90f) }
+    val enterAlpha = remember { Animatable(0f) }
+
+    LaunchedEffect(Unit) {
+        launch {
+            enterScale.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMedium,
+                ),
+            )
+        }
+        launch {
+            enterAlpha.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMedium,
+                ),
+            )
+        }
+    }
+
     Dialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -63,7 +95,12 @@ fun LiquidGlassDialog(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 24.dp),
+                .padding(horizontal = 20.dp, vertical = 24.dp)
+                .graphicsLayer {
+                    scaleX = enterScale.value
+                    scaleY = enterScale.value
+                    alpha = enterAlpha.value
+                },
         ) {
             LiquidGlassSurface(
                 shape = RoundedCornerShape(28.dp),
@@ -123,7 +160,10 @@ fun LiquidGlassDialog(
 
                         IconButton(
                             onClick = onDismissRequest,
-                            modifier = Modifier.size(34.dp),
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .reactiveGlassTouch(pressedScale = 0.88f),
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
@@ -160,7 +200,7 @@ fun LiquidGlassDialog(
 }
 
 /**
- * Tactile Liquid Glass pill button for submenu/dialog footers.
+ * Tactile Liquid Glass pill button for submenu/dialog footers with finger-tracking glow.
  */
 @Composable
 fun LiquidGlassDialogButton(
@@ -171,6 +211,7 @@ fun LiquidGlassDialogButton(
     destructive: Boolean = false,
     enabled: Boolean = true,
 ) {
+    val haptics = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
     val bgColor = when {
         !enabled -> MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f)
@@ -188,14 +229,22 @@ fun LiquidGlassDialogButton(
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .springPressScale(interactionSource, pressedScale = 0.95f)
             .clip(RoundedCornerShape(999.dp))
             .background(bgColor)
+            .reactiveGlassTouch(
+                enabled = enabled,
+                pressedScale = 0.94f,
+                glowColor = if (primary) MaterialTheme.colorScheme.onPrimary else textColor,
+                glowAlpha = if (primary) 0.28f else 0.18f,
+            )
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
                 indication = null,
-                onClick = onClick,
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                },
             )
             .padding(horizontal = 18.dp, vertical = 10.dp),
     ) {

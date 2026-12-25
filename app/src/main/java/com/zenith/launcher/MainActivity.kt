@@ -66,6 +66,7 @@ import com.zenith.launcher.ui.LauncherEffect
 import com.zenith.launcher.ui.LauncherViewModel
 import com.zenith.launcher.ui.components.AmbientLiquidBackdrop
 import com.zenith.launcher.ui.components.LocalGlassTilt
+import com.zenith.launcher.ui.components.LocalGlassTiltState
 import com.zenith.launcher.ui.components.LocalGlassWeatherCondition
 import com.zenith.launcher.ui.components.WeatherBackdrop
 import com.zenith.launcher.ui.components.resolveActiveWeatherCondition
@@ -230,7 +231,7 @@ class MainActivity : ComponentActivity() {
             val tiltActive = isWindowFocused &&
                 uiState.settings.tiltEffectsEnabled &&
                 uiState.settings.liquidGlassEnabled
-            val tiltOffset by remember(tiltActive) {
+            val tiltState = remember(tiltActive) {
                 tiltSensorMonitor.observeTilt(active = tiltActive)
             }.collectAsStateWithLifecycle(initialValue = Offset.Zero)
 
@@ -250,7 +251,7 @@ class MainActivity : ComponentActivity() {
                 ZenithLauncherRoot(
                     viewModel = viewModel,
                     isWindowFocused = isWindowFocused,
-                    tiltOffset = tiltOffset,
+                    tiltState = tiltState,
                     homeResetSignal = homeResetSignal,
                     onWallpaperZoomChanged = ::updateWallpaperZoom,
                     onWindowBlurChanged = ::updateWindowBackdropBlur,
@@ -359,7 +360,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         isWindowFocusedFlow.value = true
-        viewModel.refreshApps()
+        // packageChangesFlow() already updates installed apps on real add/remove/change events;
+        // skipping redundant full app rescans here eliminates unlock/home lag spikes!
         viewModel.refreshWeather(force = false)
         viewModel.refreshBirthdays()
         checkOwnerBirthdayIfUnlocked()
@@ -370,9 +372,13 @@ class MainActivity : ComponentActivity() {
         isWindowFocusedFlow.value = false
     }
 
+    private var lastWallpaperZoom = -1f
+
     private fun updateWallpaperZoom(progress: Float) {
-        val token = window?.decorView?.windowToken ?: return
         val clamped = progress.coerceIn(0f, 1f)
+        if (kotlin.math.abs(clamped - lastWallpaperZoom) < 0.008f) return
+        lastWallpaperZoom = clamped
+        val token = window?.decorView?.windowToken ?: return
         runCatching {
             wallpaperManager.setWallpaperOffsets(token, 0.5f + clamped * 0.08f, 0.5f)
         }
@@ -391,7 +397,7 @@ class MainActivity : ComponentActivity() {
 private fun ZenithLauncherRoot(
     viewModel: LauncherViewModel,
     isWindowFocused: Boolean,
-    tiltOffset: Offset,
+    tiltState: androidx.compose.runtime.State<Offset>,
     homeResetSignal: Int,
     onWallpaperZoomChanged: (Float) -> Unit,
     onWindowBlurChanged: (Int) -> Unit,
@@ -451,6 +457,7 @@ private fun ZenithLauncherRoot(
     BackHandler(enabled = true) {
         when {
             uiState.showOwnerBirthdayCelebration -> viewModel.dismissOwnerBirthdayCelebration()
+            uiState.showChargingPreview -> viewModel.closeChargingPreview()
             uiState.showWeatherSheet -> viewModel.closeWeatherSheet()
             uiState.openFolder != null -> viewModel.closeFolder()
             uiState.activeOverlay != ActiveOverlay.HOME -> viewModel.openHome()
@@ -459,7 +466,9 @@ private fun ZenithLauncherRoot(
 
     val isOverlayOpen = uiState.activeOverlay != ActiveOverlay.HOME ||
         uiState.openFolder != null ||
-        uiState.showWeatherSheet
+        uiState.showWeatherSheet ||
+        uiState.showChargingPreview ||
+        uiState.showOwnerBirthdayCelebration
     val inRecentsOrUnfocused = !isWindowFocused && !isOverlayOpen
     val glassEnabled = uiState.settings.liquidGlassEnabled
     val isDark = isThemeDark(uiState.settings.themeMode)
@@ -509,14 +518,13 @@ private fun ZenithLauncherRoot(
         ),
         label = "homeAlpha",
     )
-    val homeBlur by animateDpAsState(
-        targetValue = targetHomeBlur,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMediumLow,
-        ),
-        label = "homeBlur",
-    )
+    // Snap blur cleanly instead of animating a full-screen GPU shader radius every frame
+    val homeBlur = when {
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.S -> 0.dp
+        isOverlayOpen -> 12.dp
+        inRecentsOrUnfocused -> 4.dp
+        else -> 0.dp
+    }
     val animatedWallpaperZoom by animateFloatAsState(
         targetValue = targetWallpaperZoom,
         animationSpec = spring(
@@ -566,7 +574,7 @@ private fun ZenithLauncherRoot(
     )
 
     CompositionLocalProvider(
-        LocalGlassTilt provides tiltOffset,
+        LocalGlassTiltState provides tiltState,
         LocalGlassWeatherCondition provides activeWeather,
     ) {
         Box(
@@ -585,8 +593,8 @@ private fun ZenithLauncherRoot(
                     condition = activeWeather,
                     isDay = effectiveIsDay,
                     isDarkTheme = isDark,
-                    animate = isWindowFocused,
-                    tilt = tiltOffset,
+                    animate = isWindowFocused && !uiState.showChargingPreview,
+                    tilt = Offset.Zero,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else if (!uiState.settings.showWallpaper) {
@@ -658,6 +666,7 @@ private fun ZenithLauncherRoot(
                     onToggleQuickNote = viewModel::toggleQuickNote,
                     onTriggerGesture = viewModel::triggerGesture,
                     onDragProgressChanged = { liveHomeDragProgress = it },
+                    isOverlayOpen = isOverlayOpen,
                 )
             }
 
@@ -834,6 +843,7 @@ private fun ZenithLauncherRoot(
                     uiState = uiState,
                     updateStatus = updateStatus,
                     viewModel = viewModel,
+                    hasWeatherBackdrop = showWeatherBackdrop || uiState.settings.showWallpaper,
                     onRequestLocationPermission = onRequestLocationPermission,
                     onRequestNotificationPermission = onRequestNotificationPermission,
                     onRequestContactsPermission = onRequestContactsPermission,
@@ -853,6 +863,24 @@ private fun ZenithLauncherRoot(
                     ownerName = uiState.settings.ownerName,
                     liquidGlassEnabled = glassEnabled,
                     onDismiss = viewModel::dismissOwnerBirthdayCelebration,
+                )
+            }
+
+            // OLED StandBy Charging Screen preview overlay
+            AnimatedVisibility(
+                visible = uiState.showChargingPreview,
+                enter = fadeIn(animationSpec = overlayFadeSpec),
+                exit = fadeOut(animationSpec = overlayFadeSpec),
+            ) {
+                com.zenith.launcher.ui.charging.ChargingStandbyScreen(
+                    deviceStatus = uiState.deviceStatus,
+                    weatherState = uiState.weatherState,
+                    useFahrenheit = uiState.settings.useFahrenheit,
+                    use24HourClock = uiState.settings.use24HourClock,
+                    unreadTotal = uiState.unreadCounts.values.sum(),
+                    nowPlaying = uiState.nowPlaying,
+                    isPreview = true,
+                    onDismiss = viewModel::closeChargingPreview,
                 )
             }
 
@@ -884,7 +912,7 @@ private fun ZenithLauncherRoot(
             onDismiss = viewModel::dismissAppActions,
             onToggleFavorite = { viewModel.toggleFavorite(selectedApp) },
             onMoveToFolder = { viewModel.openFolderPickerForApp(selectedApp) },
-            onSelectFolderDirect = { folder -> viewModel.moveAppToFolder(selectedApp, folder) },
+            onMoveToFolderDirect = { folder -> viewModel.moveAppToFolder(selectedApp, folder) },
             onRemoveFromFolderDirect = { viewModel.removeAppFromFolder(selectedApp) },
             onCreateNewFolderForApp = { viewModel.openCreateFolderDialog(seedApp = selectedApp) },
             onMoveFavoriteUp = { viewModel.moveFavoriteUp(selectedApp) },

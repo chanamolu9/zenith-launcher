@@ -115,6 +115,7 @@ fun SettingsScreen(
     onImportBackup: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    hasWeatherBackdrop: Boolean = false,
 ) {
     val settings = uiState.settings
     val dark = isSettingsDark()

@@ -36,11 +36,16 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
+import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.mutableStateOf
 import com.zenith.launcher.model.WeatherCondition
 
 /** Normalized (-1..1) phone tilt vector powering tilt-reactive Liquid Glass specular highlights. */
 val LocalGlassTilt = compositionLocalOf { Offset.Zero }
+
+/** Draw-phase tilt state so tilt updates NEVER trigger composition across icons/cards. */
+val LocalGlassTiltState = compositionLocalOf<State<Offset>> { mutableStateOf(Offset.Zero) }
 
 /** Active weather condition for subtle raindrop / frost micro-glints on Liquid Glass rims. */
 val LocalGlassWeatherCondition = compositionLocalOf<WeatherCondition?> { null }
@@ -82,7 +87,7 @@ fun Modifier.liquidGlass(
 ): Modifier {
     val colorScheme = MaterialTheme.colorScheme
     val isDark = colorScheme.background.luminance() < 0.45f
-    val tilt = LocalGlassTilt.current
+    val tiltState = LocalGlassTiltState.current
     val weatherCondition = LocalGlassWeatherCondition.current
     val isPressed = if (interactive && interactionSource != null) {
         interactionSource.collectIsPressedAsState().value
@@ -90,7 +95,7 @@ fun Modifier.liquidGlass(
         false
     }
 
-    val pressScale by animateFloatAsState(
+    val pressScale = animateFloatAsState(
         targetValue = if (isPressed) 0.968f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
@@ -98,7 +103,7 @@ fun Modifier.liquidGlass(
         ),
         label = "glassPressScale",
     )
-    val pressGlow by animateFloatAsState(
+    val pressGlow = animateFloatAsState(
         targetValue = if (isPressed) 1f else 0f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
@@ -117,8 +122,9 @@ fun Modifier.liquidGlass(
         return this
             .graphicsLayer {
                 if (interactive) {
-                    scaleX = pressScale
-                    scaleY = pressScale
+                    val s = pressScale.value
+                    scaleX = s
+                    scaleY = s
                 }
             }
             .clip(shape)
@@ -185,61 +191,72 @@ fun Modifier.liquidGlass(
     return this
         .graphicsLayer {
             if (interactive) {
-                scaleX = pressScale
-                scaleY = pressScale
+                val s = pressScale.value
+                scaleX = s
+                scaleY = s
             }
         }
         .clip(shape)
+        .then(
+            if (interactive && interactionSource == null) {
+                Modifier.reactiveGlassTouch(
+                    enabled = true,
+                    pressedScale = 0.968f,
+                    glowColor = tintOverlay,
+                    glowAlpha = 0.20f,
+                )
+            } else {
+                Modifier
+            }
+        )
         .drawWithCache {
             val outline = shape.createOutline(size, layoutDirection, this)
             val strokeWidthPx = 1.dp.toPx()
 
             val bodyGradient = Brush.verticalGradient(
                 colors = listOf(
-                    baseHighlight.copy(alpha = (topFillAlpha + pressGlow * 0.07f).coerceAtMost(0.92f)),
-                    baseHighlight.copy(alpha = (bottomFillAlpha + pressGlow * 0.04f).coerceAtMost(0.84f)),
+                    baseHighlight.copy(alpha = topFillAlpha.coerceAtMost(0.92f)),
+                    baseHighlight.copy(alpha = bottomFillAlpha.coerceAtMost(0.84f)),
                 ),
             )
 
             val tintGradient = Brush.linearGradient(
                 colors = listOf(
-                    tintOverlay.copy(alpha = (tintAlpha + pressGlow * 0.08f).coerceAtMost(0.45f)),
+                    tintOverlay.copy(alpha = tintAlpha.coerceAtMost(0.45f)),
                     tintOverlay.copy(alpha = (tintAlpha * 0.45f).coerceAtMost(0.25f)),
                 ),
                 start = Offset(0f, 0f),
                 end = Offset(size.width, size.height),
             )
 
-            // Top specular refraction sheen
             val topSheen = Brush.verticalGradient(
                 colorStops = arrayOf(
-                    0.0f to baseHighlight.copy(alpha = if (isDark) 0.14f + pressGlow * 0.10f else 0.36f),
+                    0.0f to baseHighlight.copy(alpha = if (isDark) 0.14f else 0.36f),
                     0.35f to baseHighlight.copy(alpha = 0.02f),
                     1.0f to Color.Transparent,
                 ),
             )
 
-            // Tilt-reactive directional Liquid Glass specular rim stroke
-            val shiftX = tilt.x * size.width * 0.36f
-            val shiftY = tilt.y * size.height * 0.30f
-            val rimStart = Offset(
-                x = (0f + shiftX).coerceIn(-size.width * 0.35f, size.width * 0.65f),
-                y = (0f + shiftY).coerceIn(-size.height * 0.30f, size.height * 0.55f),
-            )
-            val rimEnd = Offset(
-                x = (size.width + shiftX * 0.6f),
-                y = (size.height + shiftY * 0.6f),
-            )
-            val rimGradient = Brush.linearGradient(
+            val staticRimGradient = Brush.linearGradient(
                 colorStops = arrayOf(
-                    0.0f to baseHighlight.copy(alpha = (rimTopAlpha + pressGlow * 0.18f).coerceAtMost(1f)),
+                    0.0f to baseHighlight.copy(alpha = rimTopAlpha.coerceAtMost(1f)),
                     0.38f to baseHighlight.copy(alpha = rimTopAlpha * 0.28f),
                     0.72f to baseShadow.copy(alpha = if (isDark) 0.12f else 0.08f),
-                    1.0f to baseHighlight.copy(alpha = rimBottomAlpha + pressGlow * 0.10f),
+                    1.0f to baseHighlight.copy(alpha = rimBottomAlpha),
                 ),
-                start = rimStart,
-                end = rimEnd,
+                start = Offset.Zero,
+                end = Offset(size.width, size.height),
             )
+
+            val frostBrush = Brush.verticalGradient(
+                colorStops = arrayOf(
+                    0.0f to Color(0xFFE6F4FF).copy(alpha = 0.22f),
+                    0.20f to Color.Transparent,
+                    1.0f to Color.Transparent,
+                ),
+            )
+            val frostStroke = Stroke(width = 1.6.dp.toPx())
+            val rimStroke = Stroke(width = strokeWidthPx)
 
             val showRainGlints = prominence != LiquidGlassProminence.SUBTLE &&
                 (weatherCondition == WeatherCondition.RAIN || weatherCondition == WeatherCondition.THUNDERSTORM)
@@ -247,6 +264,10 @@ fun Modifier.liquidGlass(
                 weatherCondition == WeatherCondition.SNOW
 
             onDrawBehind {
+                // Read dynamic tilt & pressGlow ONLY in draw phase -> zero cache rebuilds & zero recompositions!
+                val tilt = tiltState.value
+                val glow = pressGlow.value
+
                 // 0. Smoked / frosted readability backing behind optical glass
                 drawOutline(outline = outline, color = frostedBackdrop)
                 // 1. Translucent optical body
@@ -256,10 +277,10 @@ fun Modifier.liquidGlass(
                 // 3. Upper surface light sheen
                 drawOutline(outline = outline, brush = topSheen)
                 // 4. Interactive radial touch glow when pressed
-                if (pressGlow > 0.01f) {
+                if (glow > 0.01f) {
                     val glowBrush = Brush.radialGradient(
                         colors = listOf(
-                            baseHighlight.copy(alpha = 0.16f * pressGlow),
+                            baseHighlight.copy(alpha = 0.18f * glow),
                             Color.Transparent,
                         ),
                         center = Offset(size.width * 0.5f, size.height * 0.5f),
@@ -267,12 +288,27 @@ fun Modifier.liquidGlass(
                     )
                     drawOutline(outline = outline, brush = glowBrush)
                 }
-                // 5. Crisp tilt-reactive directional specular rim border
-                drawOutline(
-                    outline = outline,
-                    brush = rimGradient,
-                    style = Stroke(width = strokeWidthPx),
-                )
+                // 5. Crisp directional specular rim border (uses cached brush when flat)
+                if (tilt.x == 0f && tilt.y == 0f && glow <= 0.01f) {
+                    drawOutline(outline = outline, brush = staticRimGradient, style = rimStroke)
+                } else {
+                    val shiftX = tilt.x * size.width * 0.36f
+                    val shiftY = tilt.y * size.height * 0.30f
+                    val dynamicRim = Brush.linearGradient(
+                        colorStops = arrayOf(
+                            0.0f to baseHighlight.copy(alpha = (rimTopAlpha + glow * 0.18f).coerceAtMost(1f)),
+                            0.38f to baseHighlight.copy(alpha = rimTopAlpha * 0.28f),
+                            0.72f to baseShadow.copy(alpha = if (isDark) 0.12f else 0.08f),
+                            1.0f to baseHighlight.copy(alpha = rimBottomAlpha + glow * 0.10f),
+                        ),
+                        start = Offset(
+                            x = shiftX.coerceIn(-size.width * 0.35f, size.width * 0.65f),
+                            y = shiftY.coerceIn(-size.height * 0.30f, size.height * 0.55f),
+                        ),
+                        end = Offset(size.width + shiftX * 0.6f, size.height + shiftY * 0.6f),
+                    )
+                    drawOutline(outline = outline, brush = dynamicRim, style = rimStroke)
+                }
                 // 6. Weather-reactive micro-glints along upper glass edge
                 if (showRainGlints && size.width > 90f) {
                     val beadY = 2.5.dp.toPx()
@@ -291,17 +327,7 @@ fun Modifier.liquidGlass(
                         )
                     }
                 } else if (showFrostRim) {
-                    drawOutline(
-                        outline = outline,
-                        brush = Brush.verticalGradient(
-                            colorStops = arrayOf(
-                                0.0f to Color(0xFFE6F4FF).copy(alpha = 0.22f),
-                                0.20f to Color.Transparent,
-                                1.0f to Color.Transparent,
-                            ),
-                        ),
-                        style = Stroke(width = 1.6.dp.toPx()),
-                    )
+                    drawOutline(outline = outline, brush = frostBrush, style = frostStroke)
                 }
             }
         }

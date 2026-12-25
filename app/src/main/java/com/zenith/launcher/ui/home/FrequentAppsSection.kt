@@ -351,7 +351,7 @@ fun FrequentAppsGlassSection(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 5.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
             Text(
                 text = "FREQUENTLY USED",
@@ -369,11 +369,11 @@ fun FrequentAppsGlassSection(
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.78f),
             )
 
-            Spacer(modifier = Modifier.height(3.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 apps.forEach { app ->
@@ -398,7 +398,7 @@ fun FrequentAppsGlassSection(
                                     onAppLongClick(app)
                                 },
                             )
-                            .padding(horizontal = 1.dp, vertical = 1.dp),
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
                     ) {
                         if (showIcons) {
                             Box {
@@ -416,7 +416,7 @@ fun FrequentAppsGlassSection(
                                     )
                                 }
                             }
-                            Spacer(modifier = Modifier.height(2.dp))
+                            Spacer(modifier = Modifier.height(5.dp))
                         }
 
                         Text(

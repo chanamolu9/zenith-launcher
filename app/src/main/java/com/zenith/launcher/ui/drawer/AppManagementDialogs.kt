@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -75,7 +76,7 @@ fun AppActionsBottomSheet(
     onDismiss: () -> Unit,
     onToggleFavorite: () -> Unit,
     onMoveToFolder: () -> Unit,
-    onSelectFolderDirect: (ResolvedFolder) -> Unit = {},
+    onMoveToFolderDirect: (ResolvedFolder) -> Unit = {},
     onRemoveFromFolderDirect: () -> Unit = {},
     onCreateNewFolderForApp: () -> Unit = onMoveToFolder,
     onMoveFavoriteUp: () -> Unit,
@@ -365,9 +366,10 @@ fun AppActionsBottomSheet(
                         selected = isCurrent,
                         dark = sheetDark,
                         onClick = {
-                            onSelectFolderDirect(folder)
+                            onMoveToFolderDirect(folder)
                             onDismiss()
                         },
+                        modifier = Modifier.testTag("folder_chip_${folder.id}"),
                     )
                 }
                 InlineFolderChip(
@@ -476,6 +478,7 @@ private fun InlineFolderChip(
     selected: Boolean,
     dark: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val bg = when {
         selected -> SheetAccentBlue.copy(alpha = 0.90f)
@@ -494,7 +497,7 @@ private fun InlineFolderChip(
     }
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .clip(RoundedCornerShape(999.dp))
             .background(bg)
             .border(1.dp, border, RoundedCornerShape(999.dp))

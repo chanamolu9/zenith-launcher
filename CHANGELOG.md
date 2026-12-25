@@ -2,13 +2,25 @@
 
 All notable changes to **Zenith Launcher** are documented in this file.
 
-## [2.8.0] - 2026-12-25
-### Added & Redesigned (Figma UX Redesign)
-- **Space-Maximized Home Screen & Unified Bottom Glass Dock**: Compacted the Home Clock header (inline `Date · Focus Mode` + Tier 1 `CLEAR` glass Weather & Battery pills) and merged the `FREQUENTLY USED` 5-app strip with the Search, Voice Mic, Control Center (`CC`), and App Drawer grid bar into a single unified Liquid Glass dock — freeing ~60dp of extra vertical space for app rows.
+## [2.9.0] - 2026-12-25
+### Added & Redesigned (Figma UX Redesign + Merged v2.8.0 Features)
+- **Space-Maximized Home Screen & Unified Bottom Glass Dock**: Compacted the Home Clock header (inline `Date · Focus Mode` + Tier 1 `CLEAR` glass Weather & Battery pills) and merged the `FREQUENTLY USED` 5-app strip with the Search, Voice Mic, Control Center (`CC`), and App Drawer grid bar into a single unified Liquid Glass dock — freeing ~60dp of extra vertical space for app rows while preserving `HomeGestureEngine` smooth overscroll gestures.
 - **Custom Liquid Glass Control Center Overlay**: Swipe down on Home (or tap `CC`) for a translucent smoked-glass Control Center with segmented `Controls` / `Notifs (N)` tabs, 2×2 connectivity cards (`Wi-Fi`, `Bluetooth`, `Mobile Data`, `Airplane` with 1-tap native Settings Panel handoff), live **Amber Brightness** and **Sky Blue Media Volume** sliders, Now Playing media controls, 1-tap Focus Mode chips, and a 4×2 Quick Actions grid (`Torch`, `DND`, `Rotate`, `Hotspot`, `Timer`, `Restart`, `Lock`, `Settings`).
 - **Custom Liquid Glass App Switcher Overlay**: Horizontal peeking carousel of recent app cards showing live unread badges, message previews (or native Quick Shortcuts), `Split` / `Info` / crimson `Close` pills, `Clear All`, and a bottom `1-TAP QUICK JUMP` dock + Search bar.
 - **1-Tap App Actions Bottom Sheet**: Compact 5-column action bar (`Pin`, `Rename`, `Hide`, `Info`, `Delete`), 2×2 `QUICK SHORTCUTS` pill grid, inline royal-blue unread notification preview card, and inline **`MOVE TO FOLDER (1 TAP)`** chips (`None`, existing folders, `+ New`) with zero nested dialog.
-- **2-Level Translucent Settings Hub & 8 Inline Submenus**: Replaced the long single-page Settings list with a glanceable **Settings Hub** featuring live `Find any setting…` search, an emerald **Default Launcher: Zenith** banner, and 8 focused submenus (*Home & Grid*, *Look, Glass & Weather*, *Focus & Social Timer*, *Gestures & Control Center*, *Notifications & Media*, *Birthdays & Wishes*, *Apps, Hidden & Folders*, and *System, Reboot & Backup*) with direct inline switches, 1-tap pill selectors, and calibrated **4-Tier Liquid Glass Sky Matrix** scrims (`16% / 38% / 62% / 86%` — dropping Settings from `94%` to `60%` and `44%` on Look & Weather so the live animated weather sky shines right through!).
+- **2-Level Translucent Settings Hub & 8 Inline Submenus**: Replaced the long single-page Settings list with a glanceable **Settings Hub** featuring live `Find any setting…` search, an emerald **Default Launcher: Zenith** banner, and 8 focused submenus (*Home & Grid*, *Look, Glass & Weather*, *Focus & Social Timer*, *Gestures & Control Center*, *Notifications & Media*, *Birthdays & Wishes*, *Apps, Hidden & Folders*, and *System, Reboot & Backup*) with direct inline switches, 1-tap pill selectors, **OLED Charging StandBy** preview/setup, and calibrated **4-Tier Liquid Glass Sky Matrix** scrims (`16% / 38% / 62% / 86%`).
+
+## [2.8.0] - 2026-12-25
+### Added
+- **Reactive Liquid Glass Touch & Spring Animations**: Responsive press/glow touch feedback (`reactiveGlassTouch`), smooth dialog springs, and 1-tap `AppActionsBottomSheet` quick actions.
+- **Searchable 2-Level Settings Hub**: Organized submenus (including **Birthdays & Wishes** and live **App Updates** badge) with breadcrumb direct jumps in search and backdrop linked to weather sky / wallpaper.
+- **OLED Charging StandBy (Always-On Display)**: Added `ZenithChargingDreamService` with burn-in-safe pixel shift, battery arc, clock, weather, Now Playing, and a Settings preview.
+- **App Drawer Upgrades**: Prominent Niagara-style Wave Scroller, inline `NotificationInboxSheet`, and unread count badges.
+### Fixed
+- **Smooth Swipe-Down Notification Shade Animation**: Replaced per-frame coroutine `Animatable.snapTo` updates with synchronous `mutableFloatStateOf` offsets and critically damped `Spring.DampingRatioNoBouncy` return animation to eliminate pull-down stutter.
+- **Frequently Used Bar Spacing**: Restored generous card, title, item, and icon-to-label spacing across `FrequentAppsSection.kt` and `HomeScreen.kt`.
+- **Gesture & Folder Stability**: Unified vertical and horizontal edge-overscroll in `homeOverscrollConnection` (`NestedScrollConnection`) so swipes work reliably over icons and after adding/closing folders.
+- **Now Playing Pill & Performance**: Fixed fallback media titles (e.g. `com.spotify.music` → `Spotify`), media session handling, 6 performance optimizations, and `onResume()` unlock lag.
 
 ## [2.7.0] - 2026-12-25
 ### Added
