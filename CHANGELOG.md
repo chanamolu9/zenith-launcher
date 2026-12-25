@@ -2,6 +2,18 @@
 
 All notable changes to **Zenith Launcher** are documented in this file.
 
+## [2.8.0] - 2026-12-25
+### Added
+- **Reactive Liquid Glass Touch & Spring Animations**: Responsive press/glow touch feedback (`reactiveGlassTouch`), smooth dialog springs, and 1-tap `AppActionsBottomSheet` quick actions.
+- **Searchable 2-Level Settings Hub**: Organized submenus (including **Birthdays & Wishes** and live **App Updates** badge) with breadcrumb direct jumps in search and backdrop linked to weather sky / wallpaper.
+- **OLED Charging StandBy (Always-On Display)**: Added `ZenithChargingDreamService` with burn-in-safe pixel shift, battery arc, clock, weather, Now Playing, and a Settings preview.
+- **App Drawer Upgrades**: Prominent Niagara-style Wave Scroller, inline `NotificationInboxSheet`, and unread count badges.
+### Fixed
+- **Smooth Swipe-Down Notification Shade Animation**: Replaced per-frame coroutine `Animatable.snapTo` updates with synchronous `mutableFloatStateOf` offsets and critically damped `Spring.DampingRatioNoBouncy` return animation to eliminate pull-down stutter.
+- **Frequently Used Bar Spacing**: Restored generous card, title, item, and icon-to-label spacing across `FrequentAppsSection.kt` and `HomeScreen.kt`.
+- **Gesture & Folder Stability**: Unified vertical and horizontal edge-overscroll in `homeOverscrollConnection` (`NestedScrollConnection`) so swipes work reliably over icons and after adding/closing folders.
+- **Now Playing Pill & Performance**: Fixed fallback media titles (e.g. `com.spotify.music` → `Spotify`), media session handling, 6 performance optimizations, and `onResume()` unlock lag.
+
 ## [2.7.0] - 2026-12-25
 ### Added
 - **In-App OTA Update System (Dual-Source)**: Automatically checks both Zenith's public `update.json` manifest and **GitHub Releases API** (`/releases/latest`) every 12 hours (or on demand in **Settings → App Updates**), selecting whichever source has the newest release.
