@@ -4,7 +4,14 @@ A minimalist, focus-first Android home screen launcher built with **Kotlin**, **
 
 ---
 
-## Highlights (v2.7.0)
+## Highlights (v2.8.0)
+
+### Reactive UX, StandBy Charging & Smooth Gestures (v2.8.0)
+- **Reactive Liquid Glass Touch & Spring Animations**: Responsive press/glow touch feedback, spring dialog transitions, and 1-tap `AppActionsBottomSheet` quick actions.
+- **Smooth Swipe-Down Notification Shade**: Synchronous `mutableFloatStateOf` drag offsets with critically damped `Spring.DampingRatioNoBouncy` return animation eliminate pull-down stutter.
+- **Searchable 2-Level Settings Hub**: Organized submenus (including **Birthdays & Wishes** and live **App Updates** badge) with breadcrumb search jumps and wallpaper/weather-linked backdrop.
+- **OLED Charging StandBy (Always-On Display)**: True-black screen saver (`ZenithChargingDreamService`) with burn-in-safe pixel shift, battery arc, clock, weather, Now Playing, and a Settings preview.
+- **Generous Frequently Used Spacing & Drawer Upgrades**: Restored clean spacing on the Frequently Used bar, unified `homeOverscrollConnection` gestures over icons and after folder edits, prominent Niagara-style Wave Scroller, inline `NotificationInboxSheet`, unread count badges, and media/performance fixes.
 
 ### In-App OTA Updates & Collaborator Releases
 - **Dual-Source OTA Updater**: Checks both `update.json` and GitHub Releases automatically every 12 hours (or manually in **Settings → App Updates**), verifies downloaded APKs by magic header + **SHA-256**, and launches Android's installer in 1 tap (while keeping Play Store `release` `.aab` builds completely free of `REQUEST_INSTALL_PACKAGES`).
@@ -80,7 +87,7 @@ zenith-launcher/
 │       │       │   ├── settings/                 # SettingsScreen
 │       │       │   └── theme/                    # Material 3 + AMOLED + Dynamic Color theme
 │       │       └── util/                         # FuzzyMatcher, SpotlightEngine, IconShapeAnalyzer, Projector
-│       └── test/java/com/zenith/launcher/        # 33 JVM unit tests across 8 suites
+│       └── test/java/com/zenith/launcher/        # 64 JVM & Robolectric tests across 14 suites
 ├── docs/
 │   └── ARCHITECTURE.md                           # Detailed architecture & design notes
 ├── CHANGELOG.md
@@ -98,7 +105,7 @@ zenith-launcher/
 ### Commands
 
 ```bash
-# Run all 34 JVM unit tests
+# Run all 64 JVM & Robolectric unit tests
 ./gradlew :app:testDebugUnitTest
 
 # Assemble debug APK
