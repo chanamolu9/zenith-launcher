@@ -1,15 +1,16 @@
 {
   "versionCode": 33,
   "versionName": "3.0.4",
-  "apkUrl": "https://drive.google.com/uc?export=download&id=1Ki0CNqdCKHwXp5-kXWNitgFT5xT-yNsf",
+  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v3.0.4/ZenithLauncher-v3.0.4.apk",
   "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.4",
-  "sha256": "f590e27df087fdbf3ab8ecf3edddadec275c4e10c3e3dbe135b8bee130ed0736",
+  "sha256": "966b00d4b61f595de64a4c6386f5057e1832d1f9ed63adc6a25fa4cc5b6686f2",
   "fileSizeBytes": 18690718,
-  "publishedAt": "2026-12-25T23:33:36Z",
+  "publishedAt": "2026-12-25T23:37:06Z",
   "changelog": [
-    "Fixed Birthday wishes false \"Sent \u2713\" status: dismissing the Home banner or opening WhatsApp/SMS no longer marks a wish sent prematurely; SMS (Auto) now binds to the default SIM for dual-SIM/eSIM phones, normalizes phone numbers, and marks Sent only after carrier confirmation; added Reset and Mark Sent controls",
-    "Improved Reply & Grammar Assistant reliability inside WhatsApp and Google Messages: opening the keyboard no longer dismisses the floating bubble, the expanded card preserves keyboard focus, and Replace Text refreshes the active input box",
-    "Upgraded Health & Hydration with a First Daily Reminder Time setting (default 8:00 AM), audible high-importance notifications, a baseline check-in notification with inline text reply and \"0 / None yet\" quick button (plus 30-minute grace fallback)",
-    "Every Hydration interval reminder now displays the exact amount to drink with Done and Skip buttons; tapping Skip safely redistributes remaining water across remaining intervals (150-350 mL per reminder, <= 750 mL/hr cap, bedtime taper preserved)"
+    "wip: birthday honest delivery, reply assistant overlay fixes, and hydration first-checkin & skip recalculation",
+    "Release v3.0.3: upgrade CI to Node 24 actions and add smooth transition animations",
+    "Release v3.0.2: enlarge touch targets, remove dead field, add Devin audit & screenshot suite",
+    "docs: update README, CHANGELOG, and UPDATES for v3.0.1+ changes and test suite",
+    "chore(v3.0.1): remove custom overlays, unify glass theme, fix OTA/wave/leaks & add test suite"
   ]
 }
