@@ -75,6 +75,7 @@ private data class GesturePickerTarget(
 @Composable
 fun SettingsScreen(
     uiState: LauncherUiState,
+    updateStatus: com.zenith.launcher.data.AppUpdateStatus,
     viewModel: LauncherViewModel,
     onRequestLocationPermission: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
@@ -1288,6 +1289,111 @@ fun SettingsScreen(
                                     onAction = { viewModel.renameApp(app, null) },
                                 )
                             }
+                        }
+                    }
+                }
+
+                // OTA App Updates section
+                item {
+                    SettingsSectionCard(
+                        title = "App Updates",
+                        liquidGlassEnabled = settings.liquidGlassEnabled,
+                    ) {
+                        val statusSummary = when (updateStatus) {
+                            com.zenith.launcher.data.AppUpdateStatus.Idle ->
+                                "Installed: v${com.zenith.launcher.BuildConfig.VERSION_NAME} (Build ${com.zenith.launcher.BuildConfig.VERSION_CODE})"
+                            com.zenith.launcher.data.AppUpdateStatus.Checking ->
+                                "Checking GitHub for new Zenith releases…"
+                            is com.zenith.launcher.data.AppUpdateStatus.UpToDate ->
+                                "Up to date · Running v${com.zenith.launcher.BuildConfig.VERSION_NAME} (Build ${com.zenith.launcher.BuildConfig.VERSION_CODE})"
+                            is com.zenith.launcher.data.AppUpdateStatus.Available ->
+                                "New update available: v${updateStatus.release.versionName} (Build ${updateStatus.release.versionCode})"
+                            is com.zenith.launcher.data.AppUpdateStatus.Downloading ->
+                                "Downloading v${updateStatus.release.versionName}…"
+                            is com.zenith.launcher.data.AppUpdateStatus.ReadyToInstall ->
+                                "v${updateStatus.release.versionName} downloaded & verified · Ready to install"
+                            is com.zenith.launcher.data.AppUpdateStatus.Failed ->
+                                updateStatus.message
+                        }
+
+                        Text(
+                            text = statusSummary,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (updateStatus is com.zenith.launcher.data.AppUpdateStatus.Available ||
+                                updateStatus is com.zenith.launcher.data.AppUpdateStatus.ReadyToInstall
+                            ) {
+                                FontWeight.SemiBold
+                            } else {
+                                FontWeight.Normal
+                            },
+                            color = when (updateStatus) {
+                                is com.zenith.launcher.data.AppUpdateStatus.Available,
+                                is com.zenith.launcher.data.AppUpdateStatus.ReadyToInstall -> MaterialTheme.colorScheme.primary
+                                is com.zenith.launcher.data.AppUpdateStatus.Failed -> MaterialTheme.colorScheme.error
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        ToggleRow(
+                            title = "Auto-Check for Updates",
+                            subtitle = "Automatically check GitHub Releases & update feed every 12 hours",
+                            checked = settings.autoCheckUpdates,
+                            onCheckedChange = viewModel::setAutoCheckUpdates,
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            when (updateStatus) {
+                                is com.zenith.launcher.data.AppUpdateStatus.Available -> {
+                                    FilterChip(
+                                        selected = true,
+                                        onClick = viewModel::openUpdateDialog,
+                                        label = { Text("Install v${updateStatus.release.versionName}") },
+                                    )
+                                }
+                                is com.zenith.launcher.data.AppUpdateStatus.ReadyToInstall -> {
+                                    FilterChip(
+                                        selected = true,
+                                        onClick = viewModel::openUpdateDialog,
+                                        label = { Text("Finish Installing v${updateStatus.release.versionName}") },
+                                    )
+                                }
+                                is com.zenith.launcher.data.AppUpdateStatus.Downloading -> {
+                                    FilterChip(
+                                        selected = true,
+                                        onClick = viewModel::openUpdateDialog,
+                                        label = { Text("View Download Progress") },
+                                    )
+                                }
+                                else -> {
+                                    FilterChip(
+                                        selected = false,
+                                        onClick = { viewModel.checkForUpdates(force = true, openDialogOnManual = true) },
+                                        label = {
+                                            Text(
+                                                if (updateStatus is com.zenith.launcher.data.AppUpdateStatus.Checking) {
+                                                    "Checking…"
+                                                } else {
+                                                    "Check for Updates Now"
+                                                }
+                                            )
+                                        },
+                                    )
+                                }
+                            }
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    viewModel.openUpdateUrl(com.zenith.launcher.util.AppUpdateEngine.GITHUB_RELEASES_URL)
+                                },
+                                label = { Text("View GitHub Releases") },
+                            )
                         }
                     }
                 }

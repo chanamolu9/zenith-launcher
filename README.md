@@ -4,11 +4,17 @@ A minimalist, focus-first Android home screen launcher built with **Kotlin**, **
 
 ---
 
-## Highlights (v2.3.0)
+## Highlights (v2.7.0)
 
-### Living Liquid Glass UI & Cohesive Submenus
+### In-App OTA Updates & Collaborator Releases
+- **Dual-Source OTA Updater**: Checks both `update.json` and GitHub Releases automatically every 12 hours (or manually in **Settings → App Updates**), verifies downloaded APKs by magic header + **SHA-256**, and launches Android's installer in 1 tap (while keeping Play Store `release` `.aab` builds completely free of `REQUEST_INSTALL_PACKAGES`).
+- **1-Command Collaborator Shipping**: Any contributor pushing a `v*` tag triggers [`.github/workflows/release-apk.yml`](.github/workflows/release-apk.yml) to test, build, publish the GitHub Release APK, and update `update.json` automatically. See [docs/UPDATES.md](docs/UPDATES.md).
+
+### Birthdays, Customization & Living Liquid Glass UI
+- **Contact Birthday Wishes & Owner Birthday Celebration**: Highlights contacts' birthdays on Home with selectable default and per-contact wish times + SMS/WhatsApp/Call/Share actions, and plays a full-screen animated Liquid Glass celebration on your first phone unlock after `00:00 AM` on your birthday.
+- **Custom Grid Rows & App Name Font Sizes**: Independently pick **4–8 Home rows**, **5–9 Additional App Page rows**, and **5 app label font sizes** (*Extra Small* → *Extra Large*) with viewport-adaptive zero-clip scaling.
 - **Dynamic Icon Contour Lenses**: Automatically inspects each app icon's real alpha silhouette (`CIRCLE`, exact measured `SQUIRCLE`, or `FREEFORM`) via [`IconShapeAnalyzer`](app/src/main/java/com/zenith/launcher/util/IconShapeAnalyzer.kt) so Crystal Glass and Frosted Glass rims hug each icon seamlessly with zero stray square boxes.
-- **Cohesive Liquid Glass Submenus**: Every dialog and submenu (Create/Edit Folder, Move to Folder, Rename, Gesture Picker, Time Picker, Monitored Apps Picker, and Disclosures) uses Zenith's frosted [`LiquidGlassDialog`](app/src/main/java/com/zenith/launcher/ui/components/LiquidGlassDialog.kt) with high-contrast smoked glass backing and crisp typography.
+- **Cohesive Liquid Glass Submenus**: Every dialog and submenu (Create/Edit Folder, Move to Folder, Rename, Gesture Picker, Time Picker, Monitored Apps Picker, App Updates, and Disclosures) uses Zenith's frosted [`LiquidGlassDialog`](app/src/main/java/com/zenith/launcher/ui/components/LiquidGlassDialog.kt) with high-contrast smoked glass backing and crisp typography.
 - **Google Voice Search Mic**: Tap the microphone icon in the Home dock or App Drawer search bar to speak naturally — open any installed app, play music/songs, watch videos on YouTube, open Google Maps / directions, or search the web.
 - **Social Media Time Limit & Daily Reboot Schedule**: Auto-close monitored social media apps after your chosen session limit (`5 min` – `1 hr`) with a 1-minute warning, and schedule a recurring daily 1-tap Restart menu prompt at your preferred time.
 - **Tilt-Reactive Specular Optics**: Battery-friendly, foreground-only [`TiltSensorMonitor`](app/src/main/java/com/zenith/launcher/data/TiltSensorMonitor.kt) gently shifts specular highlights across glass rims, icon domes, and weather layers as you tilt your phone.

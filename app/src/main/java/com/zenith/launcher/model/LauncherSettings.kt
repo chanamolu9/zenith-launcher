@@ -277,6 +277,7 @@ data class LauncherSettings(
     val ownerBirthdayDay: Int = 0,
     val ownerName: String = "",
     val lastOwnerBirthdayCelebratedYear: Int = 0,
+    val autoCheckUpdates: Boolean = true,
     val swipeUpAction: GestureAction = GestureAction.APP_DRAWER,
     val swipeDownAction: GestureAction = GestureAction.SEARCH,
     val swipeLeftAction: GestureAction = GestureAction.CAMERA,

@@ -69,6 +69,7 @@ object LauncherBackupCodec {
         sb.append("  \"ownerBirthdayMonth\": ").append(settings.ownerBirthdayMonth).append(",\n")
         sb.append("  \"ownerBirthdayDay\": ").append(settings.ownerBirthdayDay).append(",\n")
         sb.append("  \"ownerName\": ").append(q(settings.ownerName)).append(",\n")
+        sb.append("  \"autoCheckUpdates\": ").append(settings.autoCheckUpdates).append(",\n")
         sb.append("  \"swipeUpAction\": ").append(q(settings.swipeUpAction.name)).append(",\n")
         sb.append("  \"swipeDownAction\": ").append(q(settings.swipeDownAction.name)).append(",\n")
         sb.append("  \"swipeLeftAction\": ").append(q(settings.swipeLeftAction.name)).append(",\n")
@@ -150,6 +151,7 @@ object LauncherBackupCodec {
             ownerBirthdayDay = ((root["ownerBirthdayDay"] as? Number)?.toInt() ?: defaults.ownerBirthdayDay)
                 .coerceIn(0, 31),
             ownerName = (root["ownerName"] as? String) ?: defaults.ownerName,
+            autoCheckUpdates = (root["autoCheckUpdates"] as? Boolean) ?: defaults.autoCheckUpdates,
             swipeUpAction = (root["swipeUpAction"] as? String).enumOr(defaults.swipeUpAction),
             swipeDownAction = (root["swipeDownAction"] as? String).enumOr(defaults.swipeDownAction),
             swipeLeftAction = (root["swipeLeftAction"] as? String).enumOr(defaults.swipeLeftAction),

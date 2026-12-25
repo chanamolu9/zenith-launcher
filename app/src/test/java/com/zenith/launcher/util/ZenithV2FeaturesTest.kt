@@ -137,6 +137,7 @@ class ZenithV2FeaturesTest {
             ownerBirthdayMonth = 12,
             ownerBirthdayDay = 25,
             ownerName = "Alex",
+            autoCheckUpdates = false,
             favoriteKeys = listOf("com.a/Main", "com.b/Main"),
             launchCounts = mapOf("com.a/Main" to 12, "com.b/Main" to 5),
             hiddenKeys = setOf("com.hidden/Main"),

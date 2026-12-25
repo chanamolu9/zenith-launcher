@@ -81,6 +81,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val OWNER_BIRTHDAY_DAY = intPreferencesKey("owner_birthday_day")
         val OWNER_NAME = stringPreferencesKey("owner_name")
         val LAST_OWNER_BIRTHDAY_YEAR = intPreferencesKey("last_owner_birthday_year")
+        val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
         val SWIPE_UP_ACTION = stringPreferencesKey("swipe_up_action")
         val SWIPE_DOWN_ACTION = stringPreferencesKey("swipe_down_action")
         val SWIPE_LEFT_ACTION = stringPreferencesKey("swipe_left_action")
@@ -147,6 +148,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
                 ownerBirthdayDay = (prefs[Keys.OWNER_BIRTHDAY_DAY] ?: 0).coerceIn(0, 31),
                 ownerName = prefs[Keys.OWNER_NAME] ?: "",
                 lastOwnerBirthdayCelebratedYear = prefs[Keys.LAST_OWNER_BIRTHDAY_YEAR] ?: 0,
+                autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
                 swipeUpAction = prefs[Keys.SWIPE_UP_ACTION].toEnumOrDefault(GestureAction.APP_DRAWER),
                 swipeDownAction = prefs[Keys.SWIPE_DOWN_ACTION].toEnumOrDefault(GestureAction.SEARCH),
                 swipeLeftAction = prefs[Keys.SWIPE_LEFT_ACTION].toEnumOrDefault(GestureAction.CAMERA),
@@ -234,6 +236,9 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     }
     suspend fun setLastOwnerBirthdayCelebratedYear(year: Int) = editPref {
         it[Keys.LAST_OWNER_BIRTHDAY_YEAR] = year
+    }
+    suspend fun setAutoCheckUpdates(enabled: Boolean) = editPref {
+        it[Keys.AUTO_CHECK_UPDATES] = enabled
     }
 
     suspend fun recordAppLaunch(componentKey: String, maxRecents: Int = 12) = editPref { prefs ->
@@ -482,6 +487,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         prefs[Keys.OWNER_BIRTHDAY_MONTH] = backup.ownerBirthdayMonth.coerceIn(0, 12)
         prefs[Keys.OWNER_BIRTHDAY_DAY] = backup.ownerBirthdayDay.coerceIn(0, 31)
         prefs[Keys.OWNER_NAME] = backup.ownerName
+        prefs[Keys.AUTO_CHECK_UPDATES] = backup.autoCheckUpdates
         prefs[Keys.SWIPE_UP_ACTION] = backup.swipeUpAction.name
         prefs[Keys.SWIPE_DOWN_ACTION] = backup.swipeDownAction.name
         prefs[Keys.SWIPE_LEFT_ACTION] = backup.swipeLeftAction.name

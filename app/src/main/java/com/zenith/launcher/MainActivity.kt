@@ -92,6 +92,7 @@ class MainActivity : ComponentActivity() {
             settingsRepository = app.settingsRepository,
             weatherRepository = app.weatherRepository,
             birthdayRepository = app.birthdayRepository,
+            appUpdateRepository = app.appUpdateRepository,
             deviceStatusMonitor = app.deviceStatusMonitor,
         )
     }
@@ -402,12 +403,21 @@ private fun ZenithLauncherRoot(
     onImportBackup: () -> Unit,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val updateStatus by viewModel.updateStatus.collectAsStateWithLifecycle()
+    val showUpdateDialog by viewModel.showUpdateDialog.collectAsStateWithLifecycle()
+    val dismissedUpdateVersion by viewModel.dismissedUpdateVersion.collectAsStateWithLifecycle()
     val hostView = LocalView.current
     val snackbarHostState = remember { SnackbarHostState() }
     var showAccessibilityDialog by remember { mutableStateOf(false) }
     var promptedLocationOnce by remember { mutableStateOf(false) }
 
     var liveHomeDragProgress by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(uiState.settings.autoCheckUpdates) {
+        if (uiState.settings.autoCheckUpdates) {
+            viewModel.checkForUpdates(force = false, openDialogOnManual = false)
+        }
+    }
 
     LaunchedEffect(uiState.settings.weatherBackdropMode, uiState.weatherState.hasLocationPermission) {
         if (uiState.settings.weatherBackdropMode == WeatherBackdropMode.LIVE &&
@@ -587,6 +597,13 @@ private fun ZenithLauncherRoot(
             }
 
             // Multi-Page Home Screen layer with spatial depth + App Switcher reactivity
+            val bannerUpdateRelease = when (val st = updateStatus) {
+                is com.zenith.launcher.data.AppUpdateStatus.Available ->
+                    st.release.takeIf { it.versionName != dismissedUpdateVersion }
+                is com.zenith.launcher.data.AppUpdateStatus.ReadyToInstall ->
+                    st.release.takeIf { it.versionName != dismissedUpdateVersion }
+                else -> null
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -623,6 +640,9 @@ private fun ZenithLauncherRoot(
                     onBirthdayBannerClick = {
                         uiState.todaysBirthdays.firstOrNull()?.let { viewModel.openBirthdayWishDialog(it) }
                     },
+                    availableUpdate = bannerUpdateRelease,
+                    onOpenUpdateDialog = viewModel::openUpdateDialog,
+                    onDismissUpdateBanner = viewModel::dismissUpdateBanner,
                     onCycleFocusMode = viewModel::cycleFocusMode,
                     onOpenMediaApp = viewModel::openMediaApp,
                     onMediaPrevious = viewModel::mediaSkipPrevious,
@@ -761,6 +781,7 @@ private fun ZenithLauncherRoot(
             ) {
                 SettingsScreen(
                     uiState = uiState,
+                    updateStatus = updateStatus,
                     viewModel = viewModel,
                     onRequestLocationPermission = onRequestLocationPermission,
                     onRequestNotificationPermission = onRequestNotificationPermission,
@@ -905,6 +926,25 @@ private fun ZenithLauncherRoot(
                 viewModel.clearContactCustomWishTime(birthdayContact.contactId)
             },
             onDismiss = viewModel::dismissBirthdayWishDialog,
+        )
+    }
+
+    // In-app OTA Update dialog (auto-refreshes unknown-sources permission when returning from Android Settings)
+    if (showUpdateDialog) {
+        val canInstallPackages = remember(isWindowFocused, updateStatus) {
+            viewModel.canRequestPackageInstalls()
+        }
+        com.zenith.launcher.ui.components.AppUpdateDialog(
+            status = updateStatus,
+            canInstallPackages = canInstallPackages,
+            liquidGlassEnabled = glassEnabled,
+            onDownload = viewModel::downloadUpdate,
+            onInstallNow = viewModel::installDownloadedUpdate,
+            onAllowUnknownSources = viewModel::openInstallUnknownAppsSettings,
+            onOpenInBrowser = viewModel::openUpdateUrl,
+            onOpenPlayStore = viewModel::openPlayStoreForUpdate,
+            onRetryCheck = { viewModel.checkForUpdates(force = true, openDialogOnManual = true) },
+            onDismiss = viewModel::dismissUpdateDialog,
         )
     }
 

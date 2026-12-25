@@ -2,6 +2,13 @@
 
 All notable changes to **Zenith Launcher** are documented in this file.
 
+## [2.7.0] - 2026-12-25
+### Added
+- **In-App OTA Update System (Dual-Source)**: Automatically checks both Zenith's public `update.json` manifest and **GitHub Releases API** (`/releases/latest`) every 12 hours (or on demand in **Settings → App Updates**), selecting whichever source has the newest release.
+- **1-Tap Verified In-App Download & Install**: Shows a compact glowing **Update vX.Y.Z ready** Liquid Glass pill on the Home screen and opens a Liquid Glass **What's New** dialog with live MB/percentage download progress, APK/ZIP magic-header validation, exact **SHA-256 checksum verification**, unknown-sources permission guidance, and native `FileProvider` Package Installer handoff.
+- **Collaborator CI/CD Release Automation**: Added [`.github/workflows/release-apk.yml`](.github/workflows/release-apk.yml), [`scripts/update_manifest.sh`](scripts/update_manifest.sh), and [`docs/UPDATES.md`](docs/UPDATES.md) so any contributor who pushes a `v*` tag (or triggers a workflow dispatch) automatically runs unit tests, builds & attaches the APK to a GitHub Release, and commits an updated `update.json` with exact SHA-256 to `main`.
+- **Google Play Safe Permission Split**: Scoped `REQUEST_INSTALL_PACKAGES` strictly to `app/src/debug/AndroidManifest.xml` (`BuildConfig.ENABLE_SELF_UPDATE = true`) so Play Store `release` `.aab` bundles omit the permission and redirect cleanly to Google Play.
+
 ## [2.6.0] - 2026-12-25
 ### Added
 - **Contact Birthday Wishes & Selectable Wish Time**: Reads contacts with saved birthdays (100% on-device via optional `READ_CONTACTS`), highlights today's birthdays right on the Home screen and in **Settings → Birthdays**, lets you set a **Default Wish Time** or a **per-contact custom wish time** via a Liquid Glass Time Picker, sends timely high-priority reminders, and opens a cohesive **Send Birthday Wish** submenu with editable wish templates and 1-tap **Text / SMS**, **WhatsApp**, **Call**, and **Share** actions.

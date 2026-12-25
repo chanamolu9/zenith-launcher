@@ -106,6 +106,7 @@ class LauncherViewModel(
     private val settingsRepository: SettingsRepository,
     private val weatherRepository: WeatherRepository,
     private val birthdayRepository: com.zenith.launcher.data.BirthdayRepository,
+    private val appUpdateRepository: com.zenith.launcher.data.AppUpdateRepository,
     deviceStatusMonitor: DeviceStatusMonitor,
 ) : ViewModel() {
 
@@ -126,6 +127,12 @@ class LauncherViewModel(
     private val hasContactsPermissionFlow = MutableStateFlow(birthdayRepository.hasContactsPermission())
     private val selectedBirthdayForWishFlow = MutableStateFlow<com.zenith.launcher.util.ContactBirthday?>(null)
     private val showOwnerBirthdayCelebrationFlow = MutableStateFlow(false)
+
+    val updateStatus: StateFlow<com.zenith.launcher.data.AppUpdateStatus> = appUpdateRepository.status
+    private val _showUpdateDialog = MutableStateFlow(false)
+    val showUpdateDialog: StateFlow<Boolean> = _showUpdateDialog
+    private val _dismissedUpdateVersion = MutableStateFlow("")
+    val dismissedUpdateVersion: StateFlow<String> = _dismissedUpdateVersion
 
     private val _effects = MutableSharedFlow<LauncherEffect>(extraBufferCapacity = 8)
     val effects: SharedFlow<LauncherEffect> = _effects.asSharedFlow()
@@ -991,6 +998,60 @@ class LauncherViewModel(
         settingsRepository.setOwnerName(name)
     }
 
+    // OTA App Updates
+    fun setAutoCheckUpdates(enabled: Boolean) = viewModelScope.launch {
+        settingsRepository.setAutoCheckUpdates(enabled)
+    }
+
+    fun checkForUpdates(force: Boolean = true, openDialogOnManual: Boolean = force) {
+        if (openDialogOnManual) {
+            _showUpdateDialog.value = true
+        }
+        if (force) {
+            _dismissedUpdateVersion.value = ""
+        }
+        viewModelScope.launch {
+            appUpdateRepository.checkForUpdates(force = force)
+        }
+    }
+
+    fun openUpdateDialog() {
+        _showUpdateDialog.value = true
+    }
+
+    fun dismissUpdateDialog() {
+        _showUpdateDialog.value = false
+    }
+
+    fun dismissUpdateBanner(versionName: String) {
+        _dismissedUpdateVersion.value = versionName
+    }
+
+    fun downloadUpdate(release: com.zenith.launcher.util.AppUpdateRelease) {
+        _showUpdateDialog.value = true
+        viewModelScope.launch {
+            appUpdateRepository.downloadUpdate(release)
+        }
+    }
+
+    fun installDownloadedUpdate(apkPath: String) {
+        if (!appUpdateRepository.canRequestPackageInstalls()) {
+            appUpdateRepository.openInstallUnknownAppsSettings()
+            return
+        }
+        if (!appUpdateRepository.launchApkInstaller(apkPath)) {
+            _effects.tryEmit(LauncherEffect.ShowMessage("Unable to launch Android installer. Try Open in Browser."))
+        }
+    }
+
+    fun canRequestPackageInstalls(): Boolean = appUpdateRepository.canRequestPackageInstalls()
+
+    fun openInstallUnknownAppsSettings() = appUpdateRepository.openInstallUnknownAppsSettings()
+
+    fun openUpdateUrl(url: String) = appUpdateRepository.openUrlInBrowser(url)
+
+    fun openPlayStoreForUpdate() = appUpdateRepository.openPlayStoreListing()
+
     fun setSwipeUpAction(action: GestureAction) = viewModelScope.launch { settingsRepository.setSwipeUpAction(action) }
     fun setSwipeDownAction(action: GestureAction) = viewModelScope.launch { settingsRepository.setSwipeDownAction(action) }
     fun setSwipeLeftAction(action: GestureAction) = viewModelScope.launch { settingsRepository.setSwipeLeftAction(action) }
@@ -1041,6 +1102,7 @@ class LauncherViewModel(
         private val settingsRepository: SettingsRepository,
         private val weatherRepository: WeatherRepository,
         private val birthdayRepository: com.zenith.launcher.data.BirthdayRepository,
+        private val appUpdateRepository: com.zenith.launcher.data.AppUpdateRepository,
         private val deviceStatusMonitor: DeviceStatusMonitor,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
@@ -1050,6 +1112,7 @@ class LauncherViewModel(
                 settingsRepository = settingsRepository,
                 weatherRepository = weatherRepository,
                 birthdayRepository = birthdayRepository,
+                appUpdateRepository = appUpdateRepository,
                 deviceStatusMonitor = deviceStatusMonitor,
             ) as T
         }

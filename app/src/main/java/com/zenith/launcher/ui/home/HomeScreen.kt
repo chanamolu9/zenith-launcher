@@ -128,6 +128,9 @@ fun HomeScreen(
     onDateClick: () -> Unit,
     onWeatherClick: () -> Unit,
     onBirthdayBannerClick: () -> Unit = {},
+    availableUpdate: com.zenith.launcher.util.AppUpdateRelease? = null,
+    onOpenUpdateDialog: () -> Unit = {},
+    onDismissUpdateBanner: (String) -> Unit = {},
     onCycleFocusMode: () -> Unit,
     onOpenMediaApp: () -> Unit,
     onMediaPrevious: () -> Unit,
@@ -303,6 +306,9 @@ fun HomeScreen(
                         onDateClick = onDateClick,
                         onWeatherClick = onWeatherClick,
                         onBirthdayBannerClick = onBirthdayBannerClick,
+                        availableUpdate = availableUpdate,
+                        onOpenUpdateDialog = onOpenUpdateDialog,
+                        onDismissUpdateBanner = onDismissUpdateBanner,
                         onCycleFocusMode = onCycleFocusMode,
                         onOpenDrawer = onOpenDrawer,
                         onOpenQuickNotes = onOpenQuickNotes,
@@ -454,6 +460,9 @@ private fun MainHomePage(
     onDateClick: () -> Unit,
     onWeatherClick: () -> Unit,
     onBirthdayBannerClick: () -> Unit,
+    availableUpdate: com.zenith.launcher.util.AppUpdateRelease?,
+    onOpenUpdateDialog: () -> Unit,
+    onDismissUpdateBanner: (String) -> Unit,
     onCycleFocusMode: () -> Unit,
     onOpenDrawer: () -> Unit,
     onOpenQuickNotes: () -> Unit,
@@ -495,6 +504,18 @@ private fun MainHomePage(
                 todaysBirthdays = uiState.todaysBirthdays,
                 liquidGlassEnabled = glassEnabled,
                 onClick = onBirthdayBannerClick,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
+
+        // OTA App Update Pill (appears when a newer release is published on GitHub)
+        if (availableUpdate != null) {
+            Spacer(modifier = Modifier.height(6.dp))
+            com.zenith.launcher.ui.components.HomeUpdateBannerPill(
+                release = availableUpdate,
+                liquidGlassEnabled = glassEnabled,
+                onOpenUpdate = onOpenUpdateDialog,
+                onDismissBanner = { onDismissUpdateBanner(availableUpdate.versionName) },
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
         }

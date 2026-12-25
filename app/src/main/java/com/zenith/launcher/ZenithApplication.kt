@@ -2,6 +2,7 @@ package com.zenith.launcher
 
 import android.app.Application
 import com.zenith.launcher.data.AppRepository
+import com.zenith.launcher.data.AppUpdateRepository
 import com.zenith.launcher.data.BirthdayRepository
 import com.zenith.launcher.data.DeviceStatusMonitor
 import com.zenith.launcher.data.SettingsRepository
@@ -15,4 +16,5 @@ class ZenithApplication : Application() {
     val weatherRepository: WeatherRepository by lazy { WeatherRepository(this) }
     val tiltSensorMonitor: TiltSensorMonitor by lazy { TiltSensorMonitor(this) }
     val birthdayRepository: BirthdayRepository by lazy { BirthdayRepository(this) }
+    val appUpdateRepository: AppUpdateRepository by lazy { AppUpdateRepository(this) }
 }
