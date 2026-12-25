@@ -1,15 +1,16 @@
 {
-  "versionCode": 19,
-  "versionName": "2.7.0",
-  "apkUrl": "https://drive.usercontent.google.com/download?id=1gLqVolcWPlAVB4BLrKQTobE3Z2xrDvk5&export=download&confirm=t",
-  "fallbackWebUrl": "https://drive.google.com/file/d/1gLqVolcWPlAVB4BLrKQTobE3Z2xrDvk5/view",
-  "sha256": "56379e78eb4c2b2c7ef263f9f62a5d05097ff3767becbbee26a914efbde5553b",
-  "fileSizeBytes": 17984741,
-  "publishedAt": "2026-12-25T04:27:04Z",
+  "versionCode": 20,
+  "versionName": "2.8.0",
+  "apkUrl": "https://drive.usercontent.google.com/download?id=1shmmytkycji4hzCHJOVnCeM-d3zPtI5K&export=download&confirm=t",
+  "fallbackWebUrl": "https://drive.google.com/file/d/1shmmytkycji4hzCHJOVnCeM-d3zPtI5K/view",
+  "sha256": "f7ced3181404f6ace331c9cf1b8aa6d746d04c1b83869b8d241d68e4217fe949",
+  "fileSizeBytes": 18164965,
+  "publishedAt": "2026-12-25T05:08:23Z",
   "changelog": [
-    "In-App OTA Update System: automatically checks both update.json and GitHub Releases for new builds",
-    "1-tap verified in-app download & install with live progress bar and SHA-256 integrity check",
-    "Collaborator CI/CD workflow: any contributor pushing a v* tag publishes a verified OTA update automatically",
-    "Google Play safe: self-update permission is stripped from Play Store release bundles"
+    "Figma UX Redesign: space-maximized Home screen with compact Clock \u00b7 Focus header & unified FREQUENTLY USED + Search + CC + Drawer dock",
+    "Custom Liquid Glass Control Center (swipe down or tap CC) with connectivity tiles, Amber Brightness & Sky Blue Volume sliders, Now Playing, Focus switcher, Quick Actions & live Notifs tab",
+    "Custom Recent Apps Switcher carousel with live unread message previews, Split/Info/Close pills, and 1-Tap Quick Jump dock",
+    "1-Tap App Actions Sheet with 5-column action tiles, 2x2 Quick Shortcuts, and inline Move to Folder chips (zero extra dialog)",
+    "2-Level translucent Settings Hub with live search & 8 inline submenus calibrated to the 4-tier Liquid Glass Sky Matrix"
   ]
 }

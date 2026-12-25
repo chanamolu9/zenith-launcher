@@ -476,7 +476,7 @@ private fun ZenithLauncherRoot(
     }
     val targetHomeAlpha = when {
         uiState.openFolder != null || uiState.showWeatherSheet -> 0.45f
-        uiState.activeOverlay == ActiveOverlay.APP_DRAWER && showWeatherBackdrop -> 0f
+        uiState.activeOverlay != ActiveOverlay.HOME && showWeatherBackdrop -> 0f
         uiState.activeOverlay != ActiveOverlay.HOME -> 0.22f
         inRecentsOrUnfocused -> 0.62f
         else -> 1f - (liveHomeDragProgress * 0.28f)
@@ -653,6 +653,7 @@ private fun ZenithLauncherRoot(
                     onVoiceSearchClick = onLaunchVoiceSearch,
                     onOpenSettings = viewModel::openSettings,
                     onOpenQuickNotes = viewModel::openQuickNotes,
+                    onOpenControlCenter = { viewModel.triggerGesture(GestureAction.CONTROL_CENTER) },
                     onOpenAppSwitcher = { viewModel.triggerGesture(GestureAction.APP_SWITCHER) },
                     onToggleQuickNote = viewModel::toggleQuickNote,
                     onTriggerGesture = viewModel::triggerGesture,
@@ -750,6 +751,56 @@ private fun ZenithLauncherRoot(
                 )
             }
 
+            // Custom Liquid Glass Control Center overlay (Figma Frame 2)
+            AnimatedVisibility(
+                visible = uiState.activeOverlay == ActiveOverlay.CONTROL_CENTER,
+                enter = slideInVertically(animationSpec = overlaySlideSpec, initialOffsetY = { -it / 6 }) +
+                    fadeIn(animationSpec = overlayFadeSpec),
+                exit = slideOutVertically(animationSpec = overlaySlideSpec, targetOffsetY = { -it / 6 }) +
+                    fadeOut(animationSpec = overlayFadeSpec),
+            ) {
+                com.zenith.launcher.ui.home.ControlCenterOverlay(
+                    uiState = uiState,
+                    onSelectFocusMode = viewModel::setActiveFocusMode,
+                    onToggleSocialTimer = viewModel::setSocialTimerEnabled,
+                    onOpenMediaApp = viewModel::openMediaApp,
+                    onMediaPrevious = viewModel::mediaSkipPrevious,
+                    onMediaPlayPause = viewModel::mediaTogglePlayPause,
+                    onMediaNext = viewModel::mediaSkipNext,
+                    onRestartClick = viewModel::openPowerMenuNow,
+                    onLockClick = { viewModel.triggerGesture(GestureAction.LOCK_SCREEN) },
+                    onOpenSettings = viewModel::openSettings,
+                    onOpenNotificationAccess = viewModel::openNotificationListenerSettings,
+                    onLaunchPackage = viewModel::launchPackage,
+                    onDismissNotification = viewModel::dismissNotification,
+                    onClearAllNotifications = viewModel::clearAllNotifications,
+                    onDismiss = viewModel::openHome,
+                )
+            }
+
+            // Custom Liquid Glass App Switcher overlay (Figma Frame 3)
+            AnimatedVisibility(
+                visible = uiState.activeOverlay == ActiveOverlay.APP_SWITCHER,
+                enter = fadeIn(animationSpec = overlayFadeSpec) +
+                    scaleIn(animationSpec = overlayFadeSpec, initialScale = 0.94f),
+                exit = fadeOut(animationSpec = overlayFadeSpec) +
+                    scaleOut(animationSpec = overlayFadeSpec, targetScale = 0.94f),
+            ) {
+                com.zenith.launcher.ui.home.AppSwitcherOverlay(
+                    uiState = uiState,
+                    loadAppIcon = viewModel::loadAppIcon,
+                    loadAppShortcuts = viewModel::loadAppShortcuts,
+                    onAppClick = { app, bounds -> viewModel.launchApp(app, bounds, hostView) },
+                    onShortcutClick = viewModel::launchAppShortcut,
+                    onSplitClick = viewModel::openSystemRecentsFallback,
+                    onAppInfoClick = viewModel::openAppInfo,
+                    onCloseCard = { app -> viewModel.removeRecentApp(app.componentKey) },
+                    onClearAll = viewModel::clearRecentApps,
+                    onOpenSearch = { viewModel.openDrawer(focusSearch = true) },
+                    onDismiss = viewModel::openHome,
+                )
+            }
+
             // Quick Notes overlay
             AnimatedVisibility(
                 visible = uiState.activeOverlay == ActiveOverlay.QUICK_NOTES,
@@ -770,7 +821,7 @@ private fun ZenithLauncherRoot(
                 )
             }
 
-            // Settings overlay
+            // Settings overlay (2-Level Translucent Settings Hub & 8 Submenus)
             AnimatedVisibility(
                 visible = uiState.activeOverlay == ActiveOverlay.SETTINGS,
                 enter = fadeIn(animationSpec = overlayFadeSpec) +
@@ -815,7 +866,7 @@ private fun ZenithLauncherRoot(
         }
     }
 
-    // Long-press app actions sheet with native Android App Shortcuts & Notification preview
+    // Long-press 1-Tap App Actions Sheet (Figma Frame 5) with inline folder chips & Quick Shortcuts
     uiState.selectedAppForSheet?.let { selectedApp ->
         val folderName = uiState.folders
             .firstOrNull { f -> f.apps.any { it.componentKey == selectedApp.componentKey } }
@@ -825,6 +876,7 @@ private fun ZenithLauncherRoot(
             app = selectedApp,
             favoriteCount = uiState.favoriteApps.size,
             currentFolderName = folderName,
+            folders = uiState.folders,
             notificationPreview = preview,
             loadAppIcon = viewModel::loadAppIcon,
             loadAppShortcuts = viewModel::loadAppShortcuts,
@@ -832,6 +884,9 @@ private fun ZenithLauncherRoot(
             onDismiss = viewModel::dismissAppActions,
             onToggleFavorite = { viewModel.toggleFavorite(selectedApp) },
             onMoveToFolder = { viewModel.openFolderPickerForApp(selectedApp) },
+            onSelectFolderDirect = { folder -> viewModel.moveAppToFolder(selectedApp, folder) },
+            onRemoveFromFolderDirect = { viewModel.removeAppFromFolder(selectedApp) },
+            onCreateNewFolderForApp = { viewModel.openCreateFolderDialog(seedApp = selectedApp) },
             onMoveFavoriteUp = { viewModel.moveFavoriteUp(selectedApp) },
             onMoveFavoriteDown = { viewModel.moveFavoriteDown(selectedApp) },
             onRename = { viewModel.openRenameDialog(selectedApp) },

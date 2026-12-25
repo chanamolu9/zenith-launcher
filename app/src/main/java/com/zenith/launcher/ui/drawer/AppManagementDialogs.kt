@@ -1,10 +1,15 @@
 package com.zenith.launcher.ui.drawer
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,25 +23,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
-import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,17 +49,25 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.zenith.launcher.data.AppRepository
 import com.zenith.launcher.model.AppInfo
+import com.zenith.launcher.model.ResolvedFolder
 import com.zenith.launcher.service.NotificationPreview
 import com.zenith.launcher.ui.components.AppIconView
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val SheetAccentBlue = Color(0xFF1F3E7A)
+private val SheetAccentBlueBorder = Color(0xFF3B82F6)
+private val SheetCrimsonBg = Color(0xFF2B141A)
+private val SheetCrimsonText = Color(0xFFEF4444)
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AppActionsBottomSheet(
     app: AppInfo,
     favoriteCount: Int,
     currentFolderName: String?,
+    folders: List<ResolvedFolder> = emptyList(),
     notificationPreview: NotificationPreview? = null,
     loadAppIcon: suspend (AppInfo) -> com.zenith.launcher.util.LoadedAppIcon?,
     loadAppShortcuts: suspend (AppInfo) -> List<AppRepository.AppShortcutItem> = { emptyList() },
@@ -69,6 +75,9 @@ fun AppActionsBottomSheet(
     onDismiss: () -> Unit,
     onToggleFavorite: () -> Unit,
     onMoveToFolder: () -> Unit,
+    onSelectFolderDirect: (ResolvedFolder) -> Unit = {},
+    onRemoveFromFolderDirect: () -> Unit = {},
+    onCreateNewFolderForApp: () -> Unit = onMoveToFolder,
     onMoveFavoriteUp: () -> Unit,
     onMoveFavoriteDown: () -> Unit,
     onRename: () -> Unit,
@@ -86,11 +95,14 @@ fun AppActionsBottomSheet(
     val sheetDark = MaterialTheme.colorScheme.background.red * 0.299f +
         MaterialTheme.colorScheme.background.green * 0.587f +
         MaterialTheme.colorScheme.background.blue * 0.114f < 0.45f
+    val primaryText = if (sheetDark) Color.White else MaterialTheme.colorScheme.onBackground
+    val secondaryText = if (sheetDark) Color.White.copy(alpha = 0.62f) else MaterialTheme.colorScheme.onSurfaceVariant
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = if (sheetDark) Color(0xFF101521).copy(alpha = 0.96f) else Color(0xFFF6F9FF).copy(alpha = 0.98f),
-        contentColor = MaterialTheme.colorScheme.onBackground,
+        containerColor = if (sheetDark) Color(0xFF0A1224).copy(alpha = 0.90f) else Color(0xFFF6F9FF).copy(alpha = 0.96f),
+        contentColor = primaryText,
     ) {
         Column(
             modifier = Modifier
@@ -99,7 +111,7 @@ fun AppActionsBottomSheet(
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 4.dp),
         ) {
-            // App header
+            // Compact App Header
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -109,14 +121,15 @@ fun AppActionsBottomSheet(
                 AppIconView(
                     app = app,
                     loadIcon = loadAppIcon,
-                    size = 40.dp,
+                    size = 42.dp,
                 )
-                Spacer(modifier = Modifier.width(14.dp))
+                Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = app.displayLabel,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
+                        color = primaryText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -126,51 +139,50 @@ fun AppActionsBottomSheet(
                         } else {
                             app.packageName
                         },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = secondaryText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
 
-            // Unread notification preview banner (when Notification Listener is active)
+            // Inline Notification Preview Card (Figma Frame 5 blue-tinted pill)
             if (notificationPreview != null) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = SheetAccentBlue.copy(alpha = if (sheetDark) 0.58f else 0.14f),
+                    border = BorderStroke(1.dp, SheetAccentBlueBorder.copy(alpha = 0.55f)),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 10.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.48f))
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(bottom = 12.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.NotificationsActive,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                    ) {
                         val headerText = buildString {
+                            append("● ")
                             append(notificationPreview.title.ifEmpty { app.displayLabel })
                             if (notificationPreview.count > 1) {
-                                append(" (+${notificationPreview.count - 1})")
+                                append(" (+${notificationPreview.count - 1} unread)")
                             }
                         }
                         Text(
                             text = headerText,
-                            style = MaterialTheme.typography.labelLarge,
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
+                            color = if (sheetDark) Color(0xFFDBEAFE) else MaterialTheme.colorScheme.primary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         if (notificationPreview.text.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = notificationPreview.text,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (sheetDark) Color.White.copy(alpha = 0.84f) else primaryText.copy(alpha = 0.8f),
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -179,158 +191,321 @@ fun AppActionsBottomSheet(
                 }
             }
 
-            // Native Android App Shortcuts (e.g., Compose, New Tab, Quick Action)
+            // 5-Column 1-Tap Action Tiles: Pin · Rename · Hide · Info · Delete (Figma Frame 5)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 14.dp),
+            ) {
+                CompactActionTile(
+                    icon = Icons.Rounded.PushPin,
+                    label = if (app.isFavorite) "Unpin" else "Pin",
+                    active = app.isFavorite,
+                    destructive = false,
+                    dark = sheetDark,
+                    onClick = {
+                        onToggleFavorite()
+                        onDismiss()
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+                CompactActionTile(
+                    icon = Icons.Rounded.DriveFileRenameOutline,
+                    label = "Rename",
+                    active = false,
+                    destructive = false,
+                    dark = sheetDark,
+                    onClick = onRename,
+                    modifier = Modifier.weight(1f),
+                )
+                CompactActionTile(
+                    icon = Icons.Rounded.VisibilityOff,
+                    label = "Hide",
+                    active = false,
+                    destructive = false,
+                    dark = sheetDark,
+                    onClick = onHide,
+                    modifier = Modifier.weight(1f),
+                )
+                CompactActionTile(
+                    icon = Icons.Rounded.Info,
+                    label = "Info",
+                    active = false,
+                    destructive = false,
+                    dark = sheetDark,
+                    onClick = onAppInfo,
+                    modifier = Modifier.weight(1f),
+                )
+                if (!app.isSystemApp) {
+                    CompactActionTile(
+                        icon = Icons.Rounded.DeleteOutline,
+                        label = "Delete",
+                        active = false,
+                        destructive = true,
+                        dark = sheetDark,
+                        onClick = onUninstall,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            // QUICK SHORTCUTS — 2×2 pill grid (Figma Frame 5)
             if (shortcuts.isNotEmpty()) {
                 Text(
-                    text = "Quick Shortcuts",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
+                    text = "QUICK SHORTCUTS",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.sp,
+                        letterSpacing = 1.0.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = secondaryText,
+                    modifier = Modifier.padding(bottom = 8.dp),
                 )
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.padding(bottom = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 14.dp),
                 ) {
-                    shortcuts.forEach { shortcut ->
+                    shortcuts.take(4).chunked(2).forEach { pair ->
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f))
-                                .clickable {
-                                    onShortcutClick(shortcut)
-                                    onDismiss()
-                                }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            if (shortcut.icon != null) {
-                                Image(
-                                    bitmap = shortcut.icon,
-                                    contentDescription = null,
+                            pair.forEach { shortcut ->
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (sheetDark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.05f),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (sheetDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.10f),
+                                    ),
                                     modifier = Modifier
-                                        .size(22.dp)
-                                        .clip(CircleShape),
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Rounded.Bolt,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp),
-                                )
+                                        .weight(1f)
+                                        .clickable {
+                                            onShortcutClick(shortcut)
+                                            onDismiss()
+                                        },
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 10.dp),
+                                    ) {
+                                        if (shortcut.icon != null) {
+                                            Image(
+                                                bitmap = shortcut.icon,
+                                                contentDescription = null,
+                                                modifier = Modifier
+                                                    .size(18.dp)
+                                                    .clip(CircleShape),
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Bolt,
+                                                contentDescription = null,
+                                                tint = Color(0xFFF59E0B),
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(7.dp))
+                                        Text(
+                                            text = shortcut.label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            color = primaryText,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
                             }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(
-                                text = shortcut.label,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            if (pair.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
                         }
                     }
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-            Spacer(modifier = Modifier.height(6.dp))
-
-            SheetActionItem(
-                icon = Icons.Rounded.Folder,
-                label = if (currentFolderName != null) {
-                    "Folder: $currentFolderName (Move / Remove)"
-                } else {
-                    "Move to Folder"
-                },
-                onClick = onMoveToFolder,
+            // MOVE TO FOLDER (1 TAP — NO EXTRA DIALOG)
+            Text(
+                text = "MOVE TO FOLDER (1 TAP)",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 10.sp,
+                    letterSpacing = 1.0.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = secondaryText,
+                modifier = Modifier.padding(bottom = 8.dp),
             )
 
-            SheetActionItem(
-                icon = Icons.Rounded.PushPin,
-                label = if (app.isFavorite) "Unpin from Home" else "Pin to Home",
-                onClick = {
-                    onToggleFavorite()
-                    onDismiss()
-                },
-            )
-
-            if (app.isFavorite && favoriteCount > 1) {
-                if (app.favoriteIndex > 0) {
-                    SheetActionItem(
-                        icon = Icons.Rounded.ArrowUpward,
-                        label = "Move Up in Favorites",
-                        onClick = onMoveFavoriteUp,
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 14.dp),
+            ) {
+                InlineFolderChip(
+                    label = "None",
+                    selected = currentFolderName == null,
+                    dark = sheetDark,
+                    onClick = {
+                        if (currentFolderName != null) {
+                            onRemoveFromFolderDirect()
+                        }
+                        onDismiss()
+                    },
+                )
+                folders.forEach { folder ->
+                    val isCurrent = folder.name == currentFolderName
+                    InlineFolderChip(
+                        label = if (isCurrent) "${folder.name} ✓" else folder.name,
+                        selected = isCurrent,
+                        dark = sheetDark,
+                        onClick = {
+                            onSelectFolderDirect(folder)
+                            onDismiss()
+                        },
                     )
                 }
-                if (app.favoriteIndex < favoriteCount - 1) {
-                    SheetActionItem(
-                        icon = Icons.Rounded.ArrowDownward,
-                        label = "Move Down in Favorites",
-                        onClick = onMoveFavoriteDown,
-                    )
-                }
-            }
-
-            SheetActionItem(
-                icon = Icons.Rounded.DriveFileRenameOutline,
-                label = "Rename App",
-                onClick = onRename,
-            )
-
-            SheetActionItem(
-                icon = Icons.Rounded.VisibilityOff,
-                label = "Hide App",
-                onClick = onHide,
-            )
-
-            SheetActionItem(
-                icon = Icons.Rounded.Info,
-                label = "App Info",
-                onClick = onAppInfo,
-            )
-
-            if (!app.isSystemApp) {
-                SheetActionItem(
-                    icon = Icons.Rounded.DeleteOutline,
-                    label = "Uninstall",
-                    tint = MaterialTheme.colorScheme.error,
-                    onClick = onUninstall,
+                InlineFolderChip(
+                    label = "+ New",
+                    selected = false,
+                    dark = sheetDark,
+                    onClick = onCreateNewFolderForApp,
                 )
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            // Optional Favorite Reorder row (if user is in List mode or prefers 1-tap reorder)
+            if (app.isFavorite && favoriteCount > 1) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp),
+                ) {
+                    if (app.favoriteIndex > 0) {
+                        InlineFolderChip(
+                            label = "↑ Move Earlier",
+                            selected = false,
+                            dark = sheetDark,
+                            onClick = onMoveFavoriteUp,
+                        )
+                    }
+                    if (app.favoriteIndex < favoriteCount - 1) {
+                        InlineFolderChip(
+                            label = "↓ Move Later",
+                            selected = false,
+                            dark = sheetDark,
+                            onClick = onMoveFavoriteDown,
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
         }
     }
 }
 
 @Composable
-private fun SheetActionItem(
+private fun CompactActionTile(
     icon: ImageVector,
     label: String,
-    tint: Color = MaterialTheme.colorScheme.onBackground,
+    active: Boolean,
+    destructive: Boolean,
+    dark: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val bg = when {
+        destructive -> SheetCrimsonBg
+        active -> SheetAccentBlue.copy(alpha = 0.85f)
+        dark -> Color.White.copy(alpha = 0.07f)
+        else -> Color.Black.copy(alpha = 0.05f)
+    }
+    val borderColor = when {
+        destructive -> SheetCrimsonText.copy(alpha = 0.45f)
+        active -> SheetAccentBlueBorder
+        dark -> Color.White.copy(alpha = 0.13f)
+        else -> Color.Black.copy(alpha = 0.10f)
+    }
+    val contentColor = when {
+        destructive -> SheetCrimsonText
+        active -> Color.White
+        dark -> Color.White.copy(alpha = 0.90f)
+        else -> MaterialTheme.colorScheme.onBackground
+    }
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = bg,
+        border = BorderStroke(1.dp, borderColor),
+        modifier = modifier
+            .height(58.dp)
+            .clickable(onClick = onClick),
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier.padding(4.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = contentColor,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                fontWeight = FontWeight.SemiBold,
+                color = contentColor,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun InlineFolderChip(
+    label: String,
+    selected: Boolean,
+    dark: Boolean,
     onClick: () -> Unit,
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    val bg = when {
+        selected -> SheetAccentBlue.copy(alpha = 0.90f)
+        dark -> Color.White.copy(alpha = 0.07f)
+        else -> Color.Black.copy(alpha = 0.05f)
+    }
+    val border = when {
+        selected -> SheetAccentBlueBorder
+        dark -> Color.White.copy(alpha = 0.14f)
+        else -> Color.Black.copy(alpha = 0.12f)
+    }
+    val textColor = when {
+        selected -> Color.White
+        dark -> Color.White.copy(alpha = 0.86f)
+        else -> MaterialTheme.colorScheme.onBackground
+    }
+
+    Box(
         modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(999.dp))
+            .background(bg)
+            .border(1.dp, border, RoundedCornerShape(999.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 13.dp),
+            .padding(horizontal = 13.dp, vertical = 7.dp),
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(22.dp),
-        )
-        Spacer(modifier = Modifier.width(16.dp))
         Text(
             text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.Medium,
-            color = tint,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = textColor,
         )
     }
 }

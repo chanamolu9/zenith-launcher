@@ -55,7 +55,9 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val SHOW_FREQUENT_APPS_DOCK = booleanPreferencesKey("show_frequent_apps_dock")
         val SHOW_NOW_PLAYING_PILL = booleanPreferencesKey("show_now_playing_pill")
         val SHOW_NOTIFICATION_DOTS = booleanPreferencesKey("show_notification_dots")
+        val SHOW_NOTIFICATION_PREVIEWS = booleanPreferencesKey("show_notification_previews")
         val SHOW_RECENT_APPS_IN_DRAWER = booleanPreferencesKey("show_recent_apps_in_drawer")
+        val SHOW_VOICE_MIC_ON_DOCK = booleanPreferencesKey("show_voice_mic_on_dock")
         val SHOW_HOME_ICONS = booleanPreferencesKey("show_home_icons")
         val HOME_LAYOUT_MODE = stringPreferencesKey("home_layout_mode")
         val HOME_GRID_COLUMNS = intPreferencesKey("home_grid_columns")
@@ -67,6 +69,9 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val AUTO_OPEN_KEYBOARD = booleanPreferencesKey("auto_open_keyboard")
         val AUTO_LAUNCH_SINGLE = booleanPreferencesKey("auto_launch_single")
         val ACTIVE_FOCUS_MODE = stringPreferencesKey("active_focus_mode")
+        val CONTROL_CENTER_ENABLED = booleanPreferencesKey("control_center_enabled")
+        val CUSTOM_APP_SWITCHER_ENABLED = booleanPreferencesKey("custom_app_switcher_enabled")
+        val GESTURE_HAPTICS_ENABLED = booleanPreferencesKey("gesture_haptics_enabled")
         val DAILY_REBOOT_ENABLED = booleanPreferencesKey("daily_reboot_enabled")
         val DAILY_REBOOT_HOUR = intPreferencesKey("daily_reboot_hour")
         val DAILY_REBOOT_MINUTE = intPreferencesKey("daily_reboot_minute")
@@ -122,7 +127,9 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
                 showFrequentAppsDock = prefs[Keys.SHOW_FREQUENT_APPS_DOCK] ?: true,
                 showNowPlayingPill = prefs[Keys.SHOW_NOW_PLAYING_PILL] ?: true,
                 showNotificationDots = prefs[Keys.SHOW_NOTIFICATION_DOTS] ?: true,
+                showNotificationPreviews = prefs[Keys.SHOW_NOTIFICATION_PREVIEWS] ?: true,
                 showRecentAppsInDrawer = prefs[Keys.SHOW_RECENT_APPS_IN_DRAWER] ?: true,
+                showVoiceMicOnDock = prefs[Keys.SHOW_VOICE_MIC_ON_DOCK] ?: true,
                 showHomeIcons = prefs[Keys.SHOW_HOME_ICONS] ?: true,
                 homeLayoutMode = prefs[Keys.HOME_LAYOUT_MODE].toEnumOrDefault(HomeLayoutMode.GRID),
                 homeGridColumns = (prefs[Keys.HOME_GRID_COLUMNS] ?: 4).coerceIn(3, 5),
@@ -134,6 +141,9 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
                 autoOpenKeyboardInDrawer = prefs[Keys.AUTO_OPEN_KEYBOARD] ?: true,
                 autoLaunchSingleResult = prefs[Keys.AUTO_LAUNCH_SINGLE] ?: false,
                 activeFocusMode = prefs[Keys.ACTIVE_FOCUS_MODE].toEnumOrDefault(FocusMode.STANDARD),
+                controlCenterEnabled = prefs[Keys.CONTROL_CENTER_ENABLED] ?: true,
+                customAppSwitcherEnabled = prefs[Keys.CUSTOM_APP_SWITCHER_ENABLED] ?: true,
+                gestureHapticsEnabled = prefs[Keys.GESTURE_HAPTICS_ENABLED] ?: true,
                 dailyRebootEnabled = prefs[Keys.DAILY_REBOOT_ENABLED] ?: false,
                 dailyRebootHour = (prefs[Keys.DAILY_REBOOT_HOUR] ?: 3).coerceIn(0, 23),
                 dailyRebootMinute = (prefs[Keys.DAILY_REBOOT_MINUTE] ?: 0).coerceIn(0, 59),
@@ -150,7 +160,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
                 lastOwnerBirthdayCelebratedYear = prefs[Keys.LAST_OWNER_BIRTHDAY_YEAR] ?: 0,
                 autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
                 swipeUpAction = prefs[Keys.SWIPE_UP_ACTION].toEnumOrDefault(GestureAction.APP_DRAWER),
-                swipeDownAction = prefs[Keys.SWIPE_DOWN_ACTION].toEnumOrDefault(GestureAction.SEARCH),
+                swipeDownAction = prefs[Keys.SWIPE_DOWN_ACTION].toEnumOrDefault(GestureAction.CONTROL_CENTER),
                 swipeLeftAction = prefs[Keys.SWIPE_LEFT_ACTION].toEnumOrDefault(GestureAction.CAMERA),
                 swipeRightAction = prefs[Keys.SWIPE_RIGHT_ACTION].toEnumOrDefault(GestureAction.QUICK_NOTES),
                 doubleTapAction = prefs[Keys.DOUBLE_TAP_ACTION].toEnumOrDefault(GestureAction.LOCK_SCREEN),
@@ -186,7 +196,9 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     suspend fun setShowFrequentAppsDock(enabled: Boolean) = editPref { it[Keys.SHOW_FREQUENT_APPS_DOCK] = enabled }
     suspend fun setShowNowPlayingPill(enabled: Boolean) = editPref { it[Keys.SHOW_NOW_PLAYING_PILL] = enabled }
     suspend fun setShowNotificationDots(enabled: Boolean) = editPref { it[Keys.SHOW_NOTIFICATION_DOTS] = enabled }
+    suspend fun setShowNotificationPreviews(enabled: Boolean) = editPref { it[Keys.SHOW_NOTIFICATION_PREVIEWS] = enabled }
     suspend fun setShowRecentAppsInDrawer(enabled: Boolean) = editPref { it[Keys.SHOW_RECENT_APPS_IN_DRAWER] = enabled }
+    suspend fun setShowVoiceMicOnDock(enabled: Boolean) = editPref { it[Keys.SHOW_VOICE_MIC_ON_DOCK] = enabled }
     suspend fun setShowHomeIcons(enabled: Boolean) = editPref { it[Keys.SHOW_HOME_ICONS] = enabled }
     suspend fun setHomeLayoutMode(mode: HomeLayoutMode) = editPref { it[Keys.HOME_LAYOUT_MODE] = mode.name }
     suspend fun setHomeGridColumns(columns: Int) = editPref { it[Keys.HOME_GRID_COLUMNS] = columns.coerceIn(3, 5) }
@@ -198,6 +210,9 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     suspend fun setAutoOpenKeyboard(enabled: Boolean) = editPref { it[Keys.AUTO_OPEN_KEYBOARD] = enabled }
     suspend fun setAutoLaunchSingleResult(enabled: Boolean) = editPref { it[Keys.AUTO_LAUNCH_SINGLE] = enabled }
     suspend fun setActiveFocusMode(mode: FocusMode) = editPref { it[Keys.ACTIVE_FOCUS_MODE] = mode.name }
+    suspend fun setControlCenterEnabled(enabled: Boolean) = editPref { it[Keys.CONTROL_CENTER_ENABLED] = enabled }
+    suspend fun setCustomAppSwitcherEnabled(enabled: Boolean) = editPref { it[Keys.CUSTOM_APP_SWITCHER_ENABLED] = enabled }
+    suspend fun setGestureHapticsEnabled(enabled: Boolean) = editPref { it[Keys.GESTURE_HAPTICS_ENABLED] = enabled }
     suspend fun setDailyRebootEnabled(enabled: Boolean) = editPref { it[Keys.DAILY_REBOOT_ENABLED] = enabled }
     suspend fun setDailyRebootTime(hour: Int, minute: Int) = editPref {
         it[Keys.DAILY_REBOOT_HOUR] = hour.coerceIn(0, 23)
@@ -250,6 +265,16 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val counts = SettingsCodec.decodeIntMap(prefs[Keys.LAUNCH_COUNTS]).toMutableMap()
         counts[componentKey] = (counts[componentKey] ?: 0) + 1
         prefs[Keys.LAUNCH_COUNTS] = SettingsCodec.encodeIntMap(counts)
+    }
+
+    suspend fun removeRecentApp(componentKey: String) = editPref { prefs ->
+        val list = SettingsCodec.decodeList(prefs[Keys.RECENT_KEYS]).toMutableList()
+        list.remove(componentKey)
+        prefs[Keys.RECENT_KEYS] = SettingsCodec.encodeList(list)
+    }
+
+    suspend fun clearRecentApps() = editPref { prefs ->
+        prefs[Keys.RECENT_KEYS] = ""
     }
 
     suspend fun setSwipeUpAction(action: GestureAction) = editPref { it[Keys.SWIPE_UP_ACTION] = action.name }
@@ -462,7 +487,9 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         prefs[Keys.SHOW_FREQUENT_APPS_DOCK] = backup.showFrequentAppsDock
         prefs[Keys.SHOW_NOW_PLAYING_PILL] = backup.showNowPlayingPill
         prefs[Keys.SHOW_NOTIFICATION_DOTS] = backup.showNotificationDots
+        prefs[Keys.SHOW_NOTIFICATION_PREVIEWS] = backup.showNotificationPreviews
         prefs[Keys.SHOW_RECENT_APPS_IN_DRAWER] = backup.showRecentAppsInDrawer
+        prefs[Keys.SHOW_VOICE_MIC_ON_DOCK] = backup.showVoiceMicOnDock
         prefs[Keys.SHOW_HOME_ICONS] = backup.showHomeIcons
         prefs[Keys.HOME_LAYOUT_MODE] = backup.homeLayoutMode.name
         prefs[Keys.HOME_GRID_COLUMNS] = backup.homeGridColumns.coerceIn(3, 5)
@@ -474,6 +501,9 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         prefs[Keys.AUTO_OPEN_KEYBOARD] = backup.autoOpenKeyboardInDrawer
         prefs[Keys.AUTO_LAUNCH_SINGLE] = backup.autoLaunchSingleResult
         prefs[Keys.ACTIVE_FOCUS_MODE] = backup.activeFocusMode.name
+        prefs[Keys.CONTROL_CENTER_ENABLED] = backup.controlCenterEnabled
+        prefs[Keys.CUSTOM_APP_SWITCHER_ENABLED] = backup.customAppSwitcherEnabled
+        prefs[Keys.GESTURE_HAPTICS_ENABLED] = backup.gestureHapticsEnabled
         prefs[Keys.DAILY_REBOOT_ENABLED] = backup.dailyRebootEnabled
         prefs[Keys.DAILY_REBOOT_HOUR] = backup.dailyRebootHour.coerceIn(0, 23)
         prefs[Keys.DAILY_REBOOT_MINUTE] = backup.dailyRebootMinute.coerceIn(0, 59)

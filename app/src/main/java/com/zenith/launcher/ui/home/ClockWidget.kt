@@ -65,6 +65,8 @@ fun ClockWidget(
     onDateClick: () -> Unit,
     onWeatherClick: () -> Unit,
     modifier: Modifier = Modifier,
+    activeFocusLabel: String? = null,
+    onFocusClick: () -> Unit = {},
 ) {
     val date = remember(deviceStatus.currentTimeMillis) { Date(deviceStatus.currentTimeMillis) }
     val locale = Locale.getDefault()
@@ -104,21 +106,21 @@ fun ClockWidget(
                         text = "$hoursStr:$minutesStr",
                         style = MaterialTheme.typography.displayLarge.copy(
                             fontWeight = FontWeight.ExtraLight,
-                            fontSize = 48.sp,
-                            lineHeight = 50.sp,
-                            letterSpacing = (-2.0).sp,
+                            fontSize = 40.sp,
+                            lineHeight = 42.sp,
+                            letterSpacing = (-1.6).sp,
                         ),
                         color = MaterialTheme.colorScheme.onBackground,
                     )
                     if (amPmStr.isNotEmpty()) {
-                        Spacer(modifier = Modifier.width(5.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = amPmStr,
-                            style = MaterialTheme.typography.titleMedium.copy(
+                            style = MaterialTheme.typography.labelLarge.copy(
                                 fontWeight = FontWeight.Light,
                             ),
                             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.56f),
-                            modifier = Modifier.padding(bottom = 7.dp),
+                            modifier = Modifier.padding(bottom = 5.dp),
                         )
                     }
                 }
@@ -133,20 +135,20 @@ fun ClockWidget(
                     AnimatedTimeText(
                         text = paddedHours,
                         style = TextStyle(
-                            fontSize = 42.sp,
-                            lineHeight = 38.sp,
+                            fontSize = 36.sp,
+                            lineHeight = 33.sp,
                             fontWeight = FontWeight.Bold,
-                            letterSpacing = (-1.8).sp,
+                            letterSpacing = (-1.6).sp,
                         ),
                         color = MaterialTheme.colorScheme.onBackground,
                     )
                     AnimatedTimeText(
                         text = minutesStr,
                         style = TextStyle(
-                            fontSize = 42.sp,
-                            lineHeight = 38.sp,
+                            fontSize = 36.sp,
+                            lineHeight = 33.sp,
                             fontWeight = FontWeight.ExtraLight,
-                            letterSpacing = (-1.8).sp,
+                            letterSpacing = (-1.6).sp,
                         ),
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -163,20 +165,20 @@ fun ClockWidget(
                         style = TextStyle(
                             fontFamily = FontFamily.Serif,
                             fontWeight = FontWeight.Normal,
-                            fontSize = 46.sp,
-                            lineHeight = 48.sp,
+                            fontSize = 38.sp,
+                            lineHeight = 40.sp,
                             letterSpacing = (-0.5).sp,
                         ),
                         color = MaterialTheme.colorScheme.onBackground,
                     )
                     if (amPmStr.isNotEmpty()) {
-                        Spacer(modifier = Modifier.width(5.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = amPmStr,
                             fontFamily = FontFamily.Serif,
-                            fontSize = 14.sp,
+                            fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.56f),
-                            modifier = Modifier.padding(bottom = 7.dp),
+                            modifier = Modifier.padding(bottom = 5.dp),
                         )
                     }
                 }
@@ -192,20 +194,20 @@ fun ClockWidget(
                         style = TextStyle(
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Light,
-                            fontSize = 40.sp,
-                            lineHeight = 44.sp,
+                            fontSize = 34.sp,
+                            lineHeight = 38.sp,
                             letterSpacing = (-1.0).sp,
                         ),
                         color = MaterialTheme.colorScheme.onBackground,
                     )
                     if (amPmStr.isNotEmpty()) {
-                        Spacer(modifier = Modifier.width(5.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = amPmStr.uppercase(locale),
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 11.sp,
+                            fontSize = 10.sp,
                             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.88f),
-                            modifier = Modifier.padding(bottom = 8.dp),
+                            modifier = Modifier.padding(bottom = 6.dp),
                         )
                     }
                 }
@@ -214,7 +216,7 @@ fun ClockWidget(
     }
 
     if (alignment == HomeAlignment.START) {
-        // Wide balanced header: Clock + Date on the left, Weather + Battery pills on the right
+        // Space-maximized Figma v2.4 header: Compact Clock + inline Date · Focus on left, CLEAR Weather + Battery pills on right
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -222,33 +224,52 @@ fun ClockWidget(
         ) {
             Column(horizontalAlignment = Alignment.Start) {
                 ClockDisplay(Alignment.Start)
-                if (showDate) {
-                    Spacer(modifier = Modifier.height(2.dp))
-                    val dateInteraction = remember { MutableInteractionSource() }
-                    Text(
-                        text = dateStr,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontWeight = FontWeight.Normal,
-                            letterSpacing = 0.15.sp,
-                        ),
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.78f),
-                        modifier = Modifier
-                            .springPressScale(dateInteraction, pressedScale = 0.96f)
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(
-                                interactionSource = dateInteraction,
-                                indication = null,
-                                onClick = onDateClick,
+                if (showDate || !activeFocusLabel.isNullOrBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        if (showDate) {
+                            val dateInteraction = remember { MutableInteractionSource() }
+                            Text(
+                                text = dateStr,
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontWeight = FontWeight.Medium,
+                                    letterSpacing = 0.15.sp,
+                                ),
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.78f),
+                                modifier = Modifier
+                                    .springPressScale(dateInteraction, pressedScale = 0.96f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(
+                                        interactionSource = dateInteraction,
+                                        indication = null,
+                                        onClick = onDateClick,
+                                    )
+                                    .padding(vertical = 1.dp),
                             )
-                            .padding(vertical = 2.dp),
-                    )
+                        }
+                        if (!activeFocusLabel.isNullOrBlank()) {
+                            Text(
+                                text = "· $activeFocusLabel",
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(onClick = onFocusClick)
+                                    .padding(vertical = 1.dp),
+                            )
+                        }
+                    }
                 }
             }
 
             if (showWeatherPill || showBattery) {
                 Column(
                     horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     if (showWeatherPill) {
                         WeatherPill(
@@ -275,18 +296,18 @@ fun ClockWidget(
             modifier = modifier,
         ) {
             ClockDisplay(Alignment.CenterHorizontally)
-            if (showDate || showBattery || showWeatherPill) {
-                Spacer(modifier = Modifier.height(6.dp))
+            if (showDate || showBattery || showWeatherPill || !activeFocusLabel.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(4.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
                     if (showDate) {
                         val dateInteraction = remember { MutableInteractionSource() }
                         Text(
                             text = dateStr,
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontWeight = FontWeight.Normal,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontWeight = FontWeight.Medium,
                                 letterSpacing = 0.15.sp,
                             ),
                             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.78f),
@@ -298,7 +319,18 @@ fun ClockWidget(
                                     indication = null,
                                     onClick = onDateClick,
                                 )
-                                .padding(vertical = 2.dp),
+                                .padding(vertical = 1.dp),
+                        )
+                    }
+
+                    if (!activeFocusLabel.isNullOrBlank()) {
+                        Text(
+                            text = "· $activeFocusLabel",
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(onClick = onFocusClick),
                         )
                     }
 
@@ -365,32 +397,32 @@ private fun BatteryPill(
         else -> Icons.Rounded.BatteryStd
     }
     val tint = when {
-        isCharging -> MaterialTheme.colorScheme.primary
+        isCharging -> Color(0xFFF59E0B)
         percent <= 15 -> MaterialTheme.colorScheme.error
-        else -> MaterialTheme.colorScheme.onBackground.copy(alpha = 0.76f)
+        else -> Color(0xFFF59E0B).copy(alpha = 0.90f)
     }
 
     com.zenith.launcher.ui.components.LiquidGlassSurface(
         shape = RoundedCornerShape(999.dp),
-        prominence = com.zenith.launcher.ui.components.LiquidGlassProminence.SUBTLE,
-        tint = if (isCharging) MaterialTheme.colorScheme.primary else null,
+        prominence = com.zenith.launcher.ui.components.LiquidGlassProminence.CLEAR,
+        tint = if (isCharging) Color(0xFFF59E0B) else null,
         enabled = liquidGlassEnabled,
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = "Battery $percent%",
                 tint = tint,
-                modifier = Modifier.size(13.dp),
+                modifier = Modifier.size(12.dp),
             )
             Spacer(modifier = Modifier.width(3.dp))
             Text(
                 text = "$percent%",
-                style = MaterialTheme.typography.labelMedium,
-                color = tint,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.88f),
             )
         }
     }
@@ -432,7 +464,7 @@ private fun WeatherPill(
 
     com.zenith.launcher.ui.components.LiquidGlassSurface(
         shape = RoundedCornerShape(999.dp),
-        prominence = com.zenith.launcher.ui.components.LiquidGlassProminence.SUBTLE,
+        prominence = com.zenith.launcher.ui.components.LiquidGlassProminence.CLEAR,
         enabled = liquidGlassEnabled,
         interactive = true,
         interactionSource = interactionSource,
@@ -444,12 +476,12 @@ private fun WeatherPill(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
         ) {
             Text(
                 text = "$glyph $label",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.84f),
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.90f),
             )
         }
     }

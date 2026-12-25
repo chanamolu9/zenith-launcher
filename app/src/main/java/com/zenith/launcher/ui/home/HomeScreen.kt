@@ -141,6 +141,7 @@ fun HomeScreen(
     onVoiceSearchClick: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenQuickNotes: () -> Unit,
+    onOpenControlCenter: () -> Unit = {},
     onOpenAppSwitcher: () -> Unit,
     onToggleQuickNote: (String) -> Unit,
     onTriggerGesture: (GestureAction) -> Unit,
@@ -189,20 +190,24 @@ fun HomeScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .pointerInput(settings.doubleTapAction) {
+            .pointerInput(settings.doubleTapAction, settings.gestureHapticsEnabled) {
                 detectTapGestures(
                     onDoubleTap = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        if (settings.gestureHapticsEnabled) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
                         onTriggerGesture(settings.doubleTapAction)
                     },
                     onLongPress = {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        if (settings.gestureHapticsEnabled) {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        }
                         onOpenSettings()
                     },
                 )
             }
             // Vertical-only drag detector so HorizontalPager glides seamlessly across pages
-            .pointerInput(settings.swipeUpAction, settings.swipeDownAction) {
+            .pointerInput(settings.swipeUpAction, settings.swipeDownAction, settings.gestureHapticsEnabled) {
                 var rawY = 0f
 
                 detectVerticalDragGestures(
@@ -233,7 +238,9 @@ fun HomeScreen(
                         val nowArmed = candidateAction != GestureAction.NONE && absY >= triggerThresholdPx
                         if (nowArmed && !gestureArmed) {
                             gestureArmed = true
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (settings.gestureHapticsEnabled) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
                         } else if (!nowArmed && gestureArmed) {
                             gestureArmed = false
                         }
@@ -271,7 +278,7 @@ fun HomeScreen(
                 .graphicsLayer {
                     translationY = dragOffsetY.value
                 }
-                .padding(horizontal = 20.dp, vertical = 6.dp),
+                .padding(horizontal = 18.dp, vertical = 4.dp),
         ) {
             // Multi-Page Home Workspace (Page 0 = Main Home, Pages 1..N = Remaining Apps & Folders)
             HorizontalPager(
@@ -350,22 +357,6 @@ fun HomeScreen(
                 }
             }
 
-            // Dedicated Persistent Liquid Glass Section: Most Frequently Used Apps (shown across all pages)
-            if (settings.showFrequentAppsDock && uiState.frequentApps.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(6.dp))
-                FrequentAppsGlassSection(
-                    apps = uiState.frequentApps,
-                    showIcons = settings.showHomeIcons,
-                    liquidGlassEnabled = glassEnabled,
-                    glassIconStyle = effectiveIconStyle,
-                    labelFontSize = settings.appLabelFontSize,
-                    unreadCounts = uiState.unreadCounts,
-                    loadAppIcon = loadAppIcon,
-                    onAppClick = onAppClick,
-                    onAppLongClick = onAppLongClick,
-                )
-            }
-
             // Live Now Playing Liquid Glass Pill (appears cleanly above dock when media is active)
             AnimatedVisibility(
                 visible = uiState.nowPlaying != null,
@@ -374,7 +365,7 @@ fun HomeScreen(
             ) {
                 uiState.nowPlaying?.let { media ->
                     Column {
-                        Spacer(modifier = Modifier.height(5.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
                         NowPlayingGlassPill(
                             media = media,
                             liquidGlassEnabled = glassEnabled,
@@ -389,7 +380,7 @@ fun HomeScreen(
 
             // Animated Liquid Glass Page Dots Indicator when multiple pages exist
             if (totalPages > 1) {
-                Spacer(modifier = Modifier.height(5.dp))
+                Spacer(modifier = Modifier.height(4.dp))
                 LiquidGlassPageIndicator(
                     pageCount = totalPages,
                     currentPage = pagerState.currentPage,
@@ -400,13 +391,24 @@ fun HomeScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(5.dp))
 
-            // Grouped Liquid Glass Bottom Dock (Search Pill + Voice Mic + App Switcher Orb)
-            LiquidGlassBottomDock(
+            // Space-maximized Unified Liquid Glass Bottom Dock (FREQUENTLY USED + Search + Mic + CC + Drawer)
+            UnifiedHomeGlassDock(
+                frequentApps = uiState.frequentApps,
+                showFrequentApps = settings.showFrequentAppsDock,
+                showIcons = settings.showHomeIcons,
+                showVoiceMic = settings.showVoiceMicOnDock,
                 liquidGlassEnabled = glassEnabled,
+                glassIconStyle = effectiveIconStyle,
+                labelFontSize = settings.appLabelFontSize,
+                unreadCounts = uiState.unreadCounts,
+                loadAppIcon = loadAppIcon,
+                onAppClick = onAppClick,
+                onAppLongClick = onAppLongClick,
                 onOpenSearch = onOpenSearch,
                 onVoiceSearchClick = onVoiceSearchClick,
+                onOpenControlCenter = onOpenControlCenter,
                 onOpenAppSwitcher = onOpenAppSwitcher,
                 onOpenDrawer = onOpenDrawer,
             )
@@ -477,7 +479,7 @@ private fun MainHomePage(
     ) {
         Spacer(modifier = Modifier.height(2.dp))
 
-        // Compact full-width Clock, Date, Weather & Battery Header
+        // Compact full-width Clock, Date · Focus, Weather & Battery Header (Figma Frame 1)
         ClockWidget(
             deviceStatus = uiState.deviceStatus,
             weatherState = uiState.weatherState,
@@ -489,6 +491,10 @@ private fun MainHomePage(
             showBattery = settings.showBatteryWidget,
             liquidGlassEnabled = glassEnabled,
             alignment = settings.homeAlignment,
+            activeFocusLabel = settings.activeFocusMode
+                .takeIf { it != com.zenith.launcher.model.FocusMode.STANDARD }
+                ?.label,
+            onFocusClick = onCycleFocusMode,
             onClockClick = onClockClick,
             onDateClick = onDateClick,
             onWeatherClick = onWeatherClick,
@@ -499,7 +505,7 @@ private fun MainHomePage(
 
         // Contact Birthday Wishes Pill (appears when any contact has a Birthday today)
         if (uiState.todaysBirthdays.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(5.dp))
             HomeBirthdayBannerPill(
                 todaysBirthdays = uiState.todaysBirthdays,
                 liquidGlassEnabled = glassEnabled,
@@ -510,7 +516,7 @@ private fun MainHomePage(
 
         // OTA App Update Pill (appears when a newer release is published on GitHub)
         if (availableUpdate != null) {
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(5.dp))
             com.zenith.launcher.ui.components.HomeUpdateBannerPill(
                 release = availableUpdate,
                 liquidGlassEnabled = glassEnabled,
@@ -520,35 +526,7 @@ private fun MainHomePage(
             )
         }
 
-        // Subtle Focus Mode Liquid Glass status chip (only visible when a Focus Mode is active)
-        if (settings.activeFocusMode != com.zenith.launcher.model.FocusMode.STANDARD) {
-            Spacer(modifier = Modifier.height(6.dp))
-            val focusInteraction = remember { MutableInteractionSource() }
-            LiquidGlassSurface(
-                shape = RoundedCornerShape(999.dp),
-                prominence = LiquidGlassProminence.SUBTLE,
-                tint = MaterialTheme.colorScheme.primary,
-                enabled = glassEnabled,
-                interactive = true,
-                interactionSource = focusInteraction,
-                modifier = Modifier
-                    .padding(horizontal = 4.dp)
-                    .clickable(
-                        interactionSource = focusInteraction,
-                        indication = null,
-                        onClick = onCycleFocusMode,
-                    ),
-            ) {
-                Text(
-                    text = "✦ ${settings.activeFocusMode.label} · ${uiState.focusHiddenCount} muted · Tap to switch",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.90f),
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
         // Pinned Favorites & Home Folders (drag-and-drop reorderable + drop-to-folder + cross-page!)
         Box(
@@ -1257,6 +1235,7 @@ private fun GesturePreviewPill(
 private fun iconForGesture(action: GestureAction): ImageVector = when (action) {
     GestureAction.APP_DRAWER -> Icons.Rounded.Apps
     GestureAction.SEARCH -> Icons.Rounded.Search
+    GestureAction.CONTROL_CENTER -> Icons.Rounded.Settings
     GestureAction.APP_SWITCHER -> Icons.Rounded.ViewCarousel
     GestureAction.NOTIFICATIONS -> Icons.Rounded.Notifications
     GestureAction.QUICK_NOTES -> Icons.Rounded.EditNote

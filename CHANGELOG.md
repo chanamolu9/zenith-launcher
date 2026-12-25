@@ -2,6 +2,14 @@
 
 All notable changes to **Zenith Launcher** are documented in this file.
 
+## [2.8.0] - 2026-12-25
+### Added & Redesigned (Figma UX Redesign)
+- **Space-Maximized Home Screen & Unified Bottom Glass Dock**: Compacted the Home Clock header (inline `Date · Focus Mode` + Tier 1 `CLEAR` glass Weather & Battery pills) and merged the `FREQUENTLY USED` 5-app strip with the Search, Voice Mic, Control Center (`CC`), and App Drawer grid bar into a single unified Liquid Glass dock — freeing ~60dp of extra vertical space for app rows.
+- **Custom Liquid Glass Control Center Overlay**: Swipe down on Home (or tap `CC`) for a translucent smoked-glass Control Center with segmented `Controls` / `Notifs (N)` tabs, 2×2 connectivity cards (`Wi-Fi`, `Bluetooth`, `Mobile Data`, `Airplane` with 1-tap native Settings Panel handoff), live **Amber Brightness** and **Sky Blue Media Volume** sliders, Now Playing media controls, 1-tap Focus Mode chips, and a 4×2 Quick Actions grid (`Torch`, `DND`, `Rotate`, `Hotspot`, `Timer`, `Restart`, `Lock`, `Settings`).
+- **Custom Liquid Glass App Switcher Overlay**: Horizontal peeking carousel of recent app cards showing live unread badges, message previews (or native Quick Shortcuts), `Split` / `Info` / crimson `Close` pills, `Clear All`, and a bottom `1-TAP QUICK JUMP` dock + Search bar.
+- **1-Tap App Actions Bottom Sheet**: Compact 5-column action bar (`Pin`, `Rename`, `Hide`, `Info`, `Delete`), 2×2 `QUICK SHORTCUTS` pill grid, inline royal-blue unread notification preview card, and inline **`MOVE TO FOLDER (1 TAP)`** chips (`None`, existing folders, `+ New`) with zero nested dialog.
+- **2-Level Translucent Settings Hub & 8 Inline Submenus**: Replaced the long single-page Settings list with a glanceable **Settings Hub** featuring live `Find any setting…` search, an emerald **Default Launcher: Zenith** banner, and 8 focused submenus (*Home & Grid*, *Look, Glass & Weather*, *Focus & Social Timer*, *Gestures & Control Center*, *Notifications & Media*, *Birthdays & Wishes*, *Apps, Hidden & Folders*, and *System, Reboot & Backup*) with direct inline switches, 1-tap pill selectors, and calibrated **4-Tier Liquid Glass Sky Matrix** scrims (`16% / 38% / 62% / 86%` — dropping Settings from `94%` to `60%` and `44%` on Look & Weather so the live animated weather sky shines right through!).
+
 ## [2.7.0] - 2026-12-25
 ### Added
 - **In-App OTA Update System (Dual-Source)**: Automatically checks both Zenith's public `update.json` manifest and **GitHub Releases API** (`/releases/latest`) every 12 hours (or on demand in **Settings → App Updates**), selecting whichever source has the newest release.

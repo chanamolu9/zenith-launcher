@@ -23,6 +23,15 @@ data class NotificationPreview(
 )
 
 @Immutable
+data class NotificationItem(
+    val key: String,
+    val packageName: String,
+    val title: String,
+    val text: String,
+    val postTimeMillis: Long,
+)
+
+@Immutable
 data class MediaPlaybackState(
     val packageName: String,
     val title: String,
@@ -34,7 +43,8 @@ data class MediaPlaybackState(
  * Optional, privacy-first on-device NotificationListenerService powering:
  * 1. Subtle unread notification dots on Home & Folder icons
  * 2. Latest notification preview inside an app's long-press sheet
- * 3. Live "Now Playing" Liquid Glass media controller pill on the Home screen
+ * 3. Live notification list in Control Center & Recent App Switcher cards
+ * 4. Live "Now Playing" Liquid Glass media controller pill & Control Center card
  *
  * All data stays strictly in volatile RAM and is never stored or transmitted.
  */
@@ -91,8 +101,9 @@ class ZenithNotificationListenerService : NotificationListenerService() {
         val active = runCatching { activeNotifications }.getOrNull().orEmpty()
         val counts = linkedMapOf<String, Int>()
         val previews = linkedMapOf<String, NotificationPreview>()
+        val items = mutableListOf<NotificationItem>()
 
-        for (sbn in active) {
+        for (sbn in active.sortedByDescending { it.postTime }) {
             if (sbn.packageName == packageName) continue
             val notif = sbn.notification ?: continue
             // Skip ongoing/foreground service notifications and summary group headers
@@ -109,6 +120,13 @@ class ZenithNotificationListenerService : NotificationListenerService() {
             val title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
             val text = extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
             if (title.isNotEmpty() || text.isNotEmpty()) {
+                items += NotificationItem(
+                    key = sbn.key,
+                    packageName = pkg,
+                    title = title,
+                    text = text,
+                    postTimeMillis = sbn.postTime,
+                )
                 val existing = previews[pkg]
                 if (existing == null) {
                     previews[pkg] = NotificationPreview(
@@ -125,6 +143,7 @@ class ZenithNotificationListenerService : NotificationListenerService() {
 
         _unreadCounts.value = counts
         _latestPreviews.value = previews
+        _activeItems.value = items
     }
 
     private fun startMediaSessionTracking() {
@@ -205,6 +224,7 @@ class ZenithNotificationListenerService : NotificationListenerService() {
         _isConnected.value = false
         _unreadCounts.value = emptyMap()
         _latestPreviews.value = emptyMap()
+        _activeItems.value = emptyList()
         _nowPlaying.value = null
     }
 
@@ -221,8 +241,19 @@ class ZenithNotificationListenerService : NotificationListenerService() {
         private val _latestPreviews = MutableStateFlow<Map<String, NotificationPreview>>(emptyMap())
         val latestPreviews: StateFlow<Map<String, NotificationPreview>> = _latestPreviews.asStateFlow()
 
+        private val _activeItems = MutableStateFlow<List<NotificationItem>>(emptyList())
+        val activeItems: StateFlow<List<NotificationItem>> = _activeItems.asStateFlow()
+
         private val _nowPlaying = MutableStateFlow<MediaPlaybackState?>(null)
         val nowPlaying: StateFlow<MediaPlaybackState?> = _nowPlaying.asStateFlow()
+
+        fun dismissNotification(key: String) {
+            runCatching { instance?.cancelNotification(key) }
+        }
+
+        fun clearAllNotifications() {
+            runCatching { instance?.cancelAllNotifications() }
+        }
 
         fun togglePlayPause() {
             val ctrl = instance?.activeController ?: return

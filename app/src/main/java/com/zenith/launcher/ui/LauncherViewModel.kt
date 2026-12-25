@@ -49,6 +49,8 @@ import kotlinx.coroutines.launch
 enum class ActiveOverlay {
     HOME,
     APP_DRAWER,
+    CONTROL_CENTER,
+    APP_SWITCHER,
     SETTINGS,
     QUICK_NOTES,
 }
@@ -75,6 +77,7 @@ data class LauncherUiState(
     val focusHiddenCount: Int = 0,
     val unreadCounts: Map<String, Int> = emptyMap(),
     val notificationPreviews: Map<String, NotificationPreview> = emptyMap(),
+    val activeNotifications: List<com.zenith.launcher.service.NotificationItem> = emptyList(),
     val nowPlaying: MediaPlaybackState? = null,
     val isNotificationAccessGranted: Boolean = false,
     val contactBirthdays: List<com.zenith.launcher.util.ContactBirthday> = emptyList(),
@@ -160,10 +163,11 @@ class LauncherViewModel(
     private val liveSignalsState = combine(
         ZenithNotificationListenerService.unreadCounts,
         ZenithNotificationListenerService.latestPreviews,
+        ZenithNotificationListenerService.activeItems,
         ZenithNotificationListenerService.nowPlaying,
         ZenithNotificationListenerService.isConnected,
-    ) { counts, previews, media, connected ->
-        LiveSignalsSnapshot(counts, previews, media, connected)
+    ) { counts, previews, items, media, connected ->
+        LiveSignalsSnapshot(counts, previews, items, media, connected)
     }
 
     private val birthdayState = combine(
@@ -242,7 +246,8 @@ class LauncherViewModel(
             sectionStartIndex = projected.sectionStartIndex,
             focusHiddenCount = projected.focusHiddenCount,
             unreadCounts = if (settings.showNotificationDots) env.signals.unreadCounts else emptyMap(),
-            notificationPreviews = env.signals.previews,
+            notificationPreviews = if (settings.showNotificationPreviews) env.signals.previews else emptyMap(),
+            activeNotifications = env.signals.activeItems,
             nowPlaying = if (settings.showNowPlayingPill) env.signals.nowPlaying else null,
             isNotificationAccessGranted = env.signals.isConnected,
             contactBirthdays = enrichedBirthdays,
@@ -346,6 +351,51 @@ class LauncherViewModel(
         selectedAppForSheet.value = null
         showWeatherSheet.value = false
         activeOverlay.value = ActiveOverlay.QUICK_NOTES
+    }
+
+    fun openControlCenter() {
+        selectedAppForSheet.value = null
+        showWeatherSheet.value = false
+        activeOverlay.value = ActiveOverlay.CONTROL_CENTER
+    }
+
+    fun openAppSwitcherOverlay() {
+        selectedAppForSheet.value = null
+        showWeatherSheet.value = false
+        activeOverlay.value = ActiveOverlay.APP_SWITCHER
+    }
+
+    fun openSystemRecentsFallback() {
+        if (!ZenithAccessibilityService.openRecents()) {
+            _effects.tryEmit(LauncherEffect.PromptAccessibilityService)
+        }
+    }
+
+    fun launchPackage(packageName: String) {
+        if (appRepository.launchPackage(packageName)) {
+            openHome()
+        }
+    }
+
+    fun dismissNotification(key: String) {
+        ZenithNotificationListenerService.dismissNotification(key)
+    }
+
+    fun clearAllNotifications() {
+        ZenithNotificationListenerService.clearAllNotifications()
+    }
+
+    fun removeRecentApp(componentKey: String) {
+        viewModelScope.launch {
+            settingsRepository.removeRecentApp(componentKey)
+        }
+    }
+
+    fun clearRecentApps() {
+        viewModelScope.launch {
+            settingsRepository.clearRecentApps()
+            _effects.tryEmit(LauncherEffect.ShowMessage("Cleared recent apps"))
+        }
     }
 
     fun onSearchQueryChange(newQuery: String) {
@@ -533,8 +583,17 @@ class LauncherViewModel(
         when (action) {
             GestureAction.APP_DRAWER -> openDrawer(focusSearch = uiState.value.settings.autoOpenKeyboardInDrawer)
             GestureAction.SEARCH -> openDrawer(focusSearch = true)
+            GestureAction.CONTROL_CENTER -> {
+                if (uiState.value.settings.controlCenterEnabled) {
+                    openControlCenter()
+                } else if (!ZenithAccessibilityService.expandNotifications()) {
+                    _effects.tryEmit(LauncherEffect.PromptAccessibilityService)
+                }
+            }
             GestureAction.APP_SWITCHER -> {
-                if (!ZenithAccessibilityService.openRecents()) {
+                if (uiState.value.settings.customAppSwitcherEnabled) {
+                    openAppSwitcherOverlay()
+                } else if (!ZenithAccessibilityService.openRecents()) {
                     _effects.tryEmit(LauncherEffect.PromptAccessibilityService)
                 }
             }
@@ -807,7 +866,9 @@ class LauncherViewModel(
     fun setShowFrequentAppsDock(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowFrequentAppsDock(enabled) }
     fun setShowNowPlayingPill(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowNowPlayingPill(enabled) }
     fun setShowNotificationDots(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowNotificationDots(enabled) }
+    fun setShowNotificationPreviews(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowNotificationPreviews(enabled) }
     fun setShowRecentAppsInDrawer(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowRecentAppsInDrawer(enabled) }
+    fun setShowVoiceMicOnDock(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowVoiceMicOnDock(enabled) }
     fun setShowHomeIcons(enabled: Boolean) = viewModelScope.launch { settingsRepository.setShowHomeIcons(enabled) }
     fun setHomeLayoutMode(mode: HomeLayoutMode) = viewModelScope.launch { settingsRepository.setHomeLayoutMode(mode) }
     fun setHomeGridColumns(columns: Int) = viewModelScope.launch { settingsRepository.setHomeGridColumns(columns) }
@@ -819,6 +880,9 @@ class LauncherViewModel(
     fun setAutoOpenKeyboard(enabled: Boolean) = viewModelScope.launch { settingsRepository.setAutoOpenKeyboard(enabled) }
     fun setAutoLaunchSingleResult(enabled: Boolean) = viewModelScope.launch { settingsRepository.setAutoLaunchSingleResult(enabled) }
     fun setActiveFocusMode(mode: FocusMode) = viewModelScope.launch { settingsRepository.setActiveFocusMode(mode) }
+    fun setControlCenterEnabled(enabled: Boolean) = viewModelScope.launch { settingsRepository.setControlCenterEnabled(enabled) }
+    fun setCustomAppSwitcherEnabled(enabled: Boolean) = viewModelScope.launch { settingsRepository.setCustomAppSwitcherEnabled(enabled) }
+    fun setGestureHapticsEnabled(enabled: Boolean) = viewModelScope.launch { settingsRepository.setGestureHapticsEnabled(enabled) }
     fun setDailyRebootEnabled(enabled: Boolean) = viewModelScope.launch {
         settingsRepository.setDailyRebootEnabled(enabled)
         _effects.tryEmit(
@@ -1078,6 +1142,7 @@ class LauncherViewModel(
     private data class LiveSignalsSnapshot(
         val unreadCounts: Map<String, Int>,
         val previews: Map<String, NotificationPreview>,
+        val activeItems: List<com.zenith.launcher.service.NotificationItem>,
         val nowPlaying: MediaPlaybackState?,
         val isConnected: Boolean,
     )

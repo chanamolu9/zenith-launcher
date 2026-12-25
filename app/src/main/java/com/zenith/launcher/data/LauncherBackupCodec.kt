@@ -44,7 +44,9 @@ object LauncherBackupCodec {
         sb.append("  \"showFrequentAppsDock\": ").append(settings.showFrequentAppsDock).append(",\n")
         sb.append("  \"showNowPlayingPill\": ").append(settings.showNowPlayingPill).append(",\n")
         sb.append("  \"showNotificationDots\": ").append(settings.showNotificationDots).append(",\n")
+        sb.append("  \"showNotificationPreviews\": ").append(settings.showNotificationPreviews).append(",\n")
         sb.append("  \"showRecentAppsInDrawer\": ").append(settings.showRecentAppsInDrawer).append(",\n")
+        sb.append("  \"showVoiceMicOnDock\": ").append(settings.showVoiceMicOnDock).append(",\n")
         sb.append("  \"showHomeIcons\": ").append(settings.showHomeIcons).append(",\n")
         sb.append("  \"homeLayoutMode\": ").append(q(settings.homeLayoutMode.name)).append(",\n")
         sb.append("  \"homeGridColumns\": ").append(settings.homeGridColumns).append(",\n")
@@ -56,6 +58,9 @@ object LauncherBackupCodec {
         sb.append("  \"autoOpenKeyboardInDrawer\": ").append(settings.autoOpenKeyboardInDrawer).append(",\n")
         sb.append("  \"autoLaunchSingleResult\": ").append(settings.autoLaunchSingleResult).append(",\n")
         sb.append("  \"activeFocusMode\": ").append(q(settings.activeFocusMode.name)).append(",\n")
+        sb.append("  \"controlCenterEnabled\": ").append(settings.controlCenterEnabled).append(",\n")
+        sb.append("  \"customAppSwitcherEnabled\": ").append(settings.customAppSwitcherEnabled).append(",\n")
+        sb.append("  \"gestureHapticsEnabled\": ").append(settings.gestureHapticsEnabled).append(",\n")
         sb.append("  \"dailyRebootEnabled\": ").append(settings.dailyRebootEnabled).append(",\n")
         sb.append("  \"dailyRebootHour\": ").append(settings.dailyRebootHour).append(",\n")
         sb.append("  \"dailyRebootMinute\": ").append(settings.dailyRebootMinute).append(",\n")
@@ -112,7 +117,9 @@ object LauncherBackupCodec {
             showFrequentAppsDock = (root["showFrequentAppsDock"] as? Boolean) ?: defaults.showFrequentAppsDock,
             showNowPlayingPill = (root["showNowPlayingPill"] as? Boolean) ?: defaults.showNowPlayingPill,
             showNotificationDots = (root["showNotificationDots"] as? Boolean) ?: defaults.showNotificationDots,
+            showNotificationPreviews = (root["showNotificationPreviews"] as? Boolean) ?: defaults.showNotificationPreviews,
             showRecentAppsInDrawer = (root["showRecentAppsInDrawer"] as? Boolean) ?: defaults.showRecentAppsInDrawer,
+            showVoiceMicOnDock = (root["showVoiceMicOnDock"] as? Boolean) ?: defaults.showVoiceMicOnDock,
             showHomeIcons = (root["showHomeIcons"] as? Boolean) ?: defaults.showHomeIcons,
             homeLayoutMode = (root["homeLayoutMode"] as? String).enumOr(defaults.homeLayoutMode),
             homeGridColumns = ((root["homeGridColumns"] as? Number)?.toInt() ?: defaults.homeGridColumns)
@@ -127,6 +134,9 @@ object LauncherBackupCodec {
             autoOpenKeyboardInDrawer = (root["autoOpenKeyboardInDrawer"] as? Boolean) ?: defaults.autoOpenKeyboardInDrawer,
             autoLaunchSingleResult = (root["autoLaunchSingleResult"] as? Boolean) ?: defaults.autoLaunchSingleResult,
             activeFocusMode = (root["activeFocusMode"] as? String).enumOr(defaults.activeFocusMode),
+            controlCenterEnabled = (root["controlCenterEnabled"] as? Boolean) ?: defaults.controlCenterEnabled,
+            customAppSwitcherEnabled = (root["customAppSwitcherEnabled"] as? Boolean) ?: defaults.customAppSwitcherEnabled,
+            gestureHapticsEnabled = (root["gestureHapticsEnabled"] as? Boolean) ?: defaults.gestureHapticsEnabled,
             dailyRebootEnabled = (root["dailyRebootEnabled"] as? Boolean) ?: defaults.dailyRebootEnabled,
             dailyRebootHour = ((root["dailyRebootHour"] as? Number)?.toInt() ?: defaults.dailyRebootHour)
                 .coerceIn(0, 23),
