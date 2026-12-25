@@ -58,25 +58,49 @@ object ZenithUxMath {
     }
 
     /**
-     * Prominent Niagara-style Gaussian wave displacement:
-     * keeps the touched letter centered inside the thumb's focal arc while pushing
-     * neighboring letters dramatically further left so the wave silhouette pops clearly.
+     * True Niagara-style Gaussian wave arc:
+     * the letter directly under the thumb is the outermost peak (farthest left & largest),
+     * while flanking letters smoothly taper back along a wide bell curve so the thumb
+     * never obscures the active letter.
      */
     fun prominentWaveFactor(distance: Float): Float {
         if (distance < 0f) return 0f
-        return exp(-(distance * distance) / 5.2f)
+        return exp(-(distance * distance) / 6.5f)
     }
 
     fun prominentWaveScale(distance: Float, isCenter: Boolean): Float {
         val wave = prominentWaveFactor(distance)
-        return if (isCenter) 2.05f else 1f + wave * 0.72f
+        return if (isCenter) 2.15f else 1f + wave * 0.85f
     }
 
-    fun prominentWaveShiftPx(distance: Float, maxShiftPx: Float = 96f, isCenter: Boolean = false): Float {
-        if (isCenter) return -maxShiftPx * 0.30f
-        val wave = prominentWaveFactor(distance)
-        // Push flanking letters further outward than the centered active letter
+    fun prominentWaveShiftPx(distance: Float, maxShiftPx: Float = 180f, isCenter: Boolean = false): Float {
+        val wave = if (isCenter) 1f else prominentWaveFactor(distance)
         return -wave * maxShiftPx
+    }
+
+    /** Dynamic font size (sp) so alphabet labels never overlap vertically when the keyboard is open. */
+    fun niagaraLetterFontSp(availableHeightDp: Float, sectionCount: Int): Float {
+        if (sectionCount <= 0) return 11.5f
+        val perLetterDp = availableHeightDp / sectionCount.toFloat()
+        return when {
+            perLetterDp < 9.5f -> 7.5f
+            perLetterDp < 12f -> 8.5f
+            perLetterDp < 15f -> 9.5f
+            perLetterDp < 18f -> 10.5f
+            else -> 11.5f
+        }
+    }
+
+    /**
+     * Stride for visually displaying alphabet labels when compressed by the keyboard.
+     * Touch dragging always maps continuously across the FULL `sections` list.
+     */
+    fun niagaraDisplayStep(availableHeightDp: Float, sectionCount: Int): Int {
+        if (sectionCount <= 0 || availableHeightDp <= 0f) return 1
+        val minSlotDp = 11.5f
+        val maxVisible = (availableHeightDp / minSlotDp).toInt().coerceAtLeast(6)
+        if (sectionCount <= maxVisible) return 1
+        return ((sectionCount + maxVisible - 1) / maxVisible).coerceAtLeast(2)
     }
 
     /**

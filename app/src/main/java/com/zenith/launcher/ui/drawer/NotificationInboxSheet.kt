@@ -65,7 +65,11 @@ fun NotificationInboxSheet(
     ModalBottomSheet(
         onDismissRequest = onDismissSheet,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = if (sheetDark) Color(0xFF0D1423).copy(alpha = 0.92f) else Color(0xFFF6F9FF).copy(alpha = 0.96f),
+        containerColor = com.zenith.launcher.ui.theme.ZenithTokens.glassFill(
+            colorScheme = MaterialTheme.colorScheme,
+            isDark = sheetDark,
+            alpha = if (sheetDark) 0.92f else 0.96f,
+        ),
         contentColor = MaterialTheme.colorScheme.onBackground,
     ) {
         Column(

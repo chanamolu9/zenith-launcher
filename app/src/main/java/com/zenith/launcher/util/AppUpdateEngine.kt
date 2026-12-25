@@ -78,6 +78,23 @@ object AppUpdateEngine {
         return actualHex.trim().equals(expected, ignoreCase = true)
     }
 
+    /**
+     * Picks the best release between `update.json` and GitHub Releases API,
+     * preferring whichever has a usable direct `.apk` URL and the newest SemVer.
+     */
+    fun selectBestRelease(
+        manifest: AppUpdateRelease?,
+        github: AppUpdateRelease?,
+    ): AppUpdateRelease? {
+        val usableManifest = manifest?.takeIf { it.apkUrl.isNotBlank() }
+        val usableGithub = github?.takeIf { it.apkUrl.isNotBlank() }
+        if (usableManifest == null && usableGithub == null) return manifest ?: github
+        if (usableManifest == null) return usableGithub
+        if (usableGithub == null) return usableManifest
+        val semVerCmp = compareSemVer(usableGithub.versionName, usableManifest.versionName)
+        return if (semVerCmp > 0) usableGithub else usableManifest
+    }
+
     /** Appends a cache-busting timestamp query parameter to bypass raw CDN caches. */
     fun appendCacheBuster(url: String, timestampMillis: Long): String {
         val trimmed = url.trim()

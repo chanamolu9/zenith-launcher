@@ -94,7 +94,7 @@ fun GeminiSparkleIcon(
 
 /**
  * Standalone Bottom Search & Action Bar Row matching Figma Frame 1:
- * Search pill (`Search apps, contacts, math…`) + Gemini AI icon + Google Voice Mic + `CC` (Control Center) + App Drawer grid orb,
+ * Search pill (`Search apps, contacts, math…`) + Gemini AI icon + Google Voice Mic + App Drawer grid orb,
  * cleanly separated beneath the Frequently Used section with zero overlap.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -114,7 +114,6 @@ fun HomeSearchActionBar(
     val searchInteraction = remember { MutableInteractionSource() }
     val geminiInteraction = remember { MutableInteractionSource() }
     val micInteraction = remember { MutableInteractionSource() }
-    val ccInteraction = remember { MutableInteractionSource() }
     val drawerInteraction = remember { MutableInteractionSource() }
 
     Row(
@@ -199,38 +198,9 @@ fun HomeSearchActionBar(
             }
         }
 
-        // CC (Control Center) orb — tap for Control Center, long-press for App Switcher
-        LiquidGlassSurface(
-            shape = androidx.compose.foundation.shape.CircleShape,
-            prominence = LiquidGlassProminence.SUBTLE,
-            enabled = liquidGlassEnabled,
-            interactive = true,
-            interactionSource = ccInteraction,
-            modifier = Modifier
-                .size(44.dp)
-                .semantics { contentDescription = "Open Control Center" }
-                .combinedClickable(
-                    interactionSource = ccInteraction,
-                    indication = null,
-                    onClick = onOpenControlCenter,
-                    onLongClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onOpenAppSwitcher()
-                    },
-                ),
-        ) {
-            Text(
-                text = "CC",
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.2.sp,
-                ),
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.92f),
-            )
-        }
+        // Removed custom CC orb — use Android's native Quick Settings shade instead
 
-        // 4-square App Drawer Grid orb — tap for App Drawer, long-press for App Switcher
+        // 4-square App Drawer Grid orb — tap for App Drawer, long-press for stock Recents
         LiquidGlassSurface(
             shape = androidx.compose.foundation.shape.CircleShape,
             prominence = LiquidGlassProminence.SUBTLE,

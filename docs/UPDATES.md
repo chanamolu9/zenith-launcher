@@ -10,7 +10,7 @@ Starting with **v2.7.0**, Zenith Launcher includes a built-in, dual-source OTA (
    - Every 12 hours (configurable in **Zenith Settings → App Updates → Auto-Check for Updates**) or whenever the user taps **Check for Updates Now**, Zenith checks **both**:
      1. `https://raw.githubusercontent.com/chanamolu9/zenith-launcher/main/update.json` (fast manifest with exact SHA-256 checksum, file size, and curated changelog), **and**
      2. `https://api.github.com/repos/chanamolu9/zenith-launcher/releases/latest` (GitHub Releases API fallback — so even if someone creates a GitHub Release with an `.apk` asset manually without touching `update.json`, phones still receive it!).
-   - Zenith compares both sources by version and picks whichever is newest.
+   - Zenith compares both sources via `AppUpdateEngine.selectBestRelease`, preferring whichever has a usable direct `.apk` URL and the newest SemVer.
 2. **Non-Intrusive Home Banner + Liquid Glass Dialog**:
    - When a newer version is available, a compact glowing **Update vX.Y.Z ready · Tap to install** pill appears on the Home screen (and in **Settings → App Updates**).
    - Tapping it opens a Liquid Glass **What's New** dialog with a **Download & Install** button.

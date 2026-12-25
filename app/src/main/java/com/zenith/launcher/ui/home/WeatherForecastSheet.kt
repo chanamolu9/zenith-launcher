@@ -1,5 +1,10 @@
 package com.zenith.launcher.ui.home
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -90,7 +95,7 @@ fun LiquidGlassWeatherSheet(
             .padding(horizontal = 18.dp, vertical = 18.dp),
     ) {
         LiquidGlassSurface(
-            shape = RoundedCornerShape(30.dp),
+            shape = com.zenith.launcher.ui.theme.ZenithShapes.Dialog,
             prominence = LiquidGlassProminence.PROMINENT,
             enabled = liquidGlassEnabled,
             modifier = Modifier
@@ -193,37 +198,43 @@ fun LiquidGlassWeatherSheet(
                     }
                 }
 
-                // Location permission prompt if missing
-                if (!weatherState.hasLocationPermission) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    LiquidGlassSurface(
-                        shape = RoundedCornerShape(16.dp),
-                        prominence = LiquidGlassProminence.SUBTLE,
-                        tint = MaterialTheme.colorScheme.primary,
-                        enabled = liquidGlassEnabled,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                // Location permission prompt if missing (animates smoothly out once granted)
+                AnimatedVisibility(
+                    visible = !weatherState.hasLocationPermission,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically(),
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        LiquidGlassSurface(
+                            shape = com.zenith.launcher.ui.theme.ZenithShapes.CardCompact,
+                            prominence = LiquidGlassProminence.SUBTLE,
+                            tint = MaterialTheme.colorScheme.primary,
+                            enabled = liquidGlassEnabled,
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.MyLocation,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = "Allow coarse location for live skies & 5-day forecast",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.88f),
-                                modifier = Modifier.weight(1f),
-                            )
-                            TextButton(onClick = onRequestLocationPermission) {
-                                Text("Allow")
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.MyLocation,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = "Allow coarse location for live skies & 5-day forecast",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.88f),
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(onClick = onRequestLocationPermission) {
+                                    Text("Allow")
+                                }
                             }
                         }
                     }
@@ -348,7 +359,7 @@ private fun WeatherStatChip(
     modifier: Modifier = Modifier,
 ) {
     LiquidGlassSurface(
-        shape = RoundedCornerShape(16.dp),
+        shape = com.zenith.launcher.ui.theme.ZenithShapes.CardCompact,
         prominence = LiquidGlassProminence.SUBTLE,
         enabled = liquidGlassEnabled,
         modifier = modifier,

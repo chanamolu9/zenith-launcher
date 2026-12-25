@@ -586,7 +586,7 @@ fun HomeBirthdayBannerPill(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(30.dp)
+                        .size(40.dp)
                         .clip(CircleShape)
                         .clickable(onClick = onDismissBanner),
                 ) {

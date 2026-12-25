@@ -12,7 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,13 +62,12 @@ fun AppIconView(
     val iconPackKey = LocalIconPackKey.current
     val shapeOverride = LocalAppIconShape.current
     val cachedInitial = remember(app.componentKey, iconPackKey) { ZenithIconMemoryCache.get(app.componentKey) }
-    val loaded by produceState<LoadedAppIcon?>(
-        initialValue = cachedInitial,
-        key1 = app.componentKey,
-        key2 = iconPackKey,
-    ) {
+    var loaded by remember(app.componentKey, iconPackKey) {
+        androidx.compose.runtime.mutableStateOf(cachedInitial)
+    }
+    androidx.compose.runtime.LaunchedEffect(app.componentKey, iconPackKey) {
         val currentCached = ZenithIconMemoryCache.get(app.componentKey)
-        value = currentCached ?: loadIcon(app)
+        loaded = currentCached ?: loadIcon(app)
     }
 
     val contour = loaded?.contour ?: IconContour.CIRCLE

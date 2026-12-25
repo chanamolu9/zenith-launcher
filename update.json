@@ -1,15 +1,15 @@
 {
-  "versionCode": 30,
-  "versionName": "3.0.1",
-  "apkUrl": "https://drive.google.com/uc?export=download&id=1K-F6NiuS265qgCPOPplPHKYeKXhiKUFL",
-  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.1",
-  "sha256": "30787c0beb4963f99e3bd668ca64c789c283e894c03a88a9d3aba3c8d4e516f6",
-  "fileSizeBytes": 18772378,
-  "publishedAt": "2026-12-25T19:08:36Z",
+  "versionCode": 33,
+  "versionName": "3.0.4",
+  "apkUrl": "https://drive.google.com/uc?export=download&id=1Ki0CNqdCKHwXp5-kXWNitgFT5xT-yNsf",
+  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.4",
+  "sha256": "f590e27df087fdbf3ab8ecf3edddadec275c4e10c3e3dbe135b8bee130ed0736",
+  "fileSizeBytes": 18690718,
+  "publishedAt": "2026-12-25T23:33:36Z",
   "changelog": [
-    "Selectable Messaging App for Birthday Wishes: dynamically lists your installed messaging apps (SMS Auto, WhatsApp, Google/Samsung Messages, Telegram, Signal, Messenger, Teams, Gmail, Outlook & more)",
-    "Pick a Default Messaging App in Settings -> Birthdays & Wishes or override per contact directly inside the Send Birthday Wish dialog",
-    "Scheduled Birthday reminders now reflect your selected app (\"Send via WhatsApp / Telegram\") while contacts on SMS (Auto) continue sending automatically in the background",
-    "Added Android 13-16 Restricted SMS Permission guide dialog with 1-tap Open App Info when sideloaded SMS prompts are auto-denied"
+    "Fixed Birthday wishes false \"Sent \u2713\" status: dismissing the Home banner or opening WhatsApp/SMS no longer marks a wish sent prematurely; SMS (Auto) now binds to the default SIM for dual-SIM/eSIM phones, normalizes phone numbers, and marks Sent only after carrier confirmation; added Reset and Mark Sent controls",
+    "Improved Reply & Grammar Assistant reliability inside WhatsApp and Google Messages: opening the keyboard no longer dismisses the floating bubble, the expanded card preserves keyboard focus, and Replace Text refreshes the active input box",
+    "Upgraded Health & Hydration with a First Daily Reminder Time setting (default 8:00 AM), audible high-importance notifications, a baseline check-in notification with inline text reply and \"0 / None yet\" quick button (plus 30-minute grace fallback)",
+    "Every Hydration interval reminder now displays the exact amount to drink with Done and Skip buttons; tapping Skip safely redistributes remaining water across remaining intervals (150-350 mL per reminder, <= 750 mL/hr cap, bedtime taper preserved)"
   ]
 }

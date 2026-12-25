@@ -66,7 +66,7 @@ enum class LiquidGlassProminence {
     CLEAR,
     /** Tier 2 · Subtle Glass (38% scrim) for App Drawer rows, Secondary Pages, and Frequent Dock. */
     SUBTLE,
-    /** Tier 3 · Regular Glass (62% scrim) for Control Center, Settings Hub, Submenus, and Now Playing. */
+    /** Tier 3 · Regular Glass (62% scrim) for Settings Hub, Submenus, and Now Playing. */
     REGULAR,
     /** Tier 4 · Prominent Glass (86% scrim) for App Actions Sheet, Text Fields, and Dialogs. */
     PROMINENT,
@@ -158,7 +158,11 @@ fun Modifier.liquidGlass(
             LiquidGlassProminence.REGULAR -> 0.62f
             LiquidGlassProminence.PROMINENT -> 0.86f
         }
-        Color(0xFF0A1224).copy(alpha = (baseAlpha * frostLevel).coerceIn(0.08f, 0.95f))
+        com.zenith.launcher.ui.theme.ZenithTokens.glassFill(
+            colorScheme,
+            isDark,
+            (baseAlpha * frostLevel).coerceIn(0.08f, 0.95f),
+        )
     } else {
         val baseAlpha = when (prominence) {
             LiquidGlassProminence.CLEAR -> 0.42f
@@ -166,7 +170,11 @@ fun Modifier.liquidGlass(
             LiquidGlassProminence.REGULAR -> 0.78f
             LiquidGlassProminence.PROMINENT -> 0.92f
         }
-        Color(0xFFF6F9FF).copy(alpha = (baseAlpha * frostLevel).coerceIn(0.24f, 0.97f))
+        com.zenith.launcher.ui.theme.ZenithTokens.glassFill(
+            colorScheme,
+            isDark,
+            (baseAlpha * frostLevel).coerceIn(0.24f, 0.97f),
+        )
     }
 
     val topFillAlpha = when (prominence) {

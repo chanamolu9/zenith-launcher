@@ -4,9 +4,16 @@ A minimalist, focus-first Android home screen launcher built with **Kotlin**, **
 
 ---
 
-## Highlights (v2.8.0)
+## Highlights (v3.0.2)
 
-### Reactive UX, StandBy Charging & Smooth Gestures (v2.8.0)
+### Unified Glass Theme, Native System Routing & Niagara Polish
+- **Unified `ZenithTokens` Theme & Frosted Glass**: Shared surface scrims, specular frost sheen, and gradient rims across Settings Hub & submenus, App Drawer, Charging StandBy, Weather sheet, and Notification sheet.
+- **Native Android Shade & Recents**: Removed the unmounted custom `ControlCenterOverlay` / `AppSwitcherOverlay` (~2,041 lines) and dead Settings toggles; swipe-down defaults to the stock Notification shade and Recents/Shade actions route directly to Android system UI (`Gestures & System`).
+- **True Niagara Wave Scroller + Keyboard Adaptation**: Smooth 42% screen-width Gaussian bell-curve arc with dynamic font-size scaling and display striding when the keyboard is open; unread notification pill opens the stock shade (`Open Shade ›`).
+- **Smoother Now Playing & Clickable Clock/Date**: Replaced bouncy pill resize with `tween(190ms, FastOutSlowInEasing)` and enlarged reactive haptic hit targets for Clock and Date.
+- **Headless Test, Animation & Screenshot Suite**: One-command [`scripts/verify-zenith.sh`](scripts/verify-zenith.sh) and [`scripts/devin-audit.sh`](scripts/devin-audit.sh) running **18 JVM & Robolectric suites (95 tests)**, static UI/animation audit, 15 PNG renders, Android Lint, and APK build — see [`docs/TEST_ENVIRONMENT.md`](docs/TEST_ENVIRONMENT.md) and [`docs/DEVIN_TEST_GUIDE.md`](docs/DEVIN_TEST_GUIDE.md).
+
+### Reactive UX, StandBy Charging & Smooth Gestures (v2.8.0+)
 - **Reactive Liquid Glass Touch & Spring Animations**: Responsive press/glow touch feedback, spring dialog transitions, and 1-tap `AppActionsBottomSheet` quick actions.
 - **Smooth Swipe-Down Notification Shade**: Synchronous `mutableFloatStateOf` drag offsets with critically damped `Spring.DampingRatioNoBouncy` return animation eliminate pull-down stutter.
 - **Searchable 2-Level Settings Hub**: Organized submenus (including **Birthdays & Wishes** and live **App Updates** badge) with breadcrumb search jumps and wallpaper/weather-linked backdrop.
@@ -58,7 +65,7 @@ A minimalist, focus-first Android home screen launcher built with **Kotlin**, **
 ### Focus Modes, Quick Notes, Gestures & Backup
 - **Focus Modes**: 1-tap *Standard*, *Work Focus*, *Fitness*, and *Wind Down* profiles mute distracting app categories from Home and default browsing while keeping them searchable on demand.
 - **Quick Notes Widget**: Built-in checklist card on Home plus full scratchpad overlay.
-- **Customizable Gestures**: Configure Swipe Up, Swipe Down, Swipe Left, Swipe Right, and Double Tap (including Lock Screen, App Switcher, Notification Shade, and Cycle Focus Mode).
+- **Customizable Gestures**: Configure Swipe Up, Swipe Down, Swipe Left, Swipe Right, and Double Tap (including Lock Screen, Recents, Notifications Shade, and Cycle Focus Mode).
 - **JSON Backup & Restore**: Export and restore your complete launcher layout, folders, custom icon ordering, renames, hidden apps, notes, and theme via Android Storage Access Framework.
 
 ---
@@ -85,11 +92,18 @@ zenith-launcher/
 │       │       │   ├── drawer/                   # AppDrawerScreen (Spotlight + Wave Scroller), AppActionsSheet
 │       │       │   ├── notes/                    # QuickNotesScreen
 │       │       │   ├── settings/                 # SettingsScreen
-│       │       │   └── theme/                    # Material 3 + AMOLED + Dynamic Color theme
-│       │       └── util/                         # FuzzyMatcher, SpotlightEngine, IconShapeAnalyzer, Projector
-│       └── test/java/com/zenith/launcher/        # 64 JVM & Robolectric tests across 14 suites
+│       │       │   └── theme/                    # Material 3 + AMOLED + Dynamic Color + ZenithTokens
+│       │       └── util/                         # FuzzyMatcher, SpotlightEngine, IconShapeAnalyzer, Projector, ZenithUxMath
+│       └── test/java/com/zenith/launcher/        # 95 JVM & Robolectric tests across 18 suites
 ├── docs/
-│   └── ARCHITECTURE.md                           # Detailed architecture & design notes
+│   ├── ARCHITECTURE.md                           # Detailed architecture & design notes
+│   ├── DEVIN_TEST_GUIDE.md                       # Multi-frame audit & Devin playbook
+│   ├── TEST_ENVIRONMENT.md                       # Headless & emulator verification runbook
+│   └── UPDATES.md                                # Dual-source OTA update guide
+├── scripts/
+│   ├── devin-audit.sh                            # 1-command static + screenshot + lint + APK audit
+│   ├── devin-ui-audit.py                         # Static animation, visibility & stuck-state scanner
+│   └── verify-zenith.sh                          # Fast test, lint & APK runner
 ├── CHANGELOG.md
 └── README.md
 ```
@@ -105,7 +119,13 @@ zenith-launcher/
 ### Commands
 
 ```bash
-# Run all 64 JVM & Robolectric unit tests
+# Run full verification (18 suites / 95 tests + Lint + Debug APK)
+./scripts/verify-zenith.sh
+
+# Run full audit with static UI scan + 15 headless PNG screenshots
+./scripts/devin-audit.sh
+
+# Run all 95 JVM & Robolectric unit tests
 ./gradlew :app:testDebugUnitTest
 
 # Assemble debug APK
@@ -129,7 +149,8 @@ Zenith Launcher is designed to stay strictly on-device with zero telemetry or an
 | `QUERY_ALL_PACKAGES` | Discover installed launchable apps via `LauncherApps` | Core launcher functionality |
 | `ACCESS_COARSE_LOCATION` | Approximate city-level coordinates for local weather (`api.weather.gov` / `api.open-meteo.com`) | Optional (only for Live Location weather) |
 | `INTERNET` | Fetch weather conditions & 5-day forecast | Optional (weather only) |
-| **Zenith Gestures** (`AccessibilityService`) | Lock screen, expand notification shade, open App Switcher (`canRetrieveWindowContent="false"`) | Optional |
+| `ACCESS_NETWORK_STATE` | Check connectivity before network weather/update calls | Optional (weather/OTA) |
+| **Zenith Gestures** (`AccessibilityService`) | Lock screen, expand notification shade, open Recents (`canRetrieveWindowContent="false"`) | Optional |
 | **Zenith Unread Dots & Now Playing** (`NotificationListenerService`) | In-memory unread badge counts, long-press alert preview, and active media session controls | Optional |
 
 ---
@@ -137,6 +158,9 @@ Zenith Launcher is designed to stay strictly on-device with zero telemetry or an
 ## Additional Documentation
 
 - [Architecture & Technical Deep-Dive](docs/ARCHITECTURE.md)
+- [OTA Update System & Collaborator Release Guide](docs/UPDATES.md)
+- [Test Environment & Agent Verification Guide](docs/TEST_ENVIRONMENT.md)
+- [Devin Audit & Multi-Frame Animation Guide](docs/DEVIN_TEST_GUIDE.md)
 - [Google Play Store Submission Guide](docs/PLAY_STORE_GUIDE.md)
 - [Privacy Policy](PRIVACY.md)
 - [Changelog](CHANGELOG.md)

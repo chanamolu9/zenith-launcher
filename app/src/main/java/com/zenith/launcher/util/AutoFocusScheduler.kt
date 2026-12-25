@@ -57,7 +57,7 @@ object AutoFocusScheduler {
 
     fun formatHour(hour: Int, use24Hour: Boolean): String {
         val h = hour.coerceIn(0, 23)
-        if (use24Hour) return String.format("%02d:00", h)
+        if (use24Hour) return String.format(java.util.Locale.US, "%02d:00", h)
         val suffix = if (h < 12) "AM" else "PM"
         val h12 = when {
             h == 0 -> 12

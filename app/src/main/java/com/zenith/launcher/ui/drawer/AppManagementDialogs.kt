@@ -1,5 +1,10 @@
 package com.zenith.launcher.ui.drawer
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -43,7 +48,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -101,11 +105,11 @@ fun AppActionsBottomSheet(
     onUninstall: () -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
-    val shortcuts by produceState<List<AppRepository.AppShortcutItem>>(
-        initialValue = emptyList(),
-        key1 = app.componentKey,
-    ) {
-        value = loadAppShortcuts(app)
+    var shortcuts by remember(app.componentKey) {
+        androidx.compose.runtime.mutableStateOf<List<AppRepository.AppShortcutItem>>(emptyList())
+    }
+    androidx.compose.runtime.LaunchedEffect(app.componentKey) {
+        shortcuts = loadAppShortcuts(app)
     }
 
     val sheetDark = MaterialTheme.colorScheme.background.luminance() < 0.45f
@@ -190,45 +194,53 @@ fun AppActionsBottomSheet(
                 }
             }
 
-            // Inline Notification Preview Card
-            if (notificationPreview != null) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = SheetAccentBlue.copy(alpha = if (sheetDark) 0.58f else 0.14f),
-                    border = BorderStroke(1.dp, SheetAccentBlueBorder.copy(alpha = 0.55f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 12.dp),
-                ) {
-                    Column(
+            // Inline Notification Preview Card (retains last value briefly for smooth exit fade)
+            var lastPreview by remember(app.componentKey) { mutableStateOf(notificationPreview) }
+            if (notificationPreview != null) lastPreview = notificationPreview
+            AnimatedVisibility(
+                visible = notificationPreview != null,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically(),
+            ) {
+                lastPreview?.let { preview ->
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = SheetAccentBlue.copy(alpha = if (sheetDark) 0.58f else 0.14f),
+                        border = BorderStroke(1.dp, SheetAccentBlueBorder.copy(alpha = 0.55f)),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .padding(bottom = 12.dp),
                     ) {
-                        val headerText = buildString {
-                            append("● ")
-                            append(notificationPreview.title.ifEmpty { app.displayLabel })
-                            if (notificationPreview.count > 1) {
-                                append(" (+${notificationPreview.count - 1} unread)")
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                        ) {
+                            val headerText = buildString {
+                                append("● ")
+                                append(preview.title.ifEmpty { app.displayLabel })
+                                if (preview.count > 1) {
+                                    append(" (+${preview.count - 1} unread)")
+                                }
                             }
-                        }
-                        Text(
-                            text = headerText,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (sheetDark) Color(0xFFDBEAFE) else MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (notificationPreview.text.isNotEmpty()) {
-                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = notificationPreview.text,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (sheetDark) Color.White.copy(alpha = 0.84f) else primaryText.copy(alpha = 0.8f),
-                                maxLines = 2,
+                                text = headerText,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (sheetDark) Color(0xFFDBEAFE) else MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                            if (preview.text.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = preview.text,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (sheetDark) Color.White.copy(alpha = 0.84f) else primaryText.copy(alpha = 0.8f),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
                 }

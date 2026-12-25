@@ -697,7 +697,7 @@ fun HomeScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Separate Bottom Search + Gemini AI + Voice Mic + Control Center (CC) + App Drawer Bar (zero overlap)
+            // Separate Bottom Search + Gemini AI + Voice Mic + App Drawer Bar (zero overlap)
             HomeSearchActionBar(
                 showVoiceMic = settings.showVoiceMicOnDock,
                 liquidGlassEnabled = glassEnabled,

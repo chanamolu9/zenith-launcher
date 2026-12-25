@@ -2,7 +2,7 @@
 
 All notable changes to **Zenith Launcher** are documented in this file.
 
-## [3.0.2] - 2026-12-25
+## [3.0.4] - 2026-12-25
 ### Fixed
 - **Birthday Wishes Honest Delivery Status & Dual-SIM SMS Fix**:
   - Eliminated false `"Sent ✓"` badges: dismissing the Home birthday banner, opening WhatsApp/SMS/Share, or merely queuing an SMS no longer prematurely marks a contact as sent.
@@ -19,6 +19,28 @@ All notable changes to **Zenith Launcher** are documented in this file.
   - Dynamically subtracts prior intake from your personalized daily goal and schedules subsequent interval reminders displaying the exact target amount to drink (`Drink 250 mL now`), each with **Done** and **Skip** action buttons.
   - Tapping **Skip** marks that slot skipped (`0` consumed) and immediately redistributes the remaining water across remaining intervals with strict healthy guardrails (`150–350 mL` per reminder, `≤ 750 mL/hr` max physiological rate, bedtime taper preserved, excess safely trimmed rather than forcing late-day chugging).
   - Added a **Today's Remaining Intervals** card in Settings with 1-tap **Done** and **Skip & Recalculate** controls.
+
+## [3.0.3] - 2026-12-25
+### Fixed & Polished
+- **Smooth Animations & Reactive Touch**: Added `animateItem()` placement transitions and `reactiveGlassTouch` feedback across App Drawer notification pill, Reply Assistant tile, Work Profile filter row, and Focus banner; added smooth `AnimatedVisibility` enter/exit transitions on the Weather sheet location prompt and App Actions inline notification preview card.
+- **CI Node 24 Upgrade**: Upgraded `.github/workflows/release-apk.yml` from `actions/checkout@v4` & `actions/setup-java@v4` to `actions/checkout@v6` & `actions/setup-java@v5` to eliminate Node 20 deprecation warnings.
+
+## [3.0.2] - 2026-12-25
+### Removed
+- **Custom Control Center & App Switcher Overlays**: Deleted unused `ControlCenterOverlay.kt` and `AppSwitcherOverlay.kt` (~2,041 lines), removed the `CC` dock orb, removed the dead *"Zenith Control Center"* and *"Custom App Switcher"* toggles from Settings (DataStore keys kept intact for backup compatibility), and removed the unused `controlCenterNowPlaying` state field from `LauncherViewModel`.
+
+### Changed
+- **Native System Shade & Recents Routing**: Defaulted fresh-install swipe-down action to `NOTIFICATIONS`, routed `CONTROL_CENTER` / `APP_SWITCHER` actions directly to Android's native shade / Recents, and updated stale UI labels to **Gestures & System**, **Notifications Shade**, **Shade**, and **Recents** (including Spotlight search shortcuts and Accessibility disclosure copy).
+- **Unified Theme & Frosted Glass (`ZenithTokens`)**: Added `ZenithTokens.kt` with shared surface scrims, frost sheen, and gradient rims across Settings Hub & submenus, App Drawer, Charging StandBy, Weather sheet, and Notification sheet.
+- **Niagara Wave Scroller & Keyboard Adaptation**: Upgraded `WaveAlphabetScroller` to a true 42% screen-width Gaussian bell-curve arc with dynamic font-size scaling and display striding when the keyboard is open; unread notification pill now opens the stock shade (`Open Shade ›`).
+- **Smoother Now Playing & Clickable Clock/Date**: Tuned `NowPlayingGlassPill` expand/collapse to `tween(190ms, FastOutSlowInEasing)` and enlarged reactive haptic hit targets on Clock and Date.
+
+### Fixed
+- **OTA Release Selection**: Added `AppUpdateEngine.selectBestRelease` to prefer whichever source (`update.json` or GitHub Releases) has a usable direct `.apk` URL and newest SemVer, plus live manifest unit tests.
+- **Touch Targets, Leaks, Accessibility & Lint**: Enlarged 4 sub-36dp dismiss/clear/delete hit targets to `40.dp` (`AppUpdateDialog`, `BirthdayComponents`, `SettingsScreen`, `SettingsV3Submenus`), converted static `View`/`WindowManager` references in `LauncherViewModel` and `ConversationAssistantCoordinator` to `WeakReference`, added `performClick()` TalkBack handling on the floating assistant bubble, replaced `produceState` lint errors (and removed leftover unused imports), fixed `Locale.US` hour formatting, added `ACCESS_NETWORK_STATE`, and declared `android.hardware.telephony` (`required="false"`) in `app/src/debug/AndroidManifest.xml` (keeping `REQUEST_INSTALL_PACKAGES` strictly out of Play Store release manifests).
+
+### Testing & Tooling
+- Added `ZenithInteractiveSmokeTest`, `DevinAnimationAndStateAuditTest` (15 headless PNG screenshots + pixel-diff motion telemetry), `scripts/verify-zenith.sh`, `scripts/devin-audit.sh`, `scripts/devin-ui-audit.py`, `docs/TEST_ENVIRONMENT.md`, and `docs/DEVIN_TEST_GUIDE.md` (**18 suites, 95 tests, 0 failures, 0 lint errors**).
 
 ## [3.0.1] - 2026-12-25
 ### Added

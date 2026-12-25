@@ -7,7 +7,6 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -61,10 +60,10 @@ object ConversationAssistantCoordinator {
     private var currentTone: ReplyTone = ReplyTone.MATCH_CHAT
     private var lastResult: AssistantResult? = null
 
-    private var bubbleView: View? = null
+    private var bubbleViewRef: WeakReference<View>? = null
     private var bubbleParams: WindowManager.LayoutParams? = null
-    private var cardView: View? = null
-    private var windowManager: WindowManager? = null
+    private var cardViewRef: WeakReference<View>? = null
+    private var windowManagerRef: WeakReference<WindowManager>? = null
 
     fun ensureInitialized(context: Context): SecureAssistantStore {
         val existing = storeRef
@@ -118,11 +117,7 @@ object ConversationAssistantCoordinator {
         }
 
         // Strict password & sensitive-field exclusion
-        val hintText = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            focusedInput.hintText?.toString()
-        } else {
-            null
-        }
+        val hintText = focusedInput.hintText?.toString()
         if (AssistantPrivacyGuard.isSensitiveNode(
                 isPassword = focusedInput.isPassword,
                 inputType = focusedInput.inputType,
@@ -155,10 +150,10 @@ object ConversationAssistantCoordinator {
                 val res = getEngine(service).analyzeDraft(capturedContext, capturedDraft, capturedTone)
                 lastResult = res
                 mainHandler.post {
-                    if (bubbleView != null) {
+                    if (bubbleViewRef?.get() != null) {
                         updateBubbleIndicator(res.hasGrammarIssues)
                     }
-                    if (cardView != null) {
+                    if (cardViewRef?.get() != null) {
                         renderCardContent(service, res)
                     }
                 }
@@ -285,19 +280,14 @@ object ConversationAssistantCoordinator {
     }
 
     private fun showOrUpdateBubble(service: AccessibilityService, hasIssues: Boolean) {
-        if (bubbleView != null) {
+        if (bubbleViewRef?.get() != null) {
             updateBubbleIndicator(hasIssues)
             return
         }
         val wm = service.getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: return
-        windowManager = wm
+        windowManagerRef = WeakReference(wm)
         val sizePx = dp(service, 46)
-        val overlayType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        } else {
-            @Suppress("DEPRECATION")
-            WindowManager.LayoutParams.TYPE_PHONE
-        }
+        val overlayType = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
 
         val params = WindowManager.LayoutParams(
             sizePx,
@@ -312,7 +302,13 @@ object ConversationAssistantCoordinator {
             y = dp(service, 40)
         }
 
-        val bubble = TextView(service).apply {
+        val bubble = object : TextView(service) {
+            override fun performClick(): Boolean {
+                super.performClick()
+                toggleCard(service)
+                return true
+            }
+        }.apply {
             text = "✦"
             textSize = 18f
             gravity = Gravity.CENTER
@@ -349,7 +345,7 @@ object ConversationAssistantCoordinator {
                 }
                 MotionEvent.ACTION_UP -> {
                     if (!moved) {
-                        toggleCard(service)
+                        v.performClick()
                     }
                     true
                 }
@@ -359,13 +355,13 @@ object ConversationAssistantCoordinator {
 
         runCatching {
             wm.addView(bubble, params)
-            bubbleView = bubble
+            bubbleViewRef = WeakReference(bubble)
             bubbleParams = params
         }
     }
 
     private fun updateBubbleIndicator(hasIssues: Boolean) {
-        (bubbleView as? TextView)?.background = createBubbleDrawable(hasIssues)
+        (bubbleViewRef?.get() as? TextView)?.background = createBubbleDrawable(hasIssues)
     }
 
     private fun createBubbleDrawable(hasIssues: Boolean): GradientDrawable {
@@ -377,7 +373,7 @@ object ConversationAssistantCoordinator {
     }
 
     private fun toggleCard(service: AccessibilityService) {
-        if (cardView != null) {
+        if (cardViewRef?.get() != null) {
             hideCard()
             return
         }
@@ -394,16 +390,11 @@ object ConversationAssistantCoordinator {
     }
 
     private fun showCard(service: AccessibilityService, result: AssistantResult) {
-        val wm = windowManager ?: (service.getSystemService(Context.WINDOW_SERVICE) as? WindowManager) ?: return
-        windowManager = wm
+        val wm = windowManagerRef?.get() ?: (service.getSystemService(Context.WINDOW_SERVICE) as? WindowManager) ?: return
+        windowManagerRef = WeakReference(wm)
         hideCard()
 
-        val overlayType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        } else {
-            @Suppress("DEPRECATION")
-            WindowManager.LayoutParams.TYPE_PHONE
-        }
+        val overlayType = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
 
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -433,13 +424,13 @@ object ConversationAssistantCoordinator {
             addView(container)
         }
 
-        cardView = outer
+        cardViewRef = WeakReference(outer)
         renderCardContent(service, result)
         runCatching { wm.addView(outer, params) }
     }
 
     private fun renderCardContent(service: AccessibilityService, result: AssistantResult) {
-        val outer = cardView as? LinearLayout ?: return
+        val outer = cardViewRef?.get() as? LinearLayout ?: return
         val container = outer.getChildAt(0) as? LinearLayout ?: return
         container.removeAllViews()
 
@@ -648,18 +639,20 @@ object ConversationAssistantCoordinator {
     }
 
     private fun hideCard() {
-        val wm = windowManager
-        val view = cardView
-        cardView = null
+        val wm = windowManagerRef?.get()
+            ?: (activeServiceRef?.get()?.getSystemService(Context.WINDOW_SERVICE) as? WindowManager)
+        val view = cardViewRef?.get()
+        cardViewRef = null
         if (wm != null && view != null) {
             runCatching { wm.removeView(view) }
         }
     }
 
     private fun hideBubble() {
-        val wm = windowManager
-        val view = bubbleView
-        bubbleView = null
+        val wm = windowManagerRef?.get()
+            ?: (activeServiceRef?.get()?.getSystemService(Context.WINDOW_SERVICE) as? WindowManager)
+        val view = bubbleViewRef?.get()
+        bubbleViewRef = null
         bubbleParams = null
         if (wm != null && view != null) {
             runCatching { wm.removeView(view) }

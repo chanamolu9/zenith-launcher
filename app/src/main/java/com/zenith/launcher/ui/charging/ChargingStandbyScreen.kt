@@ -121,7 +121,7 @@ fun ChargingStandbyScreen(
         animationSpec = spring(stiffness = Spring.StiffnessLow),
         label = "standbyBatteryArc",
     )
-    val accent = if (deviceStatus.isCharging) Color(0xFF34D399) else Color(0xFF8EC5FF)
+    val accent = if (deviceStatus.isCharging) Color(0xFF34D399) else androidx.compose.material3.MaterialTheme.colorScheme.primary
     val dimText = Color(0xFFE2E8F0).copy(alpha = 0.88f)
     val subText = Color(0xFF94A3B8).copy(alpha = 0.82f)
 

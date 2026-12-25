@@ -211,7 +211,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
                 showHydrationHomeCard = prefs[Keys.SHOW_HYDRATION_HOME_CARD] ?: true,
                 autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
                 swipeUpAction = prefs[Keys.SWIPE_UP_ACTION].toEnumOrDefault(GestureAction.APP_DRAWER),
-                swipeDownAction = prefs[Keys.SWIPE_DOWN_ACTION].toEnumOrDefault(GestureAction.CONTROL_CENTER),
+                swipeDownAction = prefs[Keys.SWIPE_DOWN_ACTION].toEnumOrDefault(GestureAction.NOTIFICATIONS),
                 swipeLeftAction = prefs[Keys.SWIPE_LEFT_ACTION].toEnumOrDefault(GestureAction.CAMERA),
                 swipeRightAction = prefs[Keys.SWIPE_RIGHT_ACTION].toEnumOrDefault(GestureAction.QUICK_NOTES),
                 doubleTapAction = prefs[Keys.DOUBLE_TAP_ACTION].toEnumOrDefault(GestureAction.LOCK_SCREEN),

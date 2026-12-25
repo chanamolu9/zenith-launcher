@@ -81,16 +81,20 @@ fun HomeUpdateBannerPill(
                 modifier = Modifier.weight(1f, fill = false),
             )
             Spacer(modifier = Modifier.width(4.dp))
-            Icon(
-                imageVector = Icons.Rounded.Close,
-                contentDescription = "Dismiss update banner",
-                tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
+            androidx.compose.foundation.layout.Box(
+                contentAlignment = androidx.compose.ui.Alignment.Center,
                 modifier = Modifier
-                    .size(26.dp)
+                    .size(40.dp)
                     .clip(RoundedCornerShape(999.dp))
-                    .clickable(onClick = onDismissBanner)
-                    .padding(5.dp),
-            )
+                    .clickable(onClick = onDismissBanner),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Dismiss update banner",
+                    tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
+                    modifier = Modifier.size(16.dp),
+                )
+            }
         }
     }
 }

@@ -162,27 +162,23 @@ fun SettingsScreen(
         activeSubmenu = null
     }
 
-    // Calibrated Tier 3 Regular Glass scrim (0.58f) — drops to 0.44f on Look & Weather so live sky shines through!
-    val targetScrimAlpha = when {
-        !dark -> if (activeSubmenu == SettingsSubmenu.LOOK_GLASS_WEATHER) 0.72f else 0.86f
-        activeSubmenu == SettingsSubmenu.LOOK_GLASS_WEATHER -> 0.44f
-        else -> 0.60f
-    }
+    // Unified Work overlay scrim from ZenithTokens (follows Light / Dark / AMOLED / Material You)
+    val targetScrimAlpha = com.zenith.launcher.ui.theme.ZenithTokens.scrimAlphaWork(
+        isDark = dark,
+        hasBackdrop = hasWeatherBackdrop,
+        showcaseBackdrop = activeSubmenu == SettingsSubmenu.LOOK_GLASS_WEATHER,
+    )
     val scrimAlpha by animateFloatAsState(
         targetValue = targetScrimAlpha,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "settingsScrimAlpha",
     )
 
-    val rootColor = if (dark) {
-        Color(0xFF060C1A).copy(alpha = scrimAlpha)
-    } else {
-        MaterialTheme.colorScheme.background.copy(alpha = scrimAlpha)
-    }
+    val rootColor = MaterialTheme.colorScheme.background.copy(alpha = scrimAlpha)
 
     Surface(
         color = rootColor,
-        contentColor = if (dark) Color.White else MaterialTheme.colorScheme.onBackground,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         modifier = modifier.fillMaxSize(),
     ) {
         Column(
@@ -192,39 +188,17 @@ fun SettingsScreen(
                 .navigationBarsPadding()
                 .imePadding(),
         ) {
-            // Top bar (adapts between Hub & active Submenu)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
-            ) {
-                IconButton(
-                    onClick = {
-                        if (activeSubmenu != null) {
-                            activeSubmenu = null
-                        } else {
-                            onBack()
-                        }
-                    },
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = if (activeSubmenu != null) "Back to Settings Hub" else "Back to Home",
-                        tint = if (dark) Color.White else MaterialTheme.colorScheme.onBackground,
-                    )
-                }
-                Text(
-                    text = activeSubmenu?.title ?: "Zenith Settings",
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.3).sp,
-                    ),
-                    color = if (dark) Color.White else MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            com.zenith.launcher.ui.theme.ZenithOverlayHeader(
+                title = activeSubmenu?.title ?: "Zenith Settings",
+                backContentDescription = if (activeSubmenu != null) "Back to Settings Hub" else "Back to Home",
+                onBack = {
+                    if (activeSubmenu != null) {
+                        activeSubmenu = null
+                    } else {
+                        onBack()
+                    }
+                },
+            )
 
             // Smooth 2-level slide/fade transition between Hub and Submenu
             AnimatedContent(
@@ -840,11 +814,11 @@ private fun SettingsHubContent(
         // Search Input Pill: "Find any setting..."
         item {
             Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = if (dark) Color(0xFF0C1528).copy(alpha = 0.72f) else Color.White.copy(alpha = 0.88f),
+                shape = com.zenith.launcher.ui.theme.ZenithShapes.Pill,
+                color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = if (dark) 0.72f else 0.88f),
                 border = BorderStroke(
                     1.dp,
-                    if (dark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.12f),
+                    MaterialTheme.colorScheme.onBackground.copy(alpha = if (dark) 0.14f else 0.12f),
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -883,15 +857,20 @@ private fun SettingsHubContent(
                         )
                     }
                     if (searchQuery.isNotEmpty()) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Clear search",
-                            tint = if (dark) Color.White.copy(alpha = 0.65f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        Box(
+                            contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(18.dp)
+                                .size(40.dp)
                                 .clip(CircleShape)
                                 .clickable { onSearchQueryChange("") },
-                        )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Clear search",
+                                tint = if (dark) Color.White.copy(alpha = 0.65f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -1076,7 +1055,10 @@ private fun submenuSummary(
             "${s.activeFocusMode.label}$sched · $timerStr"
         }
         SettingsSubmenu.GESTURES_CONTROLS -> {
-            val downShort = if (s.swipeDownAction == GestureAction.CONTROL_CENTER) "Controls" else s.swipeDownAction.label
+            val downShort = when (s.swipeDownAction) {
+                GestureAction.CONTROL_CENTER, GestureAction.NOTIFICATIONS -> "Shade"
+                else -> s.swipeDownAction.label
+            }
             val dblShort = if (s.doubleTapAction == GestureAction.LOCK_SCREEN) "Lock" else s.doubleTapAction.label
             "Swipe down: $downShort · Double tap: $dblShort"
         }
