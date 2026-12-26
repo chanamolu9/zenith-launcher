@@ -1,12 +1,12 @@
 {
   "versionCode": 38,
   "versionName": "3.0.9",
-  "apkUrl": "https://drive.google.com/uc?export=download&id=1UHGT3twx-IAwlj8KfIAn6K8Fygn6IIrd",
+  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v3.0.9/ZenithLauncher-v3.0.9.apk",
   "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.9",
-  "sha256": "46665613065c0a26c34d0f68c6a4ae3a11e33fbee621cf2bd7adc1a8b276efce",
+  "sha256": "d9b18e50f1d49a5388b0601256eb8234bab96caabaa6f3012b7278e84448b6b4",
   "fileSizeBytes": 18724383,
-  "publishedAt": "2026-12-26T03:14:14Z",
+  "publishedAt": "2026-12-26T03:19:28Z",
   "changelog": [
-    "Replaced the Zenith logo icon on Birthday reminder notifications with a crisp monochrome birthday cake with lit candle status-bar icon"
+    "Release v3.0.9: birthday cake with lit candle status-bar notification icon"
   ]
 }
