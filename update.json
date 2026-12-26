@@ -1,13 +1,12 @@
 {
-  "versionCode": 42,
-  "versionName": "3.0.13",
-  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v3.0.13/ZenithLauncher-v3.0.13.apk",
-  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.13",
-  "sha256": "15b22e782e17bb432b7b0a444b0a70949e26b42eebc6691c8f7cce6def43f1cb",
+  "versionCode": 43,
+  "versionName": "3.0.14",
+  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v3.0.14/ZenithLauncher-v3.0.14.apk",
+  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.14",
+  "sha256": "0816a0340722d93b74a00e8bf1afc3500c8bfbe05cb12e9a509906b3125654f2",
   "fileSizeBytes": 18854630,
-  "publishedAt": "2026-12-26T06:00:02Z",
+  "publishedAt": "2026-12-26T06:11:34Z",
   "changelog": [
-    "Release v3.0.13: roll out keyboard-safe & Light-Theme setup walkthrough to all users (v2)",
-    "docs: sync README & guides to v3.0.12 and drop unused WelcomeOnboardingDialog import"
+    "Release v3.0.14: fix tilted Liquid Glass reflection seam & restore rotating rim reflections"
   ]
 }
