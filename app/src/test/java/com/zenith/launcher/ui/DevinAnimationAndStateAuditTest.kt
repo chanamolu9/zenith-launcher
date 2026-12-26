@@ -308,7 +308,8 @@ class DevinAnimationAndStateAuditTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Open Shade ›").assertIsDisplayed()
+        composeRule.onNodeWithText("Unread notification", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("View").assertIsDisplayed()
         val normalFrame = captureFrame("08_app_drawer_normal_915dp")
 
         // Simulate soft keyboard open (~360dp remaining height)

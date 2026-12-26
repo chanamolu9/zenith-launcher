@@ -85,6 +85,76 @@ object SocialMediaTimerEngine {
         return dailyUsedSeconds >= dailyCapMinutes * 60L
     }
 
+    /** Extracts the Android package name from either `"pkg/cls"` or `"work:10/pkg/cls"`. */
+    fun extractPackageName(componentKey: String): String {
+        val trimmed = componentKey.trim()
+        if (trimmed.isEmpty()) return ""
+        val withoutWorkPrefix = if (trimmed.startsWith("work:")) {
+            trimmed.substringAfter('/', missingDelimiterValue = "")
+        } else {
+            trimmed
+        }
+        return withoutWorkPrefix.substringBefore('/').trim()
+    }
+
+    /** Returns true when a daily limit is enabled and this monitored app is locked out. */
+    fun isAppBlockedByDailyCap(
+        packageName: String,
+        dailyUsedSeconds: Long,
+        dailyCapMinutes: Int,
+        customPackages: Set<String>,
+        explicitlyEmpty: Boolean = false,
+        installedPackages: Set<String> = emptySet(),
+    ): Boolean {
+        if (!isDailyCapReached(dailyUsedSeconds, dailyCapMinutes)) return false
+        if (installedPackages.isNotEmpty() && packageName !in installedPackages) return false
+        return isMonitoredApp(packageName, customPackages, explicitlyEmpty)
+    }
+
+    /**
+     * Single source of truth for packages whose notifications must be blocked & hidden:
+     * - All hidden apps (from `hiddenKeys`)
+     * - All monitored limited apps once the daily cap is reached
+     */
+    fun resolveSuppressedNotificationPackages(
+        hiddenKeys: Set<String>,
+        dailyUsedSeconds: Long,
+        dailyCapMinutes: Int,
+        monitoredPackages: Set<String>,
+        explicitlyEmpty: Boolean = false,
+        knownAppPackages: Set<String> = emptySet(),
+        socialTimerEnabled: Boolean = true,
+    ): Set<String> {
+        val suppressed = mutableSetOf<String>()
+        for (key in hiddenKeys) {
+            val pkg = extractPackageName(key)
+            if (pkg.isNotEmpty()) suppressed += pkg
+        }
+        if (socialTimerEnabled && isDailyCapReached(dailyUsedSeconds, dailyCapMinutes)) {
+            if (monitoredPackages.isNotEmpty()) {
+                suppressed.addAll(monitoredPackages.map { it.trim() }.filter { it.isNotEmpty() })
+            } else if (!explicitlyEmpty) {
+                suppressed.addAll(defaultSocialPackages)
+                for (pkg in knownAppPackages) {
+                    if (isDefaultSocialMediaApp(pkg)) suppressed += pkg
+                }
+            }
+        }
+        return suppressed
+    }
+
+    /**
+     * Prevents wall-clock rollback loopholes: returns the effective day stamp so rolling
+     * the system date backwards cannot wipe today's accumulated usage.
+     */
+    fun shouldResetUsageForNewDay(currentDayStamp: Int, storedDayStamp: Int): Boolean {
+        return storedDayStamp > 0 && currentDayStamp > storedDayStamp
+    }
+
+    fun shouldSendLockoutNotice(nowMs: Long, lastNoticeMs: Long, cooldownMs: Long = 30_000L): Boolean {
+        return lastNoticeMs <= 0L || (nowMs - lastNoticeMs) >= cooldownMs
+    }
+
     fun remainingDailySeconds(dailyUsedSeconds: Long, dailyCapMinutes: Int): Long {
         if (dailyCapMinutes <= 0) return Long.MAX_VALUE
         return (dailyCapMinutes * 60L - dailyUsedSeconds).coerceAtLeast(0L)

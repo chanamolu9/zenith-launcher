@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.sp
 import com.zenith.launcher.service.ScheduledRebootManager
 import com.zenith.launcher.ui.components.LiquidGlassDialog
 import com.zenith.launcher.ui.components.LiquidGlassDialogButton
+import com.zenith.launcher.ui.components.springPressScale
 import com.zenith.launcher.ui.components.LiquidGlassProminence
 import com.zenith.launcher.ui.components.LiquidGlassSurface
 import com.zenith.launcher.ui.components.LiquidGlassTextField
@@ -765,17 +766,27 @@ fun SendBirthdayWishDialog(
                         modifier = Modifier.weight(1f),
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Reset",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
+                    val resetInteraction = remember { MutableInteractionSource() }
+                    Box(
+                        contentAlignment = Alignment.Center,
                         modifier = Modifier
+                            .springPressScale(resetInteraction, pressedScale = 0.94f)
                             .clip(RoundedCornerShape(999.dp))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
-                            .clickable(onClick = onResetSentStatus)
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                    )
+                            .background(MaterialTheme.colorScheme.primaryContainer)
+                            .clickable(
+                                interactionSource = resetInteraction,
+                                indication = null,
+                                onClick = onResetSentStatus,
+                            )
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                        Text(
+                            text = "Reset",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
                 }
             }
 

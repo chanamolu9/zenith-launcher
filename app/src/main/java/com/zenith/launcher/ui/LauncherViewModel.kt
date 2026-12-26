@@ -199,6 +199,8 @@ class LauncherViewModel(
     private val installedIconPacksFlow = MutableStateFlow<List<InstalledIconPack>>(emptyList())
     private val isDefaultLauncherFlow = MutableStateFlow(appRepository.isDefaultLauncher())
     private val pendingBreathPauseAppFlow = MutableStateFlow<AppInfo?>(null)
+    private val _blockedLimitApp = MutableStateFlow<AppInfo?>(null)
+    val blockedLimitApp: StateFlow<AppInfo?> = _blockedLimitApp
     private val sharedAssistantContextFlow = MutableStateFlow<SharedAssistantContext?>(null)
     private val showHydrationCheckInFlow = MutableStateFlow(false)
     private val hydrationTickFlow = MutableStateFlow(0)
@@ -409,6 +411,32 @@ class LauncherViewModel(
             enrichedBirthdays.firstOrNull { it.contactId == selected.contactId } ?: selected
         }
 
+        val suppressedPackages = SocialMediaTimerEngine.resolveSuppressedNotificationPackages(
+            hiddenKeys = settings.hiddenKeys,
+            dailyUsedSeconds = extras.smart.socialDailyUsageSeconds,
+            dailyCapMinutes = settings.socialTimerDailyCapMinutes,
+            monitoredPackages = settings.socialTimerPackages,
+            explicitlyEmpty = settings.socialTimerExplicitlyEmpty,
+            knownAppPackages = projected.visibleApps.mapTo(mutableSetOf()) { it.packageName },
+            socialTimerEnabled = settings.socialTimerEnabled,
+        )
+        val filteredUnreadCounts = if (settings.showNotificationDots) {
+            env.signals.unreadCounts.filterKeys { it !in suppressedPackages }
+        } else {
+            emptyMap()
+        }
+        val filteredPreviews = if (settings.showNotificationPreviews) {
+            env.signals.previews.filterKeys { it !in suppressedPackages }
+        } else {
+            emptyMap()
+        }
+        val filteredActiveNotifs = env.signals.activeList.filter { it.packageName !in suppressedPackages }
+        val filteredNowPlaying = if (settings.showNowPlayingPill) {
+            env.signals.nowPlaying?.takeIf { it.packageName !in suppressedPackages }
+        } else {
+            null
+        }
+
         LauncherUiState(
             settings = settings,
             deviceStatus = env.status,
@@ -432,10 +460,10 @@ class LauncherViewModel(
             sectionStartIndex = projected.sectionStartIndex,
             focusHiddenCount = projected.focusHiddenCount,
             hasWorkProfileApps = projected.hasWorkProfileApps,
-            unreadCounts = if (settings.showNotificationDots) env.signals.unreadCounts else emptyMap(),
-            notificationPreviews = if (settings.showNotificationPreviews) env.signals.previews else emptyMap(),
-            activeNotifications = env.signals.activeList,
-            nowPlaying = if (settings.showNowPlayingPill) env.signals.nowPlaying else null,
+            unreadCounts = filteredUnreadCounts,
+            notificationPreviews = filteredPreviews,
+            activeNotifications = filteredActiveNotifs,
+            nowPlaying = filteredNowPlaying,
             isNotificationAccessGranted = env.signals.isConnected,
             nextCalendarEvent = extras.smart.nextCalendarEvent,
             bluetoothBattery = extras.smart.bluetoothBattery,
@@ -652,15 +680,79 @@ class LauncherViewModel(
         }
     }
 
+    private fun currentSuppressedPackages(): Set<String> {
+        val state = uiState.value
+        val s = state.settings
+        return SocialMediaTimerEngine.resolveSuppressedNotificationPackages(
+            hiddenKeys = s.hiddenKeys,
+            dailyUsedSeconds = state.socialDailyUsageSeconds,
+            dailyCapMinutes = s.socialTimerDailyCapMinutes,
+            monitoredPackages = s.socialTimerPackages,
+            explicitlyEmpty = s.socialTimerExplicitlyEmpty,
+            knownAppPackages = state.visibleApps.mapTo(mutableSetOf()) { it.packageName },
+            socialTimerEnabled = s.socialTimerEnabled,
+        )
+    }
+
+    private fun isPackageBlockedByCap(packageName: String): Boolean {
+        val state = uiState.value
+        val s = state.settings
+        return s.socialTimerEnabled && SocialMediaTimerEngine.isAppBlockedByDailyCap(
+            packageName = packageName,
+            dailyUsedSeconds = state.socialDailyUsageSeconds,
+            dailyCapMinutes = s.socialTimerDailyCapMinutes,
+            customPackages = s.socialTimerPackages,
+            explicitlyEmpty = s.socialTimerExplicitlyEmpty,
+        )
+    }
+
+    private fun blockedAppPlaceholder(packageName: String): AppInfo {
+        val state = uiState.value
+        return state.visibleApps.firstOrNull { it.packageName == packageName }
+            ?: state.hiddenApps.firstOrNull { it.packageName == packageName }
+            ?: AppInfo(
+                packageName = packageName,
+                activityName = "",
+                originalLabel = packageName.substringAfterLast('.').replaceFirstChar { it.uppercaseChar() },
+            )
+    }
+
+    fun dismissTimeLimitDialog() {
+        _blockedLimitApp.value = null
+    }
+
+    fun openSocialTimerSettings() {
+        _blockedLimitApp.value = null
+        openSettings("FOCUS_SOCIAL_TIMER")
+    }
+
     fun openNotification(item: ActiveNotificationItem) {
+        if (isPackageBlockedByCap(item.packageName)) {
+            ZenithNotificationListenerService.dismissNotification(item.key)
+            _blockedLimitApp.value = blockedAppPlaceholder(item.packageName)
+            return
+        }
+        if (item.packageName in currentSuppressedPackages()) {
+            ZenithNotificationListenerService.dismissNotification(item.key)
+            return
+        }
         val opened = ZenithNotificationListenerService.openNotification(item.key)
         if (!opened) {
-            appRepository.launchPackage(item.packageName)
+            launchPackage(item.packageName)
+            return
         }
         openHome()
     }
 
     fun launchPackage(packageName: String) {
+        if (isPackageBlockedByCap(packageName)) {
+            _blockedLimitApp.value = blockedAppPlaceholder(packageName)
+            return
+        }
+        if (packageName in currentSuppressedPackages()) {
+            _effects.tryEmit(LauncherEffect.ShowMessage("App is hidden"))
+            return
+        }
         if (appRepository.launchPackage(packageName)) {
             openHome()
         }
@@ -800,8 +892,12 @@ class LauncherViewModel(
         bypassBreathPause: Boolean = false,
     ) {
         val s = uiState.value.settings
+        if (isPackageBlockedByCap(app.packageName)) {
+            ZenithNotificationListenerService.syncSuppressedPackages(currentSuppressedPackages())
+            _blockedLimitApp.value = app
+            return
+        }
         if (!bypassBreathPause &&
-            s.socialTimerEnabled &&
             s.socialTimerBreathPauseEnabled &&
             SocialMediaTimerEngine.isMonitoredApp(app.packageName, s.socialTimerPackages, s.socialTimerExplicitlyEmpty)
         ) {
@@ -818,6 +914,11 @@ class LauncherViewModel(
         val bounds = pendingBreathPauseBounds
         val host = pendingBreathPauseHostViewRef?.get()
         dismissBreathPause()
+        if (isPackageBlockedByCap(app.packageName)) {
+            ZenithNotificationListenerService.syncSuppressedPackages(currentSuppressedPackages())
+            _blockedLimitApp.value = app
+            return
+        }
         launchAppImmediate(app, bounds, host)
     }
 
@@ -845,7 +946,7 @@ class LauncherViewModel(
 
     fun openMediaApp() {
         val pkg = uiState.value.nowPlaying?.packageName ?: return
-        appRepository.launchPackage(pkg)
+        launchPackage(pkg)
     }
 
     fun mediaTogglePlayPause() = ZenithNotificationListenerService.togglePlayPause()

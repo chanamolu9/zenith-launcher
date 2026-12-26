@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -737,7 +738,7 @@ private fun SettingsHubContent(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(44.dp),
+                    .height(48.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -748,7 +749,7 @@ private fun SettingsHubContent(
                     Icon(
                         imageVector = Icons.Rounded.Search,
                         contentDescription = null,
-                        tint = if (dark) Color.White.copy(alpha = 0.56f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(modifier = Modifier.width(10.dp))
@@ -757,7 +758,7 @@ private fun SettingsHubContent(
                             Text(
                                 text = "Find any setting…",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = if (dark) Color.White.copy(alpha = 0.48f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
                             )
                         }
                         BasicTextField(
@@ -765,7 +766,7 @@ private fun SettingsHubContent(
                             onValueChange = onSearchQueryChange,
                             singleLine = true,
                             textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                color = if (dark) Color.White else MaterialTheme.colorScheme.onBackground,
+                                color = MaterialTheme.colorScheme.onBackground,
                             ),
                             cursorBrush = SolidColor(ZenithBlueBright),
                             modifier = Modifier.fillMaxWidth(),
@@ -782,7 +783,7 @@ private fun SettingsHubContent(
                             Icon(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = "Clear search",
-                                tint = if (dark) Color.White.copy(alpha = 0.65f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp),
                             )
                         }
@@ -853,7 +854,7 @@ private fun SettingsHubContent(
                         )
                         if (idx < filteredSubmenus.lastIndex) {
                             HorizontalDivider(
-                                color = if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.07f),
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = if (dark) 0.08f else 0.07f),
                             )
                         }
                     }
@@ -866,7 +867,7 @@ private fun SettingsHubContent(
             Text(
                 text = "Zenith v${BuildConfig.VERSION_NAME} · 100% on-device · Zero analytics",
                 style = MaterialTheme.typography.labelSmall,
-                color = if (dark) Color.White.copy(alpha = 0.48f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -889,17 +890,18 @@ private fun HubSubmenuRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 64.dp)
             .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 7.dp),
+            .padding(vertical = 8.dp),
     ) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(34.dp)
+                .size(36.dp)
                 .clip(CircleShape)
-                .background(iconColor.copy(alpha = if (dark) 0.24f else 0.16f))
-                .border(1.dp, iconColor.copy(alpha = 0.45f), CircleShape),
+                .background(iconColor.copy(alpha = if (dark) 0.20f else 0.14f))
+                .border(1.dp, iconColor.copy(alpha = 0.32f), CircleShape),
         ) {
             Icon(
                 imageVector = icon,
@@ -914,14 +916,18 @@ private fun HubSubmenuRow(
                 text = title,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = if (dark) Color.White else MaterialTheme.colorScheme.onBackground,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = if (dark) 0.96f else 1f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = summary,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (dark) Color.White.copy(alpha = 0.58f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (dark) {
+                    MaterialTheme.colorScheme.onBackground.copy(alpha = 0.82f)
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -930,7 +936,7 @@ private fun HubSubmenuRow(
         Icon(
             imageVector = Icons.Rounded.ChevronRight,
             contentDescription = null,
-            tint = if (dark) Color.White.copy(alpha = 0.42f) else MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = MaterialTheme.colorScheme.onBackground.copy(alpha = if (dark) 0.56f else 0.45f),
             modifier = Modifier.size(18.dp),
         )
     }

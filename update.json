@@ -1,14 +1,15 @@
 {
-  "versionCode": 35,
-  "versionName": "3.0.6",
-  "apkUrl": "https://drive.google.com/uc?export=download&id=1OCFVBlPUrpIWtgzwdaDRQwpvlShbDwGw",
-  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.6",
-  "sha256": "4d5f12d2384411f0a67af8d40bfaf944069df5024b452a0817c27eebdbf6bf78",
-  "fileSizeBytes": 18690718,
-  "publishedAt": "2026-12-26T02:46:04Z",
+  "versionCode": 36,
+  "versionName": "3.0.7",
+  "apkUrl": "https://drive.google.com/uc?export=download&id=17JvrpVfuahDwoZuT6jXIXAWsTDQb5QK4",
+  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.7",
+  "sha256": "9b780560f3cfdf27b35ee213346a605b6f7434d01401ea183206d02db5c8ae09",
+  "fileSizeBytes": 18707098,
+  "publishedAt": "2026-12-26T02:49:32Z",
   "changelog": [
     "Birthdays & Wishes now shows only upcoming contact birthdays in this week (next 7 days) instead of all year-round birthdays",
     "Added a per-contact ON/OFF toggle on every upcoming birthday row: toggled-ON contacts silently and automatically receive a Birthday SMS at their selected time; toggled-OFF contacts receive nothing",
-    "Removed the Home screen Birthday banner and all Birthday status-bar notifications so automatic Birthday wishes happen 100% silently in the background"
+    "Removed the Home screen Birthday banner and all Birthday status-bar notifications so automatic Birthday wishes happen 100% silently in the background",
+    "Includes all v3.0.6 improvements (App Limit lockdown & notification blocking, standalone breather pause, and swipe performance polish)"
   ]
 }

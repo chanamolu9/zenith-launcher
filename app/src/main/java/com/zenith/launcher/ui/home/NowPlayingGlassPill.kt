@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -152,12 +153,13 @@ fun NowPlayingGlassPill(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 10.dp, end = 6.dp, top = if (expanded) 10.dp else 4.dp, bottom = if (expanded) 6.dp else 4.dp),
+                    .heightIn(min = if (expanded) 58.dp else 54.dp)
+                    .padding(start = 10.dp, end = 6.dp, top = if (expanded) 10.dp else 6.dp, bottom = if (expanded) 6.dp else 6.dp),
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(if (expanded) 42.dp else 32.dp)
+                        .size(if (expanded) 42.dp else 36.dp)
                         .clip(if (expanded) RoundedCornerShape(12.dp) else CircleShape)
                         .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)),
                 ) {
@@ -192,7 +194,7 @@ fun NowPlayingGlassPill(
                         Text(
                             text = media.artist,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.72f),
+                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.82f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -221,7 +223,7 @@ fun NowPlayingGlassPill(
                 }
                 IconButton(
                     onClick = { expanded = !expanded },
-                    modifier = Modifier.size(36.dp),
+                    modifier = Modifier.size(40.dp),
                 ) {
                     Icon(
                         imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
