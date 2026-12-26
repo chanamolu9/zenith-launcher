@@ -94,7 +94,6 @@ import com.zenith.launcher.ui.home.HomeScreen
 import com.zenith.launcher.ui.home.LiquidGlassWeatherSheet
 import com.zenith.launcher.ui.home.SocialBreathPauseDialog
 import com.zenith.launcher.ui.home.TimeLimitReachedDialog
-import com.zenith.launcher.ui.home.WelcomeOnboardingDialog
 import com.zenith.launcher.ui.setup.FeatureSetupDialog
 import com.zenith.launcher.ui.setup.SetupAccent
 import com.zenith.launcher.ui.setup.SetupStepSpec

@@ -4,14 +4,15 @@ A minimalist, focus-first Android home screen launcher built with **Kotlin**, **
 
 ---
 
-## Highlights (v3.0.2)
+## Highlights (v3.0.12)
 
-### Unified Glass Theme, Native System Routing & Niagara Polish
-- **Unified `ZenithTokens` Theme & Frosted Glass**: Shared surface scrims, specular frost sheen, and gradient rims across Settings Hub & submenus, App Drawer, Charging StandBy, Weather sheet, and Notification sheet.
-- **Native Android Shade & Recents**: Removed the unmounted custom `ControlCenterOverlay` / `AppSwitcherOverlay` (~2,041 lines) and dead Settings toggles; swipe-down defaults to the stock Notification shade and Recents/Shade actions route directly to Android system UI (`Gestures & System`).
-- **True Niagara Wave Scroller + Keyboard Adaptation**: Smooth 42% screen-width Gaussian bell-curve arc with dynamic font-size scaling and display striding when the keyboard is open; unread notification pill opens the stock shade (`Open Shade ›`).
-- **Smoother Now Playing & Clickable Clock/Date**: Replaced bouncy pill resize with `tween(190ms, FastOutSlowInEasing)` and enlarged reactive haptic hit targets for Clock and Date.
-- **Headless Test, Animation & Screenshot Suite**: One-command [`scripts/verify-zenith.sh`](scripts/verify-zenith.sh) and [`scripts/devin-audit.sh`](scripts/devin-audit.sh) running **18 JVM & Robolectric suites (95 tests)**, static UI/animation audit, 15 PNG renders, Android Lint, and APK build — see [`docs/TEST_ENVIRONMENT.md`](docs/TEST_ENVIRONMENT.md) and [`docs/DEVIN_TEST_GUIDE.md`](docs/DEVIN_TEST_GUIDE.md).
+### Isometric Setup, App Lockdown, Unified Glass & Reliable Controls
+- **Isometric AMOLED Setup Walkthrough & Upgrade Preservation**: 6-step swipeable setup (`SetupWalkthroughOverlay`) with custom isometric frosted-glass WebP artwork (`46 KB` total), Light Theme AA contrast + dark-glass hero card, keyboard-safe IME auto-collapse, `Already Enabled` badges for upgrading users (`setupWalkthroughVersion`), and **Replay Setup Walkthrough** in Settings — see [`docs/SETUP_INVENTORY.md`](docs/SETUP_INVENTORY.md).
+- **Screen-Time Lockdown, Hidden-App Blocking & Breath Pause**: Zenith's `TimeLimitReachedDialog` shield blocks daily-capped apps without flashing them open, auto-cancels and hides notifications/badges for both capped-out and hidden apps (including Work Profile keys), protects critical dialer/SMS/alarm/emergency packages everywhere, resumes remaining timer duration after process death, commits usage on screen-off, and offers a standalone 5-second `SocialBreathPauseDialog`.
+- **Shared-Transition Now Playing & IME Dot Rail**: `NowPlayingSharedOverlayPill` expands in a sibling `SharedTransitionLayout` over a fixed `60.dp` Home slot so the pager never remeasures (with bounded `tanh` press lean), `WaveAlphabetScroller` collapses to `4.5.dp` dots while the keyboard is open, and the drawer unread pill uses an M3 `16.dp` `primaryContainer` count badge (`999+` cap) + `View ›`.
+- **Unified `ZenithTokens` Theme & Native System Routing**: Shared surface scrims, specular frost sheen, normalized row heights/touch targets (`64.dp` Hub / `56.dp` switch & drawer / `52.dp` Notes / `54.dp` Now Playing), and native Android shade/Recents routing (legacy `ControlCenterOverlay` / `AppSwitcherOverlay` removed).
+- **Birthdays, Hydration & Reply Assistant**: Upcoming birthdays with quick-snooze notifications (`10–60 min`) and rotating yearly drafts, adaptive Hydration first-check-in & safe skip recalculation, and in-app Reply & Grammar Assistant overlay via `TYPE_ACCESSIBILITY_OVERLAY`.
+- **Headless Test, Animation & Screenshot Suite**: One-command [`scripts/verify-zenith.sh`](scripts/verify-zenith.sh) and [`scripts/devin-audit.sh`](scripts/devin-audit.sh) running **21 JVM & Robolectric suites (118 tests, 0 failures, 0 lint errors)**, static UI/animation audit, 16 PNG renders, and APK build — see [`docs/TEST_ENVIRONMENT.md`](docs/TEST_ENVIRONMENT.md) and [`docs/DEVIN_TEST_GUIDE.md`](docs/DEVIN_TEST_GUIDE.md).
 
 ### Reactive UX, StandBy Charging & Smooth Gestures (v2.8.0+)
 - **Reactive Liquid Glass Touch & Spring Animations**: Responsive press/glow touch feedback, spring dialog transitions, and 1-tap `AppActionsBottomSheet` quick actions.

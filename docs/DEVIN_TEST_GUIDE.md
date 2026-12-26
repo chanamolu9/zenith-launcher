@@ -64,7 +64,7 @@ adb exec-out screencap -p > live_screen.png
 ## 3. Ready-to-Paste Prompt for Devin
 
 ```text
-Clone chanamolu9/zenith-launcher and checkout branch `feat/v3.0.1-final-release-check` (do NOT commit or push anything — report findings only).
+Clone chanamolu9/zenith-launcher and checkout `main` (do NOT commit or push anything — report findings only).
 
 1. Run `./scripts/devin-audit.sh` to generate:
    - `build/devin-audit/static-ui-audit.md` (and `.json`)

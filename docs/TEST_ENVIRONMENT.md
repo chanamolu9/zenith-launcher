@@ -36,11 +36,12 @@ export ANDROID_HOME="$HOME/Library/Android/sdk"
 2. **Maestro YAML E2E flows** — script real tap/swipe journeys against an emulator or connected Pixel (swipe up → drawer, open keyboard → scrub wave, tap unread pill → shade, tap Clock/Date, expand Now Playing, toggle Focus Mode).
 3. **AndroidX Macrobenchmark** — measure real 120Hz frame timing (jank %) during horizontal page swipes, Now Playing expand/collapse, and app-drawer open.
 
-## 4. Resolved & Deferred Items (v3.0.1 Audit)
-- **Resolved in v3.0.1 working tree:**
-  - Deleted dead `ControlCenterOverlay.kt` and `AppSwitcherOverlay.kt` files.
-  - Removed dead `"Zenith Control Center"` and `"Custom App Switcher"` toggles from Settings; renamed stale labels to `"Gestures & System"`, `"Shade"`, `"Notifications Shade"`, and `"Recents"`.
-  - Switched `ConversationAssistantCoordinator` overlay views (`bubbleViewRef`, `cardViewRef`, `windowManagerRef`) to `WeakReference`, added `performClick()` for TalkBack compliance, and removed obsolete pre-API-26 checks in that file.
+## 4. Resolved & Deferred Items (v3.0.12 Status)
+- **Last verified baseline (`v3.0.12` / Build 41):** `21` suites, `118` tests, `0` failures, `0` errors; `0` lint errors, `27` warnings; `16` PNG renders in `app/build/devin-audit/screenshots/`.
+- **Resolved through v3.0.12:**
+  - Deleted dead `ControlCenterOverlay.kt` and `AppSwitcherOverlay.kt` files and routed Shade/Recents natively.
+  - Added critical-app allow-list protection, Doze/process-death timer session restoration, screen-off usage commit, and `LiquidGlassTextField` focus scroll + `adjustResize`.
+  - Switched `ConversationAssistantCoordinator` overlay views to `WeakReference` and added `performClick()` for TalkBack compliance.
 - **Deferred (separate hygiene PR):**
   - **Dependency freshness:** 9 minor/major AndroidX version updates available (see `app/build/reports/lint-results-debug.html`).
   - **Minor lint style items:** 7 remaining `ObsoleteSdkInt` checks, 6 `ModifierParameter` ordering warnings, 2 `SetTextI18n` warnings, and 2 `DiscouragedApi` (`getIdentifier`) warnings in `IconPackManager.kt` (inherent to external icon packs).

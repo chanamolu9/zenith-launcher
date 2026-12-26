@@ -1,4 +1,4 @@
-# Zenith Launcher — Setup & Permission Inventory (`v3.0.11`)
+# Zenith Launcher — Setup & Permission Inventory (`v3.0.12`)
 
 Every feature in Zenith is classified into either the **Main Setup Walkthrough** (runs once on fresh install AND once for upgrading users with `setupWalkthroughVersion < 1` while preserving all existing settings) or a **Just-in-Time Feature-Enable Setup Sheet** (shown when a user toggles a feature ON that needs permission or setup).
 
