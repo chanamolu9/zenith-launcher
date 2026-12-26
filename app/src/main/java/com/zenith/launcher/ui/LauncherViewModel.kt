@@ -53,6 +53,7 @@ import com.zenith.launcher.service.ZenithNotificationListenerService
 import com.zenith.launcher.util.AppCategorizer
 import com.zenith.launcher.util.AutoFocusScheduler
 import com.zenith.launcher.util.FuzzyMatchResult
+import com.zenith.launcher.util.FuzzyMatcher
 import com.zenith.launcher.util.LauncherStateProjector
 import com.zenith.launcher.util.SocialMediaTimerEngine
 import com.zenith.launcher.util.SpotlightAnswer
@@ -139,6 +140,7 @@ data class LauncherUiState(
     val showOwnerBirthdayCelebration: Boolean = false,
     val isBirthdayBannerDismissedToday: Boolean = false,
     val searchQuery: String = "",
+    val searchQueryExternalRevision: Long = 0L,
     val activeOverlay: ActiveOverlay = ActiveOverlay.HOME,
     val requestedSettingsSubmenu: String? = null,
     val showWeatherSheet: Boolean = false,
@@ -165,6 +167,24 @@ sealed interface LauncherEffect {
     data object PromptAccessibilityService : LauncherEffect
 }
 
+internal fun shouldScheduleSearchAutoLaunch(
+    autoLaunchEnabled: Boolean,
+    activeOverlay: ActiveOverlay,
+    isComposing: Boolean,
+    query: String,
+    spotlightAnswer: SpotlightAnswer?,
+    spotlightSettings: List<SpotlightSettingShortcut>,
+    spotlightNotes: List<QuickNote>,
+    spotlightContacts: List<SpotlightContact>,
+): Boolean = autoLaunchEnabled &&
+    activeOverlay == ActiveOverlay.APP_DRAWER &&
+    !isComposing &&
+    query.trim().length >= 2 &&
+    spotlightAnswer == null &&
+    spotlightSettings.isEmpty() &&
+    spotlightNotes.isEmpty() &&
+    spotlightContacts.isEmpty()
+
 class LauncherViewModel(
     private val appContext: Context,
     private val appRepository: AppRepository,
@@ -182,6 +202,10 @@ class LauncherViewModel(
     private val rawApps = MutableStateFlow<List<AppInfo>>(emptyList())
     private val isLoadingApps = MutableStateFlow(true)
     private val searchQuery = MutableStateFlow("")
+    private val searchInputState = MutableStateFlow("" to 0L)
+    val searchQueryState: StateFlow<String> = searchQuery.asStateFlow()
+    private var autoLaunchJob: Job? = null
+    private var searchImeComposing = false
     private val activeOverlay = MutableStateFlow(ActiveOverlay.HOME)
     private val requestedSettingsSubmenu = MutableStateFlow<String?>(null)
     private val showWeatherSheet = MutableStateFlow(false)
@@ -269,13 +293,23 @@ class LauncherViewModel(
         LiveSignalsSnapshot(counts, previews, activeList, media, connected)
     }
 
-    private val projectedFlow = combine(
+    private val baseProjectedFlow = combine(
         rawApps,
         settingsRepository.settingsFlow,
-        searchQuery,
-    ) { apps, settings, query ->
+    ) { apps, settings ->
         appRepository.setActiveIconPack(settings.iconPackPackage)
-        Triple(settings, query, LauncherStateProjector.project(apps, settings, query, protectedCriticalPackages()))
+        settings to LauncherStateProjector.project(apps, settings, "", protectedCriticalPackages())
+    }.flowOn(Dispatchers.Default)
+
+    private val projectedFlow = combine(
+        baseProjectedFlow,
+        searchQuery,
+    ) { (settings, baseProjection), query ->
+        Triple(
+            settings,
+            query,
+            LauncherStateProjector.withSearchResults(baseProjection, query),
+        )
     }.flowOn(Dispatchers.Default)
 
     private val birthdayPermsFlow = combine(
@@ -387,10 +421,11 @@ class LauncherViewModel(
 
     val uiState: StateFlow<LauncherUiState> = combine(
         projectedFlow,
+        searchInputState,
         envState,
         navState,
         extrasState,
-    ) { (settings, query, projected), env, nav, extras ->
+    ) { (settings, _, projected), (query, queryExternalRevision), env, nav, extras ->
         val spotlight = SpotlightEngine.evaluate(query)
         val spotlightNotes = SpotlightEngine.searchNotes(query, settings.quickNotes)
         val spotlightSettings = SpotlightEngine.searchSettings(query)
@@ -505,6 +540,7 @@ class LauncherViewModel(
             showOwnerBirthdayCelebration = env.birthdays.showOwnerCelebration,
             isBirthdayBannerDismissedToday = env.birthdays.isBannerDismissedToday,
             searchQuery = query,
+            searchQueryExternalRevision = queryExternalRevision,
             activeOverlay = nav.activeOverlay,
             requestedSettingsSubmenu = extras.requestedSettingsSubmenu,
             showWeatherSheet = folderDlg.showWeatherSheet,
@@ -649,17 +685,20 @@ class LauncherViewModel(
         activeOverlay.value = ActiveOverlay.HOME
         requestedSettingsSubmenu.value = null
         showWeatherSheet.value = false
-        searchQuery.value = ""
-        spotlightContactsFlow.value = emptyList()
+        clearSearchQueryForSurfaceReset()
         focusSearchOnDrawerOpen.value = false
         selectedAppForSheet.value = null
     }
 
     fun openDrawer(focusSearch: Boolean? = null) {
         val shouldFocus = focusSearch ?: uiState.value.settings.autoOpenKeyboardInDrawer
+        val wasAlreadyInDrawer = activeOverlay.value == ActiveOverlay.APP_DRAWER
         showWeatherSheet.value = false
-        searchQuery.value = ""
-        spotlightContactsFlow.value = emptyList()
+        if (wasAlreadyInDrawer) {
+            setExternalSearchQuery("")
+        } else {
+            clearSearchQueryForSurfaceReset()
+        }
         focusSearchOnDrawerOpen.value = shouldFocus
         activeOverlay.value = ActiveOverlay.APP_DRAWER
     }
@@ -849,8 +888,45 @@ class LauncherViewModel(
 
     fun onSearchQueryChange(newQuery: String) {
         searchQuery.value = newQuery
+        searchInputState.value = newQuery to searchInputState.value.second
+        updateSearchDependentState(newQuery)
+        scheduleAutoLaunchIfSettled(newQuery)
+    }
+
+    fun onSearchCompositionChange(composing: Boolean) {
+        if (searchImeComposing == composing) return
+        searchImeComposing = composing
+        if (!composing) {
+            scheduleAutoLaunchIfSettled(searchQuery.value)
+        } else {
+            autoLaunchJob?.cancel()
+        }
+    }
+
+    private fun clearSearchQueryForSurfaceReset() {
+        autoLaunchJob?.cancel()
+        contactsSearchJob?.cancel()
+        searchImeComposing = false
+        searchQuery.value = ""
+        searchInputState.value = "" to (searchInputState.value.second + 1L)
+        spotlightContactsFlow.value = emptyList()
+    }
+
+    private fun setExternalSearchQuery(newQuery: String) {
+        autoLaunchJob?.cancel()
+        contactsSearchJob?.cancel()
+        searchImeComposing = false
+        searchQuery.value = newQuery
+        searchInputState.value = newQuery to (searchInputState.value.second + 1L)
+        if (newQuery.isBlank()) {
+            spotlightContactsFlow.value = emptyList()
+        }
+    }
+
+    private fun updateSearchDependentState(newQuery: String) {
         val trimmed = newQuery.trim()
         contactsSearchJob?.cancel()
+        spotlightContactsFlow.value = emptyList()
         if (trimmed.length >= 2) {
             contactsSearchJob = viewModelScope.launch {
                 delay(120L)
@@ -865,29 +941,70 @@ class LauncherViewModel(
         } else {
             spotlightContactsFlow.value = emptyList()
         }
+    }
 
-        val state = uiState.value
-        if (state.settings.autoLaunchSingleResult &&
-            trimmed.length >= 2 &&
-            SpotlightEngine.evaluate(newQuery) == null &&
-            SpotlightEngine.searchSettings(newQuery).isEmpty() &&
-            SpotlightEngine.searchNotes(newQuery, state.settings.quickNotes).isEmpty()
+    private fun scheduleAutoLaunchIfSettled(query: String) {
+        autoLaunchJob?.cancel()
+        val initialState = uiState.value
+        if (!shouldScheduleSearchAutoLaunch(
+                autoLaunchEnabled = initialState.settings.autoLaunchSingleResult,
+                activeOverlay = initialState.activeOverlay,
+                isComposing = searchImeComposing,
+                query = query,
+                spotlightAnswer = SpotlightEngine.evaluate(query),
+                spotlightSettings = SpotlightEngine.searchSettings(query),
+                spotlightNotes = SpotlightEngine.searchNotes(query, initialState.settings.quickNotes),
+                spotlightContacts = spotlightContactsFlow.value,
+            )
         ) {
-            val projected = LauncherStateProjector.project(rawApps.value, state.settings, newQuery, protectedCriticalPackages())
-            if (projected.drawerResults.size == 1) {
-                launchApp(projected.drawerResults.first().app)
+            return
+        }
+
+        autoLaunchJob = viewModelScope.launch {
+            delay(450L)
+            if (searchImeComposing || searchQuery.value != query) return@launch
+            val state = uiState.value
+            if (!shouldScheduleSearchAutoLaunch(
+                    autoLaunchEnabled = state.settings.autoLaunchSingleResult,
+                    activeOverlay = state.activeOverlay,
+                    isComposing = searchImeComposing,
+                    query = query,
+                    spotlightAnswer = SpotlightEngine.evaluate(query),
+                    spotlightSettings = SpotlightEngine.searchSettings(query),
+                    spotlightNotes = SpotlightEngine.searchNotes(query, state.settings.quickNotes),
+                    spotlightContacts = state.spotlightContacts,
+                )
+            ) {
+                return@launch
+            }
+            val matches = withContext(Dispatchers.Default) {
+                FuzzyMatcher.filterAndRank(state.visibleApps, query)
+            }
+            if (!searchImeComposing && searchQuery.value == query && matches.size == 1) {
+                launchApp(matches.first().app)
             }
         }
     }
 
     fun launchTopSearchMatch() {
-        val top = uiState.value.drawerResults.firstOrNull()?.app
-        if (top != null) {
-            launchApp(top)
-        } else {
-            val q = uiState.value.searchQuery.trim()
-            if (q.isNotEmpty() && uiState.value.spotlightAnswer == null) {
-                openWebSearch(q)
+        val submittedState = uiState.value
+        val submittedQuery = searchQuery.value
+        viewModelScope.launch {
+            val top = if (submittedQuery.isBlank()) {
+                submittedState.drawerResults.firstOrNull()?.app
+            } else {
+                withContext(Dispatchers.Default) {
+                    FuzzyMatcher.filterAndRank(submittedState.visibleApps, submittedQuery).firstOrNull()?.app
+                }
+            }
+            if (searchQuery.value != submittedQuery) return@launch
+            if (top != null) {
+                launchApp(top)
+            } else {
+                val q = submittedQuery.trim()
+                if (q.isNotEmpty() && SpotlightEngine.evaluate(submittedQuery) == null) {
+                    openWebSearch(q)
+                }
             }
         }
     }
@@ -937,7 +1054,8 @@ class LauncherViewModel(
             is VoiceCommand.WebSearch -> openWebSearch(cmd.query)
             is VoiceCommand.PopulateSearch -> {
                 openDrawer(focusSearch = false)
-                onSearchQueryChange(cmd.query)
+                setExternalSearchQuery(cmd.query)
+                updateSearchDependentState(cmd.query)
             }
         }
     }

@@ -49,6 +49,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -156,6 +157,7 @@ fun ConversationAssistantDialog(
                 label = "Recent chat context (optional)",
                 placeholder = "Paste the message you're replying to…",
                 singleLine = false,
+                modifier = Modifier.testTag("assistant_context_field"),
             )
 
             LiquidGlassTextField(
@@ -164,6 +166,7 @@ fun ConversationAssistantDialog(
                 label = "Your draft reply (leave empty for Smart Replies)",
                 placeholder = "Type your draft to check grammar & polish…",
                 singleLine = false,
+                modifier = Modifier.testTag("assistant_draft_field"),
             )
 
             // Quick 1-tap clipboard & clear chips

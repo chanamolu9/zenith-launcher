@@ -58,10 +58,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -106,10 +110,15 @@ fun QuickNotesScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
+    val draftFocusRequester = remember { FocusRequester() }
+    var draftHasFocus by remember { mutableStateOf(false) }
+
     androidx.compose.runtime.DisposableEffect(Unit) {
         onDispose {
-            focusManager.clearFocus(force = true)
-            keyboard?.hide()
+            if (draftHasFocus) {
+                focusManager.clearFocus(force = true)
+                keyboard?.hide()
+            }
         }
     }
 
@@ -231,7 +240,12 @@ fun QuickNotesScreen(
                         ) {
                             Box(
                                 contentAlignment = Alignment.CenterStart,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable {
+                                        runCatching { draftFocusRequester.requestFocus() }
+                                        keyboard?.show()
+                                    },
                             ) {
                                 if (draft.isEmpty()) {
                                     Text(
@@ -250,7 +264,13 @@ fun QuickNotesScreen(
                                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                                     keyboardActions = KeyboardActions(onDone = { submitDraft() }),
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .focusRequester(draftFocusRequester)
+                                        .onFocusChanged { draftHasFocus = it.isFocused }
+                                        .testTag("quick_note_draft_field")
+                                        .semantics { contentDescription = "Quick note input" }
+                                        .padding(vertical = 10.dp),
                                 )
                             }
                             IconButton(
@@ -518,6 +538,7 @@ fun QuickNotesScreen(
                 onValueChange = { editedText = it },
                 label = "Note",
                 singleLine = false,
+                modifier = Modifier.testTag("quick_note_edit_field"),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(
                     onDone = {

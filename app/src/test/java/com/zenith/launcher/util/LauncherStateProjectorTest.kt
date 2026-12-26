@@ -3,6 +3,7 @@ package com.zenith.launcher.util
 import com.zenith.launcher.model.AppInfo
 import com.zenith.launcher.model.LauncherSettings
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -47,6 +48,23 @@ class LauncherStateProjectorTest {
         val projected = LauncherStateProjector.project(rawApps, settings, searchQuery = "be")
         assertTrue(projected.drawerResults.isEmpty())
         assertTrue(projected.alphabetSections.isEmpty())
+    }
+
+
+    @Test
+    fun withSearchResultsReusesBaseProjectionAndOnlyRecomputesDrawerMatches() {
+        val settings = LauncherSettings(
+            favoriteKeys = listOf("com.c/Main", "com.a/Main"),
+        )
+        val base = LauncherStateProjector.project(rawApps, settings, searchQuery = "")
+
+        val searched = LauncherStateProjector.withSearchResults(base, "ga")
+
+        assertEquals(base.favoriteApps, searched.favoriteApps)
+        assertEquals(base.homePageItems, searched.homePageItems)
+        assertEquals(listOf("Gamma"), searched.drawerResults.map { it.app.displayLabel })
+        assertTrue(searched.alphabetSections.isEmpty())
+        assertSame(base, LauncherStateProjector.withSearchResults(base, ""))
     }
 
     @Test

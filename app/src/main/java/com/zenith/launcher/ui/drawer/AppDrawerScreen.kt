@@ -78,7 +78,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -87,6 +89,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
@@ -101,6 +104,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -108,6 +112,8 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -165,6 +171,7 @@ fun AppDrawerScreen(
     onOpenAppSwitcher: () -> Unit,
     onDismiss: () -> Unit,
     onConsumeFocusSearch: () -> Unit = {},
+    onSearchCompositionChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -183,6 +190,7 @@ fun AppDrawerScreen(
     var headerDragY by remember { mutableFloatStateOf(0f) }
     var showNotifInbox by remember { mutableStateOf(false) }
     var profileFilter by remember { mutableStateOf(DrawerProfileFilter.ALL) }
+    var searchHasFocus by remember { mutableStateOf(false) }
 
     val showProfileFilterRow = uiState.searchQuery.isBlank() &&
         uiState.hasWorkProfileApps &&
@@ -234,7 +242,7 @@ fun AppDrawerScreen(
                 keyboardController?.show()
             }
             onConsumeFocusSearch()
-        } else if (uiState.activeOverlay != com.zenith.launcher.ui.ActiveOverlay.APP_DRAWER) {
+        } else if (uiState.activeOverlay != com.zenith.launcher.ui.ActiveOverlay.APP_DRAWER && searchHasFocus) {
             focusManager.clearFocus(force = true)
             keyboardController?.hide()
         }
@@ -242,8 +250,10 @@ fun AppDrawerScreen(
 
     androidx.compose.runtime.DisposableEffect(Unit) {
         onDispose {
-            focusManager.clearFocus(force = true)
-            keyboardController?.hide()
+            if (searchHasFocus) {
+                focusManager.clearFocus(force = true)
+                keyboardController?.hide()
+            }
         }
     }
 
@@ -303,31 +313,36 @@ fun AppDrawerScreen(
                 }
 
                 // Liquid Glass Universal Spotlight Search Bar + Gemini + Voice Mic + Settings
-                DrawerSearchBar(
-                    query = uiState.searchQuery,
-                    resultCount = filteredDrawerResults.size,
-                    liquidGlassEnabled = uiState.settings.liquidGlassEnabled,
-                    focusRequester = focusRequester,
-                    onQueryChange = onSearchQueryChange,
-                    onSubmit = onLaunchTopMatch,
-                    onGeminiClick = {
-                        keyboardController?.hide()
-                        onGeminiClick()
-                    },
-                    onVoiceSearchClick = {
-                        keyboardController?.hide()
-                        onVoiceSearchClick()
-                    },
-                    onOpenSettings = {
-                        keyboardController?.hide()
-                        onOpenSettings()
-                    },
-                    onBack = {
-                        keyboardController?.hide()
-                        onDismiss()
-                    },
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
-                )
+                key(uiState.activeOverlay) {
+                    DrawerSearchBar(
+                        query = uiState.searchQuery,
+                        externalQueryRevision = uiState.searchQueryExternalRevision,
+                        resultCount = filteredDrawerResults.size,
+                        liquidGlassEnabled = uiState.settings.liquidGlassEnabled,
+                        focusRequester = focusRequester,
+                        onQueryChange = onSearchQueryChange,
+                        onCompositionChange = onSearchCompositionChange,
+                        onSearchFocusChanged = { searchHasFocus = it },
+                        onSubmit = onLaunchTopMatch,
+                        onGeminiClick = {
+                            keyboardController?.hide()
+                            onGeminiClick()
+                        },
+                        onVoiceSearchClick = {
+                            keyboardController?.hide()
+                            onVoiceSearchClick()
+                        },
+                        onOpenSettings = {
+                            keyboardController?.hide()
+                            onOpenSettings()
+                        },
+                        onBack = {
+                            keyboardController?.hide()
+                            onDismiss()
+                        },
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                    )
+                }
 
                 // App list + Universal Spotlight Results + Wave A-Z Scrubber
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -1134,10 +1149,13 @@ private fun RecentAppsSwitcherStrip(
 @Composable
 private fun DrawerSearchBar(
     query: String,
+    externalQueryRevision: Long,
     resultCount: Int,
     liquidGlassEnabled: Boolean,
     focusRequester: FocusRequester,
     onQueryChange: (String) -> Unit,
+    onCompositionChange: (Boolean) -> Unit,
+    onSearchFocusChanged: (Boolean) -> Unit,
     onSubmit: () -> Unit,
     onGeminiClick: () -> Unit = {},
     onVoiceSearchClick: () -> Unit,
@@ -1145,6 +1163,21 @@ private fun DrawerSearchBar(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val keyboardController = LocalSoftwareKeyboardController.current
+    var textValue by remember {
+        mutableStateOf(TextFieldValue(text = query, selection = TextRange(query.length)))
+    }
+    var appliedExternalRevision by remember { mutableLongStateOf(externalQueryRevision) }
+    var compositionActive by remember { mutableStateOf(false) }
+
+    LaunchedEffect(externalQueryRevision) {
+        if (externalQueryRevision != appliedExternalRevision) {
+            appliedExternalRevision = externalQueryRevision
+            compositionActive = false
+            textValue = TextFieldValue(text = query, selection = TextRange(query.length))
+        }
+    }
+
     LiquidGlassSurface(
         shape = RoundedCornerShape(999.dp),
         prominence = LiquidGlassProminence.REGULAR,
@@ -1166,9 +1199,14 @@ private fun DrawerSearchBar(
 
             Box(
                 contentAlignment = Alignment.CenterStart,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable {
+                        runCatching { focusRequester.requestFocus() }
+                        keyboardController?.show()
+                    },
             ) {
-                if (query.isEmpty()) {
+                if (textValue.text.isEmpty()) {
                     Text(
                         text = "Search $resultCount apps, contacts, math…",
                         style = MaterialTheme.typography.bodyLarge,
@@ -1178,8 +1216,19 @@ private fun DrawerSearchBar(
                     )
                 }
                 BasicTextField(
-                    value = query,
-                    onValueChange = onQueryChange,
+                    value = textValue,
+                    onValueChange = { newValue ->
+                        val previousText = textValue.text
+                        textValue = newValue
+                        val composing = newValue.composition != null
+                        if (composing != compositionActive) {
+                            compositionActive = composing
+                            onCompositionChange(composing)
+                        }
+                        if (newValue.text != previousText) {
+                            onQueryChange(newValue.text)
+                        }
+                    },
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(
                         color = MaterialTheme.colorScheme.onBackground,
@@ -1189,7 +1238,11 @@ private fun DrawerSearchBar(
                     keyboardActions = KeyboardActions(onGo = { onSubmit() }),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .focusRequester(focusRequester),
+                        .focusRequester(focusRequester)
+                        .onFocusChanged { onSearchFocusChanged(it.isFocused) }
+                        .testTag("drawer_search_field")
+                        .semantics { contentDescription = "Search apps" }
+                        .padding(vertical = 10.dp),
                 )
             }
 
@@ -1211,8 +1264,19 @@ private fun DrawerSearchBar(
                 )
             }
 
-            if (query.isNotEmpty()) {
-                IconButton(onClick = { onQueryChange("") }) {
+            if (textValue.text.isNotEmpty()) {
+                IconButton(
+                    onClick = {
+                        textValue = TextFieldValue("")
+                        if (compositionActive) {
+                            compositionActive = false
+                            onCompositionChange(false)
+                        }
+                        onQueryChange("")
+                        runCatching { focusRequester.requestFocus() }
+                        keyboardController?.show()
+                    },
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = "Clear search",

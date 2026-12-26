@@ -72,9 +72,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -708,7 +712,7 @@ fun SettingsScreen(
 // FRAME 4: SETTINGS HUB (LEVEL 1)
 // =========================================================================
 @Composable
-private fun SettingsHubContent(
+internal fun SettingsHubContent(
     uiState: LauncherUiState,
     updateStatus: AppUpdateStatus,
     searchQuery: String,
@@ -760,7 +764,16 @@ private fun SettingsHubContent(
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(modifier = Modifier.width(10.dp))
-                    Box(modifier = Modifier.weight(1f)) {
+                    val searchFocusRequester = remember { FocusRequester() }
+                    val keyboardController = LocalSoftwareKeyboardController.current
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable {
+                                runCatching { searchFocusRequester.requestFocus() }
+                                keyboardController?.show()
+                            },
+                    ) {
                         if (searchQuery.isEmpty()) {
                             Text(
                                 text = "Find any setting…",
@@ -776,7 +789,11 @@ private fun SettingsHubContent(
                                 color = MaterialTheme.colorScheme.onBackground,
                             ),
                             cursorBrush = SolidColor(ZenithBlueBright),
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(searchFocusRequester)
+                                .testTag("settings_search_field")
+                                .padding(vertical = 10.dp),
                         )
                     }
                     if (searchQuery.isNotEmpty()) {

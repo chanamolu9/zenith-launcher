@@ -240,6 +240,15 @@ object LauncherStateProjector {
         )
     }
 
+    fun withSearchResults(projected: ProjectedApps, searchQuery: String): ProjectedApps {
+        if (searchQuery.isBlank()) return projected
+        return projected.copy(
+            drawerResults = FuzzyMatcher.filterAndRank(projected.visibleApps, searchQuery),
+            alphabetSections = emptyList(),
+            sectionStartIndex = emptyMap(),
+        )
+    }
+
     private fun applyCustomOrder(
         items: List<HomeGridItem>,
         orderKeys: List<String>,

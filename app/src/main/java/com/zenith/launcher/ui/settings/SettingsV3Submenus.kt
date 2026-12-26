@@ -101,7 +101,7 @@ internal fun ReplyAssistantSubmenu(
     }
 
     var apiKeyInput by remember { mutableStateOf("") }
-    var modelInput by remember(aSettings.modelName) { mutableStateOf(aSettings.modelName) }
+    var modelInput by remember { mutableStateOf(aSettings.modelName) }
 
     // Top Live Readiness Status Card
     SettingsServiceStatusCard(
@@ -330,7 +330,7 @@ internal fun HydrationHealthSubmenu(
     val dark = isSettingsDark()
     val use24h = uiState.settings.use24HourClock
 
-    var weightInput by remember(profile.weightKg, profile.unit) {
+    var weightInput by remember(profile.unit) {
         mutableStateOf(
             profile.weightKg?.let { kg ->
                 if (profile.unit == HydrationUnit.IMPERIAL) {
@@ -341,7 +341,7 @@ internal fun HydrationHealthSubmenu(
             }.orEmpty(),
         )
     }
-    var ageInput by remember(profile.ageOverride) {
+    var ageInput by remember {
         mutableStateOf(profile.ageOverride?.toString().orEmpty())
     }
 

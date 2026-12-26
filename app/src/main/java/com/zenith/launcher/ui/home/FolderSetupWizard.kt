@@ -361,6 +361,7 @@ private fun WizardAppsStep(
             onValueChange = onFolderNameChange,
             label = "Folder name",
             placeholder = "e.g. Work, Social, Essentials",
+            modifier = Modifier.testTag("folder_wizard_name_field"),
         )
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -384,6 +385,7 @@ private fun WizardAppsStep(
             value = search,
             onValueChange = onSearchChange,
             placeholder = "Search apps (${selectedOrder.size} selected)…",
+            modifier = Modifier.testTag("folder_wizard_search_field"),
         )
         LazyColumn(
             modifier = Modifier

@@ -705,6 +705,23 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+internal fun shouldClearKeyboardFocus(
+    previousOverlay: ActiveOverlay,
+    currentOverlay: ActiveOverlay,
+    previousModalKey: String?,
+    currentModalKey: String?,
+    isWindowFocused: Boolean,
+): Boolean {
+    val inputOverlays = setOf(
+        ActiveOverlay.APP_DRAWER,
+        ActiveOverlay.QUICK_NOTES,
+        ActiveOverlay.SETTINGS,
+    )
+    val leavingInputSurface = previousOverlay != currentOverlay && previousOverlay in inputOverlays
+    val blockingModalOpenedOrReplaced = currentModalKey != null && currentModalKey != previousModalKey
+    return leavingInputSurface || blockingModalOpenedOrReplaced || !isWindowFocused
+}
+
 private fun skyAccentFor(condition: WeatherCondition?, isDay: Boolean): Color? = when (condition) {
     null -> null
     WeatherCondition.CLEAR_DAY -> Color(0xFF38BDF8)
@@ -941,30 +958,38 @@ private fun ZenithLauncherRoot(
 
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val blockingTextModalKey = when {
+        uiState.renameDialogApp != null -> "rename:${uiState.renameDialogApp?.componentKey}"
+        uiState.editingFolder != null -> "edit-folder:${uiState.editingFolder?.id}"
+        uiState.showCreateFolderDialog -> "create-folder"
+        uiState.folderPickerApp != null -> "folder-picker:${uiState.folderPickerApp?.componentKey}"
+        uiState.selectedAppForSheet != null -> "app-sheet:${uiState.selectedAppForSheet?.componentKey}"
+        uiState.openFolder != null -> "open-folder:${uiState.openFolder?.id}"
+        uiState.sharedAssistantContext != null -> "conversation-assistant"
+        uiState.selectedBirthdayForWish != null -> "birthday-wish:${uiState.selectedBirthdayForWish?.contactId}"
+        uiState.showHydrationCheckIn -> "hydration-checkin"
+        else -> null
+    }
+    var previousKeyboardOverlay by remember { mutableStateOf(uiState.activeOverlay) }
+    var previousBlockingTextModalKey by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(
         uiState.activeOverlay,
-        uiState.openFolder != null,
-        uiState.showCreateFolderDialog,
-        uiState.editingFolder != null,
-        uiState.selectedAppForSheet != null,
-        uiState.folderPickerApp != null,
-        uiState.renameDialogApp != null,
-        inRecentsOrUnfocused,
+        blockingTextModalKey,
+        isWindowFocused,
     ) {
-        // Detach IME & clear stale focus whenever switching surfaces, opening a modal, or losing window focus
-        // so keystrokes never route into a hidden App Drawer or Quick Notes field underneath.
-        if (uiState.activeOverlay != ActiveOverlay.APP_DRAWER ||
-            uiState.openFolder != null ||
-            uiState.showCreateFolderDialog ||
-            uiState.editingFolder != null ||
-            uiState.selectedAppForSheet != null ||
-            uiState.folderPickerApp != null ||
-            uiState.renameDialogApp != null ||
-            inRecentsOrUnfocused
-        ) {
+        val clearKeyboardFocus = shouldClearKeyboardFocus(
+            previousOverlay = previousKeyboardOverlay,
+            currentOverlay = uiState.activeOverlay,
+            previousModalKey = previousBlockingTextModalKey,
+            currentModalKey = blockingTextModalKey,
+            isWindowFocused = isWindowFocused,
+        )
+        if (clearKeyboardFocus) {
             focusManager.clearFocus(force = true)
             keyboardController?.hide()
         }
+        previousKeyboardOverlay = uiState.activeOverlay
+        previousBlockingTextModalKey = blockingTextModalKey
     }
 
     CompositionLocalProvider(
@@ -1176,6 +1201,7 @@ private fun ZenithLauncherRoot(
                     onOpenAppSwitcher = { viewModel.openSystemRecentsFallback() },
                     onDismiss = viewModel::openHome,
                     onConsumeFocusSearch = viewModel::consumeFocusSearchOnDrawerOpen,
+                    onSearchCompositionChange = viewModel::onSearchCompositionChange,
                 )
             }
 
