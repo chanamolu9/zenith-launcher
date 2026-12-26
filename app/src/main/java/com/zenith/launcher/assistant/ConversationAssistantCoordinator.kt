@@ -128,6 +128,7 @@ object ConversationAssistantCoordinator {
         val focusedInput = resolveActiveComposerNode(service, appRoot, ev)
         if (focusedInput == null) {
             if (ev.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+                activeInputNode = null
                 hideCard()
                 hideBubble()
             }
@@ -213,7 +214,7 @@ object ConversationAssistantCoordinator {
             className.contains("EditText", ignoreCase = true) ||
             supportsSetText
         if (!editableLike) return false
-        if (!node.isFocused && !node.isVisibleToUser) return false
+        if (!node.isFocused || !node.isVisibleToUser) return false
 
         val viewId = node.viewIdResourceName?.lowercase().orEmpty()
         val hint = node.hintText?.toString()?.lowercase().orEmpty()
@@ -560,7 +561,7 @@ object ConversationAssistantCoordinator {
             setPadding(dp(service, 16), dp(service, 14), dp(service, 16), dp(service, 14))
             background = GradientDrawable().apply {
                 cornerRadius = dp(service, 24).toFloat()
-                setColor(Color.parseColor("#F50C1528"))
+                setColor(Color.parseColor("#F50E1117"))
                 setStroke(2, Color.parseColor("#6693C5FD"))
             }
         }
@@ -829,7 +830,8 @@ object ConversationAssistantCoordinator {
             text = label
             textSize = 12f
             setTextColor(Color.WHITE)
-            setPadding(dp(context, 12), dp(context, 6), dp(context, 12), dp(context, 6))
+            setPadding(dp(context, 14), dp(context, 9), dp(context, 14), dp(context, 9))
+            minHeight = dp(context, 40)
             background = GradientDrawable().apply {
                 cornerRadius = dp(context, 99).toFloat()
                 setColor(if (primary) Color.parseColor("#2563EB") else Color.parseColor("#28FFFFFF"))
@@ -843,11 +845,29 @@ object ConversationAssistantCoordinator {
     }
 
     private fun replaceActiveInputText(newText: String): Boolean {
-        val candidate = activeInputNode?.takeIf { runCatching { it.refresh() }.getOrDefault(false) }
-            ?: activeServiceRef?.get()?.let { svc ->
-                resolveActiveComposerNode(svc, findActiveAppRoot(svc, currentPackage), null)
+        val service = activeServiceRef?.get()
+        // Always prefer the currently focused eligible input so text never lands in a stale field
+        // after the user taps a different box (e.g. search bar, subject, or another chat).
+        val liveFocused = service?.let { svc ->
+            resolveActiveComposerNode(svc, findActiveAppRoot(svc, currentPackage), null)
+        }
+        val candidate = liveFocused ?: activeInputNode?.takeIf { node ->
+            runCatching {
+                node.refresh() &&
+                    node.isFocused &&
+                    node.isVisibleToUser &&
+                    (currentPackage == null || node.packageName?.toString() == currentPackage) &&
+                    isEligibleChatComposer(node)
+            }.getOrDefault(false)
+        } ?: return false
+        // Guard against overwriting newer text typed after analysis started
+        val analyzedDraft = lastResult?.originalText?.trim()
+        if (!analyzedDraft.isNullOrEmpty()) {
+            val liveText = readCleanDraftText(candidate).trim()
+            if (liveText != analyzedDraft) {
+                return false
             }
-            ?: return false
+        }
         activeInputNode = candidate
         return runCatching {
             val args = Bundle().apply {

@@ -125,6 +125,59 @@ object SettingsCodec {
         return folders
     }
 
+    /**
+     * Downgrade-safe sidecar codec for per-folder [com.zenith.launcher.model.FolderAppearance].
+     * Kept separate from [encodeFolders] so older builds still read all 4-field folder records.
+     */
+    fun encodeFolderAppearances(
+        appearances: Map<String, com.zenith.launcher.model.FolderAppearance>,
+    ): String = appearances.entries.joinToString(RECORD_SEP.toString()) { (id, app) ->
+        listOf(
+            escape(id),
+            app.style.name,
+            app.shape.name,
+            app.glassTier.name,
+            app.tintArgb?.toString() ?: "",
+            if (app.showLabel) "1" else "0",
+            if (app.showUnreadBadge) "1" else "0",
+            if (app.directLaunchEnabled) "1" else "0",
+        ).joinToString(FIELD_SEP.toString())
+    }
+
+    fun decodeFolderAppearances(
+        encoded: String?,
+    ): Map<String, com.zenith.launcher.model.FolderAppearance> {
+        if (encoded.isNullOrEmpty()) return emptyMap()
+        val out = linkedMapOf<String, com.zenith.launcher.model.FolderAppearance>()
+        for (record in splitUnescaped(encoded, RECORD_SEP)) {
+            val parts = splitUnescaped(record, FIELD_SEP)
+            if (parts.size >= 8) {
+                val id = unescape(parts[0])
+                if (id.isEmpty()) continue
+                val style = runCatching {
+                    enumValueOf<com.zenith.launcher.model.FolderStyle>(parts[1])
+                }.getOrDefault(com.zenith.launcher.model.FolderStyle.COMPACT_2X2)
+                val shape = runCatching {
+                    enumValueOf<com.zenith.launcher.model.FolderShape>(parts[2])
+                }.getOrDefault(com.zenith.launcher.model.FolderShape.CARD)
+                val tier = runCatching {
+                    enumValueOf<com.zenith.launcher.model.FolderGlassTier>(parts[3])
+                }.getOrDefault(com.zenith.launcher.model.FolderGlassTier.REGULAR)
+                val tint = parts[4].toIntOrNull()
+                out[id] = com.zenith.launcher.model.FolderAppearance(
+                    style = style,
+                    shape = shape,
+                    glassTier = tier,
+                    tintArgb = tint,
+                    showLabel = parts[5] != "0",
+                    showUnreadBadge = parts[6] != "0",
+                    directLaunchEnabled = parts[7] == "1",
+                )
+            }
+        }
+        return out
+    }
+
     private fun escape(input: String): String {
         val sb = StringBuilder(input.length)
         for (ch in input) {

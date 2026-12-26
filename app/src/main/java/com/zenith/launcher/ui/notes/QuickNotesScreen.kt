@@ -102,8 +102,16 @@ fun QuickNotesScreen(
 ) {
     val haptics = LocalHapticFeedback.current
     val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            focusManager.clearFocus(force = true)
+            keyboard?.hide()
+        }
+    }
 
     var draft by rememberSaveable { mutableStateOf("") }
     var editingNote by remember { mutableStateOf<QuickNote?>(null) }

@@ -224,4 +224,57 @@ class ConversationAssistantTest {
         assertTrue(res.grammarFixed.contains("should have"))
         assertTrue(res.polishedSuggestions.any { it.contains("another time", ignoreCase = true) || it.contains("delay", ignoreCase = true) })
     }
+
+    @Test
+    fun `indian english birthday wishes and phrasing normalize naturally with safety guards`() = runBlocking {
+        val engine = MockMessageAssistantEngine()
+
+        assertEquals("Happy birthday!", engine.fixGrammarAndSpelling("many many happy wishes"))
+        assertEquals("Happy birthday!", engine.fixGrammarAndSpelling("many happy wishes"))
+        assertEquals(
+            "Happy birthday! Wishing you many more wonderful years ahead.",
+            engine.fixGrammarAndSpelling("many many happy returns of the day"),
+        )
+        assertEquals("Happy belated birthday!", engine.fixGrammarAndSpelling("happy belated"))
+        assertEquals("Happy birthday, dear!", engine.fixGrammarAndSpelling("hbd dear"))
+        assertEquals("Happy birthday, Priya!", engine.fixGrammarAndSpelling("hbd priya"))
+
+        // Traditional valid idiom stays unchanged in grammarFixed, modernized only in polishedSuggestions
+        val traditional = engine.analyzeDraft(emptyList(), "many happy returns of the day", ReplyTone.FRIENDLY_CASUAL)
+        assertFalse(traditional.hasGrammarIssues)
+        assertTrue(traditional.polishedSuggestions.any { it.contains("Happy birthday!", ignoreCase = true) })
+
+        // High-frequency Indian/South Asian phrasing
+        assertEquals("Move the meeting earlier.", engine.fixGrammarAndSpelling("prepone the meeting"))
+        assertEquals("Please reply", engine.fixGrammarAndSpelling("kindly revert back"))
+        assertEquals("Please reply soon.", engine.fixGrammarAndSpelling("kindly revert back soon"))
+        assertEquals("I have a question.", engine.fixGrammarAndSpelling("I am having a doubt"))
+        assertEquals("She graduated from Delhi University.", engine.fixGrammarAndSpelling("she passed out from Delhi University"))
+        assertEquals("We should discuss the plan.", engine.fixGrammarAndSpelling("we should discuss about the plan"))
+        assertEquals("I didn't get the email.", engine.fixGrammarAndSpelling("i didn't got the email"))
+        assertEquals("Explain the issue to me.", engine.fixGrammarAndSpelling("explain me the issue"))
+        assertEquals("Entered the room.", engine.fixGrammarAndSpelling("entered into the room"))
+        assertEquals("You're coming?", engine.fixGrammarAndSpelling("ur coming?"))
+        assertEquals("Your phone.", engine.fixGrammarAndSpelling("ur phone."))
+        assertEquals("Where are you?", engine.fixGrammarAndSpelling("where r u"))
+
+        // Non-negotiable safety guards
+        assertEquals("Send id proof.", engine.fixGrammarAndSpelling("send id proof"))
+        assertEquals("Very very happy.", engine.fixGrammarAndSpelling("very very happy"))
+        assertEquals("I am having lunch.", engine.fixGrammarAndSpelling("I am having lunch"))
+        assertEquals("Entered into an agreement.", engine.fixGrammarAndSpelling("entered into an agreement"))
+        assertEquals("Married with children.", engine.fixGrammarAndSpelling("married with children"))
+        assertEquals("Passed out in the heat.", engine.fixGrammarAndSpelling("passed out in the heat"))
+        assertEquals("He lets me use it.", engine.fixGrammarAndSpelling("he lets me use it"))
+
+        // Prompt builder carries Indian-English & birthday wish instructions for LLM providers
+        val prompt = AssistantPromptBuilder.buildAnalysisPrompt(
+            emptyList(),
+            "many many happy wishes",
+            ReplyTone.PROFESSIONAL,
+        )
+        assertTrue(prompt.contains("many many happy wishes"))
+        assertTrue(prompt.contains("Happy birthday!"))
+        assertTrue(prompt.contains("prepone"))
+    }
 }

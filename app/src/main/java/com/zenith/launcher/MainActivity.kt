@@ -921,6 +921,34 @@ private fun ZenithLauncherRoot(
         easing = FastOutSlowInEasing,
     )
 
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    LaunchedEffect(
+        uiState.activeOverlay,
+        uiState.openFolder != null,
+        uiState.showCreateFolderDialog,
+        uiState.editingFolder != null,
+        uiState.selectedAppForSheet != null,
+        uiState.folderPickerApp != null,
+        uiState.renameDialogApp != null,
+        inRecentsOrUnfocused,
+    ) {
+        // Detach IME & clear stale focus whenever switching surfaces, opening a modal, or losing window focus
+        // so keystrokes never route into a hidden App Drawer or Quick Notes field underneath.
+        if (uiState.activeOverlay != ActiveOverlay.APP_DRAWER ||
+            uiState.openFolder != null ||
+            uiState.showCreateFolderDialog ||
+            uiState.editingFolder != null ||
+            uiState.selectedAppForSheet != null ||
+            uiState.folderPickerApp != null ||
+            uiState.renameDialogApp != null ||
+            inRecentsOrUnfocused
+        ) {
+            focusManager.clearFocus(force = true)
+            keyboardController?.hide()
+        }
+    }
+
     CompositionLocalProvider(
         LocalGlassTiltState provides tiltState,
         LocalGlassWeatherCondition provides activeWeather,
@@ -982,7 +1010,7 @@ private fun ZenithLauncherRoot(
                     onDropAppIntoFolder = viewModel::moveAppToFolder,
                     onDropAppOntoApp = viewModel::groupTwoAppsIntoFolder,
                     onTransferItemAcrossPages = viewModel::transferItemAcrossPages,
-                    onCreateFolderClick = { viewModel.openCreateFolderDialog(seedApp = null) },
+                    onCreateFolderClick = { onHomePage -> viewModel.openCreateFolderDialog(seedApp = null, onHomePage = onHomePage) },
                     onClockClick = viewModel::openClock,
                     onDateClick = viewModel::openCalendar,
                     onWeatherClick = viewModel::openWeatherSheet,
@@ -1129,6 +1157,7 @@ private fun ZenithLauncherRoot(
                     onOpenSettings = { viewModel.openSettings() },
                     onOpenAppSwitcher = { viewModel.openSystemRecentsFallback() },
                     onDismiss = viewModel::openHome,
+                    onConsumeFocusSearch = viewModel::consumeFocusSearchOnDrawerOpen,
                 )
             }
 
@@ -1486,38 +1515,43 @@ private fun ZenithLauncherRoot(
         )
     }
 
-    // Create new folder dialog (with optional seed app pre-checked)
+    // Create new folder wizard (supports optional seed app, drag-merge pair, and source page)
     if (uiState.showCreateFolderDialog) {
-        val seedKey = uiState.createFolderSeedApp?.componentKey
-        com.zenith.launcher.ui.home.FolderEditorDialog(
-            title = "Create Folder",
-            initialName = "",
-            initialSelectedKeys = if (seedKey != null) setOf(seedKey) else emptySet(),
-            initialOnHomePage = true,
-            showHomePageToggle = true,
+        val session = uiState.createFolderSession
+        val seedKeys = session?.seedApps?.map { it.componentKey }
+            ?: listOfNotNull(uiState.createFolderSeedApp?.componentKey)
+        val initialName = session?.suggestedName.orEmpty()
+        val initialOnHomePage = session?.onHomePage ?: true
+        com.zenith.launcher.ui.home.FolderSetupWizard(
+            title = if (session?.fromDragMerge == true) "Group Into Folder" else "Create Folder",
+            initialName = initialName,
+            initialSelectedKeys = seedKeys,
+            initialOnHomePage = initialOnHomePage,
+            isEditing = false,
             liquidGlassEnabled = glassEnabled,
             allVisibleApps = uiState.visibleApps,
             loadAppIcon = viewModel::loadAppIcon,
-            onSave = { name, keys, onHome -> viewModel.createFolder(name, keys, onHome) },
+            onSave = { name, keys, onHome, appearance ->
+                viewModel.createFolder(name, keys, onHome, appearance)
+            },
             onDismiss = viewModel::dismissCreateFolderDialog,
         )
     }
 
-    // Edit existing folder apps & name dialog
+    // Edit existing folder wizard (atomic name + apps + order + placement + OnePlus style update)
     uiState.editingFolder?.let { folder ->
-        com.zenith.launcher.ui.home.FolderEditorDialog(
-            title = "Edit \"${folder.name}\"",
+        com.zenith.launcher.ui.home.FolderSetupWizard(
+            title = "Customize \"${folder.name}\"",
             initialName = folder.name,
-            initialSelectedKeys = folder.apps.map { it.componentKey }.toSet(),
+            initialSelectedKeys = folder.apps.map { it.componentKey },
             initialOnHomePage = folder.onHomePage,
-            showHomePageToggle = true,
+            initialAppearance = folder.appearance,
+            isEditing = true,
             liquidGlassEnabled = glassEnabled,
             allVisibleApps = uiState.visibleApps,
             loadAppIcon = viewModel::loadAppIcon,
-            onSave = { name, keys, onHome ->
-                if (name != folder.name) viewModel.renameFolder(folder.id, name)
-                if (onHome != folder.onHomePage) viewModel.setFolderOnHomePage(folder.id, onHome)
-                viewModel.updateFolderApps(folder.id, keys)
+            onSave = { name, keys, onHome, appearance ->
+                viewModel.updateFolder(folder.id, name, keys, onHome, appearance)
             },
             onDismiss = viewModel::dismissEditFolderApps,
         )

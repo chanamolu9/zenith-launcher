@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -78,7 +79,7 @@ import com.zenith.launcher.model.ResolvedFolder
 import com.zenith.launcher.ui.components.AppIconView
 import com.zenith.launcher.ui.components.LiquidGlassProminence
 import com.zenith.launcher.ui.components.LiquidGlassSurface
-import com.zenith.launcher.ui.components.reactiveGlassTouch
+import com.zenith.launcher.ui.components.springPressScale
 import com.zenith.launcher.ui.components.toAndroidRect
 import com.zenith.launcher.util.SuggestedFolder
 
@@ -100,24 +101,33 @@ fun HomeGridFolderItem(
     labelFontSize: AppLabelFontSize = AppLabelFontSize.MEDIUM,
     iconSizeOverrideDp: Float? = null,
     spacerOverrideDp: Float? = null,
+    unreadCount: Int = 0,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val iconSizeDp = iconSizeOverrideDp ?: labelFontSize.gridIconSizeDp(compact).toFloat()
     val iconSize: Dp = iconSizeDp.dp
     val miniIconSize: Dp = ((iconSizeDp - 12f) / 2f).coerceAtLeast(9f).dp
-    val shape = remember { RoundedCornerShape(percent = 28) }
+    val shape = remember(folder.appearance.shape) {
+        if (folder.appearance.shape == com.zenith.launcher.model.FolderShape.CARD) {
+            RoundedCornerShape(percent = 28)
+        } else {
+            folder.appearance.shape.toZenithShape()
+        }
+    }
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.45f
+    val glassProminence = folder.appearance.glassTier.toGlassProminence()
+    val useGlass = liquidGlassEnabled && glassProminence != null
+    val folderTint = folder.appearance.tintArgb?.let { Color(it) }
+    val showBadge = folder.appearance.showUnreadBadge && unreadCount > 0
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .reactiveGlassTouch(
+            .springPressScale(
+                interactionSource = interactionSource,
                 pressedScale = 0.92f,
-                glowColor = MaterialTheme.colorScheme.primary,
-                glowAlpha = 0.22f,
             )
             .then(
                 if (enableLongClick) {
@@ -135,127 +145,185 @@ fun HomeGridFolderItem(
                     )
                 }
             )
-            .padding(horizontal = 1.dp, vertical = 1.dp),
+            .padding(horizontal = 2.dp, vertical = 2.dp),
     ) {
         val tiltState = com.zenith.launcher.ui.components.LocalGlassTiltState.current
-        LiquidGlassSurface(
-            shape = shape,
-            prominence = LiquidGlassProminence.REGULAR,
-            enabled = liquidGlassEnabled,
-            interactive = false,
-            modifier = Modifier
-                .size(iconSize)
-                .drawWithCache {
-                    val outline = shape.createOutline(size, layoutDirection, this)
-                    val domeRadius = size.maxDimension * 0.56f
-                    val domeBaseX = size.width * 0.50f
-                    val domeBaseY = size.height * 0.18f
-                    val meniscusBrush = Brush.radialGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.34f),
-                            Color.White.copy(alpha = 0.10f),
-                            Color.Transparent,
-                        ),
-                        center = Offset.Zero,
-                        radius = domeRadius,
-                    )
-                    val rimShader = android.graphics.LinearGradient(
-                        0f,
-                        0f,
-                        size.width.coerceAtLeast(1f),
-                        size.height.coerceAtLeast(1f),
-                        intArrayOf(
-                            android.graphics.Color.argb((0.78f * 255f).toInt(), 255, 255, 255),
-                            android.graphics.Color.argb((0.24f * 255f).toInt(), 255, 255, 255),
-                            android.graphics.Color.argb((0.42f * 255f).toInt(), 255, 255, 255),
-                        ),
-                        floatArrayOf(0.0f, 0.45f, 1.0f),
-                        android.graphics.Shader.TileMode.CLAMP,
-                    )
-                    val rimMatrix = android.graphics.Matrix()
-                    val rimBrush = androidx.compose.ui.graphics.ShaderBrush(rimShader)
-                    val rimStroke = Stroke(width = 1.4.dp.toPx())
-
-                    onDrawWithContent {
-                        drawContent()
-                        if (liquidGlassEnabled) {
-                            val tilt = tiltState.value
-                            drawCircle(
-                                brush = meniscusBrush,
-                                radius = domeRadius,
-                                center = Offset(
-                                    domeBaseX + tilt.x * size.width * 0.22f,
-                                    domeBaseY + tilt.y * size.height * 0.16f,
-                                ),
-                            )
-                            rimMatrix.reset()
-                            if (tilt.x != 0f || tilt.y != 0f) {
-                                rimMatrix.setRotate(
-                                    tilt.x * 32f + tilt.y * 12f,
-                                    size.width * 0.5f,
-                                    size.height * 0.5f,
+        Box(modifier = Modifier.size(iconSize)) {
+            val innerPreview: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {
+                val hasOverflow = folder.apps.size > 4
+                val preview = if (hasOverflow) folder.apps.take(3) else folder.apps.take(4)
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxSize().padding(3.5.dp),
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        preview.getOrNull(0)?.let {
+                            AppIconView(app = it, loadIcon = loadAppIcon, size = miniIconSize, glassStyle = GlassIconStyle.STANDARD)
+                        } ?: Spacer(modifier = Modifier.size(miniIconSize))
+                        preview.getOrNull(1)?.let {
+                            AppIconView(app = it, loadIcon = loadAppIcon, size = miniIconSize, glassStyle = GlassIconStyle.STANDARD)
+                        } ?: Spacer(modifier = Modifier.size(miniIconSize))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        preview.getOrNull(2)?.let {
+                            AppIconView(app = it, loadIcon = loadAppIcon, size = miniIconSize, glassStyle = GlassIconStyle.STANDARD)
+                        } ?: Spacer(modifier = Modifier.size(miniIconSize))
+                        if (hasOverflow) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(miniIconSize)
+                                    .clip(androidx.compose.foundation.shape.CircleShape)
+                                    .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.22f)),
+                            ) {
+                                Text(
+                                    text = if (folder.apps.size - 3 > 99) "+99" else "+${folder.apps.size - 3}",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 7.sp,
+                                        lineHeight = 8.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    maxLines = 1,
                                 )
                             }
-                            rimShader.setLocalMatrix(rimMatrix)
-                            drawOutline(
-                                outline = outline,
-                                brush = rimBrush,
-                                style = rimStroke,
-                            )
+                        } else {
+                            preview.getOrNull(3)?.let {
+                                AppIconView(app = it, loadIcon = loadAppIcon, size = miniIconSize, glassStyle = GlassIconStyle.STANDARD)
+                            } ?: Spacer(modifier = Modifier.size(miniIconSize))
                         }
                     }
-                },
-        ) {
-            val preview = folder.apps.take(4)
-            Column(
-                verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(3.5.dp),
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    preview.getOrNull(0)?.let {
-                        AppIconView(app = it, loadIcon = loadAppIcon, size = miniIconSize, glassStyle = glassIconStyle)
-                    } ?: Spacer(modifier = Modifier.size(miniIconSize))
-                    preview.getOrNull(1)?.let {
-                        AppIconView(app = it, loadIcon = loadAppIcon, size = miniIconSize, glassStyle = glassIconStyle)
-                    } ?: Spacer(modifier = Modifier.size(miniIconSize))
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    preview.getOrNull(2)?.let {
-                        AppIconView(app = it, loadIcon = loadAppIcon, size = miniIconSize, glassStyle = glassIconStyle)
-                    } ?: Spacer(modifier = Modifier.size(miniIconSize))
-                    preview.getOrNull(3)?.let {
-                        AppIconView(app = it, loadIcon = loadAppIcon, size = miniIconSize, glassStyle = glassIconStyle)
-                    } ?: Spacer(modifier = Modifier.size(miniIconSize))
+            }
+
+            if (useGlass) {
+                LiquidGlassSurface(
+                    shape = shape,
+                    prominence = glassProminence!!,
+                    tint = folderTint,
+                    enabled = true,
+                    interactive = false,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawWithCache {
+                            val outline = shape.createOutline(size, layoutDirection, this)
+                            val domeRadius = size.maxDimension * 0.56f
+                            val domeBaseX = size.width * 0.50f
+                            val domeBaseY = size.height * 0.18f
+                            val meniscusBrush = Brush.radialGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.34f),
+                                    Color.White.copy(alpha = 0.10f),
+                                    Color.Transparent,
+                                ),
+                                center = Offset.Zero,
+                                radius = domeRadius,
+                            )
+                            val rimShader = android.graphics.LinearGradient(
+                                0f,
+                                0f,
+                                size.width.coerceAtLeast(1f),
+                                size.height.coerceAtLeast(1f),
+                                intArrayOf(
+                                    android.graphics.Color.argb((0.78f * 255f).toInt(), 255, 255, 255),
+                                    android.graphics.Color.argb((0.24f * 255f).toInt(), 255, 255, 255),
+                                    android.graphics.Color.argb((0.42f * 255f).toInt(), 255, 255, 255),
+                                ),
+                                floatArrayOf(0.0f, 0.45f, 1.0f),
+                                android.graphics.Shader.TileMode.CLAMP,
+                            )
+                            val rimMatrix = android.graphics.Matrix()
+                            val rimBrush = androidx.compose.ui.graphics.ShaderBrush(rimShader)
+                            val rimStroke = Stroke(width = 1.4.dp.toPx())
+
+                            onDrawWithContent {
+                                drawContent()
+                                val tilt = tiltState.value
+                                drawCircle(
+                                    brush = meniscusBrush,
+                                    radius = domeRadius,
+                                    center = Offset(
+                                        domeBaseX + tilt.x * size.width * 0.22f,
+                                        domeBaseY + tilt.y * size.height * 0.16f,
+                                    ),
+                                )
+                                rimMatrix.reset()
+                                if (tilt.x != 0f || tilt.y != 0f) {
+                                    rimMatrix.setRotate(
+                                        tilt.x * 32f + tilt.y * 12f,
+                                        size.width * 0.5f,
+                                        size.height * 0.5f,
+                                    )
+                                }
+                                rimShader.setLocalMatrix(rimMatrix)
+                                drawOutline(
+                                    outline = outline,
+                                    brush = rimBrush,
+                                    style = rimStroke,
+                                )
+                            }
+                        },
+                    content = innerPreview,
+                )
+            } else {
+                val baseFill = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.78f else 0.90f)
+                val fill = if (folderTint != null) {
+                    Color(
+                        red = baseFill.red * 0.78f + folderTint.red * 0.22f,
+                        green = baseFill.green * 0.78f + folderTint.green * 0.22f,
+                        blue = baseFill.blue * 0.78f + folderTint.blue * 0.22f,
+                        alpha = baseFill.alpha,
+                    )
+                } else {
+                    baseFill
                 }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(shape)
+                        .background(fill),
+                    content = innerPreview,
+                )
+            }
+
+            if (showBadge) {
+                UnreadGlassDot(
+                    count = unreadCount,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 2.dp, y = (-1).dp),
+                )
             }
         }
 
-        Spacer(modifier = Modifier.height((spacerOverrideDp ?: labelFontSize.spacerDp).dp))
+        if (folder.appearance.showLabel) {
+            Spacer(modifier = Modifier.height((spacerOverrideDp ?: labelFontSize.spacerDp).dp))
 
-        Text(
-            text = folder.name,
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontSize = labelFontSize.gridLabelSp(compact).sp,
-                lineHeight = labelFontSize.gridLineHeightSp(compact).sp,
-                fontWeight = FontWeight.SemiBold,
-                shadow = if (isDark) {
-                    Shadow(
-                        color = Color.Black.copy(alpha = 0.65f),
-                        offset = Offset(0f, 1f),
-                        blurRadius = 2.5f,
-                    )
-                } else {
-                    null
-                },
-            ),
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.98f),
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth(),
-        )
+            Text(
+                text = folder.name,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = labelFontSize.gridLabelSp(compact).sp,
+                    lineHeight = labelFontSize.gridLineHeightSp(compact).sp,
+                    fontWeight = FontWeight.SemiBold,
+                    shadow = if (isDark) {
+                        Shadow(
+                            color = Color.Black.copy(alpha = 0.65f),
+                            offset = Offset(0f, 1f),
+                            blurRadius = 2.5f,
+                        )
+                    } else {
+                        null
+                    },
+                ),
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.98f),
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 
@@ -295,7 +363,7 @@ fun LiquidGlassFolderOverlay(
             .padding(horizontal = 24.dp),
     ) {
         LiquidGlassSurface(
-            shape = RoundedCornerShape(30.dp),
+            shape = com.zenith.launcher.ui.theme.ZenithShapes.Dialog,
             prominence = LiquidGlassProminence.PROMINENT,
             enabled = liquidGlassEnabled,
             modifier = Modifier
@@ -402,12 +470,7 @@ fun LiquidGlassFolderOverlay(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .onGloballyPositioned { latestCoords[0] = it }
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .reactiveGlassTouch(
-                                        pressedScale = 0.92f,
-                                        glowColor = MaterialTheme.colorScheme.primary,
-                                        glowAlpha = 0.24f,
-                                    )
+                                    .clip(com.zenith.launcher.ui.theme.ZenithShapes.CardCompact)
                                     .combinedClickable(
                                         interactionSource = interactionSource,
                                         indication = null,
@@ -423,7 +486,7 @@ fun LiquidGlassFolderOverlay(
                                     app = app,
                                     loadIcon = loadAppIcon,
                                     size = labelFontSize.gridIconSizeDp(compact = false).dp,
-                                    glassStyle = if (liquidGlassEnabled) glassIconStyle else GlassIconStyle.STANDARD,
+                                    glassStyle = GlassIconStyle.STANDARD,
                                 )
                                 Spacer(modifier = Modifier.height(5.dp))
                                 Text(

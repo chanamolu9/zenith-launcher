@@ -24,9 +24,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.zenith.launcher.ui.theme.ZenithShapes
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -84,9 +90,13 @@ fun ConversationAssistantDialog(
     var result by remember { mutableStateOf<AssistantResult?>(null) }
     var copiedNotice by remember { mutableStateOf<String?>(null) }
 
-    // Debounced live analysis so typing feels instant without firing on every keystroke
+    // Debounced live analysis — never fire unsolicited generic replies when both fields are blank
     LaunchedEffect(contextInput, draftText, selectedTone, regenerateTick) {
-        delay(450L)
+        if (contextInput.isBlank() && draftText.isBlank() && regenerateTick == 0) {
+            result = null
+            return@LaunchedEffect
+        }
+        delay(350L)
         val parsedContext = contextInput
             .lines()
             .map { it.trim() }
@@ -156,6 +166,40 @@ fun ConversationAssistantDialog(
                 singleLine = false,
             )
 
+            // Quick 1-tap clipboard & clear chips
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                MiniAssistantChip(
+                    label = "Paste draft",
+                    icon = Icons.Rounded.ContentPaste,
+                    primary = false,
+                    onClick = {
+                        val pasted = readClipboardText(context)
+                        if (!pasted.isNullOrBlank()) draftText = pasted
+                    },
+                )
+                MiniAssistantChip(
+                    label = "Paste chat",
+                    icon = Icons.Rounded.ContentPaste,
+                    primary = false,
+                    onClick = {
+                        val pasted = readClipboardText(context)
+                        if (!pasted.isNullOrBlank()) contextInput = pasted
+                    },
+                )
+                if (draftText.isNotEmpty()) {
+                    MiniAssistantChip(
+                        label = "Clear",
+                        icon = Icons.Rounded.Close,
+                        primary = false,
+                        onClick = { draftText = "" },
+                    )
+                }
+            }
+
             // Tone Selector Chips
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -201,20 +245,44 @@ fun ConversationAssistantDialog(
             }
 
             result?.let { res ->
-                // Grammar Diff Card
-                if (res.originalText.isNotEmpty() && res.hasGrammarIssues) {
+                // Grammar Diff Card (or clean "All good" confirmation)
+                if (res.originalText.isNotEmpty() && !res.hasGrammarIssues) {
+                    val okColor = if (isDark) Color(0xFF6EE7B7) else Color(0xFF047857)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(ZenithShapes.CardCompact)
+                            .background(okColor.copy(alpha = 0.12f))
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = null,
+                            tint = okColor,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = "All good — phrasing looks natural",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = okColor,
+                        )
+                    }
+                } else if (res.originalText.isNotEmpty() && res.hasGrammarIssues) {
                     val addedColor = if (isDark) Color(0xFF6EE7B7) else Color(0xFF047857)
                     val removedColor = if (isDark) Color(0xFFFCA5A5) else Color(0xFFB91C1C)
                     Column(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(ZenithShapes.CardCompact)
                             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
                             .padding(12.dp),
                     ) {
                         Text(
-                            text = "GRAMMAR & SPELLING FIX",
+                            text = "NATURAL PHRASING & GRAMMAR",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
@@ -242,12 +310,16 @@ fun ConversationAssistantDialog(
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.semantics {
+                                contentDescription = "Suggested fix: ${res.grammarFixed}"
+                            },
                         )
                         SuggestionActionRow(
+                            applyLabel = "Use in draft",
                             onApply = { draftText = res.grammarFixed },
                             onCopy = {
                                 copyText(context, res.grammarFixed)
-                                copiedNotice = "Copied grammar-fixed message"
+                                copiedNotice = "Copied fixed message"
                             },
                             onShare = { shareText(context, res.grammarFixed) },
                         )
@@ -274,12 +346,12 @@ fun ConversationAssistantDialog(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(ZenithShapes.CardCompact)
                                 .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.06f))
                                 .border(
                                     1.dp,
                                     MaterialTheme.colorScheme.onBackground.copy(alpha = 0.12f),
-                                    RoundedCornerShape(16.dp),
+                                    ZenithShapes.CardCompact,
                                 )
                                 .padding(12.dp),
                         ) {
@@ -310,22 +382,23 @@ private fun SuggestionActionRow(
     onApply: () -> Unit,
     onCopy: () -> Unit,
     onShare: () -> Unit,
+    applyLabel: String = "Use in draft",
 ) {
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         MiniAssistantChip(
-            label = "Use",
-            icon = Icons.Rounded.Refresh,
-            primary = true,
-            onClick = onApply,
-        )
-        MiniAssistantChip(
             label = "Copy",
             icon = Icons.Rounded.ContentCopy,
-            primary = false,
+            primary = true,
             onClick = onCopy,
+        )
+        MiniAssistantChip(
+            label = applyLabel,
+            icon = Icons.Rounded.Refresh,
+            primary = false,
+            onClick = onApply,
         )
         MiniAssistantChip(
             label = "Share",
@@ -368,6 +441,12 @@ private fun MiniAssistantChip(
             color = if (primary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
         )
     }
+}
+
+private fun readClipboardText(context: Context): String? {
+    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return null
+    val item = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0) ?: return null
+    return item.coerceToText(context)?.toString()
 }
 
 private fun copyText(context: Context, text: String) {

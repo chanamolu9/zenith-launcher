@@ -141,6 +141,7 @@ object LauncherStateProjector {
                     name = folder.name,
                     apps = folderApps,
                     onHomePage = folder.onHomePage,
+                    appearance = folder.appearance,
                 )
             }
         }
@@ -160,19 +161,23 @@ object LauncherStateProjector {
             orderKeys = settings.homeOrderKeys,
         )
 
-        val homeCapacity = cols * settings.homeGridRows.coerceIn(4, 8)
+        val homeRows = settings.homeGridRows.coerceIn(4, 8)
         val shouldSplitHomeOverflow = settings.multiPageHomeEnabled &&
             settings.homeLayoutMode == com.zenith.launcher.model.HomeLayoutMode.GRID &&
-            orderedHomeItems.size > homeCapacity
-        val homePageItems = if (shouldSplitHomeOverflow) {
-            orderedHomeItems.take(homeCapacity)
+            orderedHomeItems.isNotEmpty()
+        val homePageItems: List<HomeGridItem>
+        val homeOverflowItems: List<HomeGridItem>
+        if (shouldSplitHomeOverflow) {
+            val packed = HomeGridPlacementEngine.packSinglePage(
+                items = orderedHomeItems,
+                columns = cols,
+                rows = homeRows,
+            )
+            homePageItems = packed.placements.map { it.item }
+            homeOverflowItems = packed.overflow
         } else {
-            orderedHomeItems
-        }
-        val homeOverflowItems = if (shouldSplitHomeOverflow) {
-            orderedHomeItems.drop(homeCapacity)
-        } else {
-            emptyList()
+            homePageItems = orderedHomeItems
+            homeOverflowItems = emptyList()
         }
 
         // Secondary pages (Pages 1..N): any overflow from Main Home + non-home folders + remaining focus-visible apps
@@ -185,9 +190,13 @@ object LauncherStateProjector {
             items = secondaryFolders + overflowApps,
             orderKeys = settings.secondaryOrderKeys,
         )
-        val itemsPerSecondaryPage = cols * settings.secondaryGridRows.coerceIn(5, 9)
+        val secondaryRows = settings.secondaryGridRows.coerceIn(5, 9)
         val secondaryPages = if (settings.multiPageHomeEnabled && allSecondaryItems.isNotEmpty()) {
-            allSecondaryItems.chunked(itemsPerSecondaryPage)
+            HomeGridPlacementEngine.paginate(
+                items = allSecondaryItems,
+                columns = cols,
+                rows = secondaryRows,
+            )
         } else {
             emptyList()
         }

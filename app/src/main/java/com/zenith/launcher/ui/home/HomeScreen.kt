@@ -130,7 +130,7 @@ fun HomeScreen(
     onDropAppIntoFolder: (AppInfo, ResolvedFolder) -> Unit,
     onDropAppOntoApp: (AppInfo, AppInfo, Boolean) -> Unit,
     onTransferItemAcrossPages: (HomeGridItem, Int, Int) -> Int,
-    onCreateFolderClick: () -> Unit,
+    onCreateFolderClick: (Boolean) -> Unit,
     onClockClick: () -> Unit,
     onDateClick: () -> Unit,
     onWeatherClick: () -> Unit,
@@ -654,7 +654,7 @@ fun HomeScreen(
                             },
                             onDraggingStateChanged = { isDraggingGridItem = it },
                             isOverlayOpen = isOverlayOpen,
-                            onCreateFolderClick = onCreateFolderClick,
+                            onCreateFolderClick = { onCreateFolderClick(false) },
                         )
                     }
                 }
@@ -1016,6 +1016,7 @@ private fun MainHomePage(
                                 glassIconStyle = effectiveIconStyle,
                                 labelFontSize = settings.appLabelFontSize,
                                 alignment = settings.homeAlignment,
+                                unreadCount = uiState.unreadCounts[item.app.packageName] ?: 0,
                                 loadAppIcon = loadAppIcon,
                                 onClick = { bounds -> onAppClick(item.app, bounds) },
                                 onLongClick = {
@@ -1028,6 +1029,8 @@ private fun MainHomePage(
                                 folder = item.folder,
                                 liquidGlassEnabled = glassEnabled,
                                 labelFontSize = settings.appLabelFontSize,
+                                unreadCount = item.folder.apps.sumOf { uiState.unreadCounts[it.packageName] ?: 0 },
+                                loadAppIcon = loadAppIcon,
                                 onClick = { onFolderClick(item.folder) },
                                 onLongClick = {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1343,9 +1346,15 @@ private fun FavoriteGlassListItem(
     onClick: (Rect?) -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
+    unreadCount: Int = 0,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     var itemBounds by remember { mutableStateOf<Rect?>(null) }
+    val rowBg = if (liquidGlassEnabled) {
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.52f)
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant
+    }
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -1356,13 +1365,8 @@ private fun FavoriteGlassListItem(
         modifier = modifier
             .fillMaxWidth()
             .onGloballyPositioned { coords -> itemBounds = coords.toAndroidRect() }
-            .liquidGlass(
-                shape = RoundedCornerShape(20.dp),
-                prominence = LiquidGlassProminence.SUBTLE,
-                enabled = liquidGlassEnabled,
-                interactive = true,
-                interactionSource = interactionSource,
-            )
+            .clip(com.zenith.launcher.ui.theme.ZenithShapes.CardCompact)
+            .background(rowBg)
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -1379,7 +1383,7 @@ private fun FavoriteGlassListItem(
                 app = app,
                 loadIcon = loadAppIcon,
                 size = 34.dp,
-                glassStyle = glassIconStyle,
+                glassStyle = GlassIconStyle.STANDARD,
             )
             Spacer(modifier = Modifier.width(14.dp))
         }
@@ -1397,6 +1401,13 @@ private fun FavoriteGlassListItem(
             overflow = TextOverflow.Ellipsis,
             modifier = if (alignment == HomeAlignment.START) Modifier.weight(1f) else Modifier,
         )
+
+        if (unreadCount > 0) {
+            UnreadGlassDot(
+                count = unreadCount,
+                modifier = Modifier.padding(end = 6.dp),
+            )
+        }
 
         if (alignment == HomeAlignment.START) {
             Icon(
@@ -1418,20 +1429,21 @@ private fun FolderGlassListItem(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
+    unreadCount: Int = 0,
+    loadAppIcon: (suspend (AppInfo) -> com.zenith.launcher.util.LoadedAppIcon?)? = null,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
+    val rowBg = if (liquidGlassEnabled) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant
+    }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
-            .liquidGlass(
-                shape = RoundedCornerShape(20.dp),
-                prominence = LiquidGlassProminence.SUBTLE,
-                tint = MaterialTheme.colorScheme.primary,
-                enabled = liquidGlassEnabled,
-                interactive = true,
-                interactionSource = interactionSource,
-            )
+            .clip(com.zenith.launcher.ui.theme.ZenithShapes.CardCompact)
+            .background(rowBg)
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -1440,12 +1452,43 @@ private fun FolderGlassListItem(
             )
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
-        Icon(
-            imageVector = Icons.Rounded.Folder,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(28.dp),
-        )
+        if (loadAppIcon != null && folder.apps.isNotEmpty()) {
+            val preview = folder.apps.take(4)
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.10f))
+                    .padding(3.dp),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        preview.getOrNull(0)?.let {
+                            AppIconView(app = it, loadIcon = loadAppIcon, size = 12.dp, glassStyle = GlassIconStyle.STANDARD)
+                        } ?: Spacer(modifier = Modifier.size(12.dp))
+                        preview.getOrNull(1)?.let {
+                            AppIconView(app = it, loadIcon = loadAppIcon, size = 12.dp, glassStyle = GlassIconStyle.STANDARD)
+                        } ?: Spacer(modifier = Modifier.size(12.dp))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        preview.getOrNull(2)?.let {
+                            AppIconView(app = it, loadIcon = loadAppIcon, size = 12.dp, glassStyle = GlassIconStyle.STANDARD)
+                        } ?: Spacer(modifier = Modifier.size(12.dp))
+                        preview.getOrNull(3)?.let {
+                            AppIconView(app = it, loadIcon = loadAppIcon, size = 12.dp, glassStyle = GlassIconStyle.STANDARD)
+                        } ?: Spacer(modifier = Modifier.size(12.dp))
+                    }
+                }
+            }
+        } else {
+            Icon(
+                imageVector = Icons.Rounded.Folder,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(28.dp),
+            )
+        }
         Spacer(modifier = Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -1463,6 +1506,12 @@ private fun FolderGlassListItem(
                 text = "${folder.apps.size} apps",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.56f),
+            )
+        }
+        if (folder.appearance.showUnreadBadge && unreadCount > 0) {
+            UnreadGlassDot(
+                count = unreadCount,
+                modifier = Modifier.padding(end = 6.dp),
             )
         }
         Icon(

@@ -166,11 +166,13 @@ fun AppDrawerScreen(
     onOpenSettings: () -> Unit,
     onOpenAppSwitcher: () -> Unit,
     onDismiss: () -> Unit,
+    onConsumeFocusSearch: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
     val focusRequester = remember { FocusRequester() }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val haptics = LocalHapticFeedback.current
     @Suppress("DEPRECATION")
@@ -226,10 +228,24 @@ fun AppDrawerScreen(
         (if (showSpotlightCard) 1 else 0) +
         (if (showRecentsStrip) 1 else 0)
 
-    LaunchedEffect(uiState.focusSearchOnDrawerOpen) {
-        if (uiState.focusSearchOnDrawerOpen) {
-            focusRequester.requestFocus()
-            keyboardController?.show()
+    LaunchedEffect(uiState.focusSearchOnDrawerOpen, uiState.activeOverlay) {
+        if (uiState.activeOverlay == com.zenith.launcher.ui.ActiveOverlay.APP_DRAWER && uiState.focusSearchOnDrawerOpen) {
+            kotlinx.coroutines.delay(16L)
+            if (uiState.activeOverlay == com.zenith.launcher.ui.ActiveOverlay.APP_DRAWER) {
+                runCatching { focusRequester.requestFocus() }
+                keyboardController?.show()
+            }
+            onConsumeFocusSearch()
+        } else if (uiState.activeOverlay != com.zenith.launcher.ui.ActiveOverlay.APP_DRAWER) {
+            focusManager.clearFocus(force = true)
+            keyboardController?.hide()
+        }
+    }
+
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            focusManager.clearFocus(force = true)
+            keyboardController?.hide()
         }
     }
 
@@ -344,7 +360,7 @@ fun AppDrawerScreen(
                             if (showNotifPill) {
                                 item(key = "notif_inbox_pill") {
                                     val unreadCount = uiState.activeNotifications.size
-                                    val badgeText = if (unreadCount > 999) "999+" else unreadCount.toString()
+                                    val badgeText = if (unreadCount > 99) "99+" else unreadCount.toString()
                                     LiquidGlassSurface(
                                         shape = com.zenith.launcher.ui.theme.ZenithShapes.Pill,
                                         prominence = LiquidGlassProminence.REGULAR,
@@ -1271,7 +1287,7 @@ private fun DrawerAppRow(
             .heightIn(min = 56.dp)
             .onGloballyPositioned { coords -> latestCoords[0] = coords }
             .springPressScale(interactionSource, pressedScale = 0.97f)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(com.zenith.launcher.ui.theme.ZenithShapes.CardCompact)
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -1339,7 +1355,7 @@ private fun DrawerAppRow(
                     .padding(horizontal = 4.dp),
             ) {
                 Text(
-                    text = if (unreadCount > 999) "999+" else unreadCount.toString(),
+                    text = if (unreadCount > 99) "99+" else unreadCount.toString(),
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontSize = 10.sp,
                         lineHeight = 12.sp,

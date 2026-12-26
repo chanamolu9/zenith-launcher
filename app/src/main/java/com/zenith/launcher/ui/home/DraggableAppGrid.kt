@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -214,7 +216,298 @@ fun DraggableHomeGrid(
             )
         }
 
-        LazyVerticalGrid(
+        val hasExpandedFolders = remember(localItems) {
+            localItems.any { it is HomeGridItem.Folder && it.folder.appearance.style.isExpanded }
+        }
+
+        if (hasExpandedFolders) {
+            val safeCols = columns.coerceIn(3, 5)
+            val safeRows = targetRows.coerceIn(2, 9)
+            val allPlacements = remember(localItems, safeCols, safeRows) {
+                com.zenith.launcher.util.HomeGridPlacementEngine.packAllRows(
+                    items = localItems,
+                    columns = safeCols,
+                    preferredRows = safeRows,
+                )
+            }
+            val totalRows = remember(allPlacements, safeRows) {
+                (allPlacements.maxOfOrNull { it.y + it.spanY } ?: safeRows).coerceAtLeast(1)
+            }
+            val visibleRowCount = totalRows.coerceAtMost(safeRows)
+            val hGapDp = 8.dp
+            val vGapDp = metrics.verticalGapDp.dp
+            val cellWidthDp = ((maxWidth - hGapDp * (safeCols - 1)) / safeCols).coerceAtLeast(48.dp)
+            val cellHeightDp = (((maxHeight - 6.dp) - vGapDp * (visibleRowCount - 1)) / visibleRowCount).coerceAtLeast(56.dp)
+            val contentHeightDp = cellHeightDp * totalRows + vGapDp * (totalRows - 1)
+            val hGapPx = with(density) { hGapDp.toPx() }
+            val vGapPx = with(density) { vGapDp.toPx() }
+            val cellWidthPx = with(density) { cellWidthDp.toPx() }
+            val cellHeightPx = with(density) { cellHeightDp.toPx() }
+            val topPadPx = with(density) { 2.dp.toPx() }
+            val scrollState = rememberScrollState()
+
+            val latestPlacements by rememberUpdatedState(allPlacements)
+            val latestCellWidthPx by rememberUpdatedState(cellWidthPx)
+            val latestCellHeightPx by rememberUpdatedState(cellHeightPx)
+            val latestHGapPx by rememberUpdatedState(hGapPx)
+            val latestVGapPx by rememberUpdatedState(vGapPx)
+            val latestTopPadPx by rememberUpdatedState(topPadPx)
+
+            fun rectFor(p: com.zenith.launcher.util.HomeGridPlacement): androidx.compose.ui.geometry.Rect {
+                val cw = latestCellWidthPx
+                val ch = latestCellHeightPx
+                val hg = latestHGapPx
+                val vg = latestVGapPx
+                val left = p.x * (cw + hg)
+                val top = latestTopPadPx + p.y * (ch + vg)
+                val w = p.spanX * cw + (p.spanX - 1) * hg
+                val h = p.spanY * ch + (p.spanY - 1) * vg
+                return androidx.compose.ui.geometry.Rect(left, top, left + w, top + h)
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(state = scrollState, enabled = draggingKey == null),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(contentHeightDp + 6.dp)
+                        .padding(top = 2.dp, bottom = 4.dp)
+                        .pointerInput(Unit) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = { startOffset ->
+                                    val hit = latestPlacements.firstOrNull { rectFor(it).contains(startOffset) }
+                                        ?: return@detectDragGesturesAfterLongPress
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    draggingKey = hit.stableKey
+                                    dragTranslation = Offset.Zero
+                                    pointerPosition = startOffset
+                                    totalDragTravel = 0f
+                                    didReorder = false
+                                    hoverCandidateKey = null
+                                    armedMergeTargetKey = null
+                                    edgeTransferDir = 0
+                                    latestOnDraggingChanged(true)
+                                },
+                                onDrag = { change, dragAmount ->
+                                    val activeKey = draggingKey ?: return@detectDragGesturesAfterLongPress
+                                    change.consume()
+                                    dragTranslation += dragAmount
+                                    pointerPosition += dragAmount
+                                    totalDragTravel += hypot(dragAmount.x, dragAmount.y)
+
+                                    val newEdgeDir = when {
+                                        totalDragTravel < dragSlopPx -> 0
+                                        latestCanPrev && pointerPosition.x <= edgeZonePx -> -1
+                                        latestCanNext && pointerPosition.x >= (gridWidthPx - edgeZonePx) -> 1
+                                        else -> 0
+                                    }
+                                    if (newEdgeDir != edgeTransferDir) {
+                                        edgeTransferDir = newEdgeDir
+                                        if (newEdgeDir != 0) {
+                                            armedMergeTargetKey = null
+                                            hoverCandidateKey = null
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
+                                    }
+                                    if (newEdgeDir != 0) return@detectDragGesturesAfterLongPress
+
+                                    val currentPlacements = latestPlacements
+                                    val draggedPlacement = currentPlacements.firstOrNull { it.stableKey == activeKey }
+                                    val targetPlacement = currentPlacements.firstOrNull {
+                                        it.stableKey != activeKey && rectFor(it).contains(pointerPosition)
+                                    }
+                                    if (draggedPlacement == null || targetPlacement == null) {
+                                        hoverCandidateKey = null
+                                        armedMergeTargetKey = null
+                                        return@detectDragGesturesAfterLongPress
+                                    }
+                                    val draggedItem = draggedPlacement.item
+                                    val targetItem = targetPlacement.item
+                                    val targetRect = rectFor(targetPlacement)
+                                    val normDx = abs(pointerPosition.x - targetRect.center.x) / targetRect.width.coerceAtLeast(1f)
+                                    val normDy = abs(pointerPosition.y - targetRect.center.y) / targetRect.height.coerceAtLeast(1f)
+
+                                    if (draggedItem is HomeGridItem.App && targetItem is HomeGridItem.Folder) {
+                                        if (normDx <= 0.36f && normDy <= 0.36f) {
+                                            if (armedMergeTargetKey != targetItem.stableKey) {
+                                                armedMergeTargetKey = targetItem.stableKey
+                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            }
+                                            return@detectDragGesturesAfterLongPress
+                                        }
+                                    }
+                                    if (draggedItem is HomeGridItem.App && targetItem is HomeGridItem.App) {
+                                        if (normDx <= 0.26f && normDy <= 0.26f) {
+                                            val now = SystemClock.uptimeMillis()
+                                            if (hoverCandidateKey != targetItem.stableKey) {
+                                                hoverCandidateKey = targetItem.stableKey
+                                                hoverEnteredAtMs = now
+                                            } else if (now - hoverEnteredAtMs >= 340L && armedMergeTargetKey != targetItem.stableKey) {
+                                                armedMergeTargetKey = targetItem.stableKey
+                                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            }
+                                            return@detectDragGesturesAfterLongPress
+                                        }
+                                    }
+
+                                    val fromIdx = localItems.indexOfFirst { it.stableKey == activeKey }
+                                    val toIdx = localItems.indexOfFirst { it.stableKey == targetItem.stableKey }
+                                    if (fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx) {
+                                        val mutable = localItems.toMutableList()
+                                        val moved = mutable.removeAt(fromIdx)
+                                        mutable.add(toIdx, moved)
+                                        localItems = mutable
+                                        didReorder = true
+                                        hoverCandidateKey = null
+                                        armedMergeTargetKey = null
+                                        val currentRect = rectFor(draggedPlacement)
+                                        dragTranslation = Offset(
+                                            x = dragTranslation.x - (targetRect.left - currentRect.left),
+                                            y = dragTranslation.y - (targetRect.top - currentRect.top),
+                                        )
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                },
+                                onDragEnd = {
+                                    val finishedKey = draggingKey
+                                    val wasTapHold = !didReorder && totalDragTravel < dragSlopPx && edgeTransferDir == 0 && armedMergeTargetKey == null
+                                    val finalItems = localItems
+                                    val shouldSaveOrder = didReorder
+                                    val finalMergeKey = armedMergeTargetKey
+                                    val finalEdgeDir = edgeTransferDir
+                                    val draggedItem = finishedKey?.let { k -> finalItems.firstOrNull { it.stableKey == k } }
+                                    val mergeTarget = finalMergeKey?.let { k -> finalItems.firstOrNull { it.stableKey == k } }
+
+                                    draggingKey = null
+                                    dragTranslation = Offset.Zero
+                                    totalDragTravel = 0f
+                                    didReorder = false
+                                    hoverCandidateKey = null
+                                    armedMergeTargetKey = null
+                                    edgeTransferDir = 0
+                                    latestOnDraggingChanged(false)
+
+                                    when {
+                                        finalEdgeDir != 0 && draggedItem != null -> latestOnTransferItemToPage(draggedItem, finalEdgeDir)
+                                        draggedItem is HomeGridItem.App && mergeTarget is HomeGridItem.Folder -> latestOnDropAppIntoFolder(draggedItem.app, mergeTarget.folder)
+                                        draggedItem is HomeGridItem.App && mergeTarget is HomeGridItem.App -> latestOnDropAppOntoApp(draggedItem.app, mergeTarget.app)
+                                        shouldSaveOrder -> latestOnOrderCommitted(finalItems.map { it.stableKey })
+                                        wasTapHold && draggedItem != null -> when (draggedItem) {
+                                            is HomeGridItem.App -> latestOnAppLongClick(draggedItem.app)
+                                            is HomeGridItem.Folder -> latestOnFolderLongClick(draggedItem.folder)
+                                        }
+                                    }
+                                },
+                                onDragCancel = {
+                                    draggingKey = null
+                                    dragTranslation = Offset.Zero
+                                    totalDragTravel = 0f
+                                    didReorder = false
+                                    hoverCandidateKey = null
+                                    armedMergeTargetKey = null
+                                    edgeTransferDir = 0
+                                    latestOnDraggingChanged(false)
+                                },
+                            )
+                        },
+                ) {
+                    allPlacements.forEach { placement ->
+                    androidx.compose.runtime.key(placement.stableKey) {
+                        val item = placement.item
+                        val isDragging = item.stableKey == draggingKey
+                        val isMergeTarget = item.stableKey == armedMergeTargetKey
+                        val itemW = cellWidthDp * placement.spanX + hGapDp * (placement.spanX - 1)
+                        val itemH = cellHeightDp * placement.spanY + vGapDp * (placement.spanY - 1)
+                        val offsetX = (cellWidthDp + hGapDp) * placement.x
+                        val offsetY = (cellHeightDp + vGapDp) * placement.y
+                        val liftScale by animateFloatAsState(
+                            targetValue = when {
+                                isDragging -> 1.06f
+                                isMergeTarget -> 1.04f
+                                else -> 1f
+                            },
+                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                            label = "spannedDragScale",
+                        )
+                        val cellModifier = Modifier
+                            .offset(x = offsetX, y = offsetY)
+                            .size(width = itemW, height = itemH)
+                            .zIndex(if (isDragging) 10f else if (isMergeTarget) 5f else 0f)
+                            .graphicsLayer {
+                                translationX = if (isDragging) dragTranslation.x else 0f
+                                translationY = if (isDragging) dragTranslation.y else 0f
+                                scaleX = liftScale
+                                scaleY = liftScale
+                                alpha = if (isDragging) 0.92f else 1f
+                            }
+                            .then(
+                                if (isMergeTarget) {
+                                    Modifier
+                                        .clip(com.zenith.launcher.ui.theme.ZenithShapes.Section)
+                                        .border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.92f), com.zenith.launcher.ui.theme.ZenithShapes.Section)
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                                } else {
+                                    Modifier
+                                },
+                            )
+
+                        when (item) {
+                            is HomeGridItem.App -> DraggableGridAppCell(
+                                app = item.app,
+                                showIcon = showIcons,
+                                glassIconStyle = glassIconStyle,
+                                compact = compact,
+                                labelFontSize = labelFontSize,
+                                iconSizeDp = metrics.iconSizeDp,
+                                spacerDp = metrics.spacerDp,
+                                unreadCount = unreadCounts[item.app.packageName] ?: 0,
+                                loadAppIcon = loadAppIcon,
+                                onClick = { bounds -> if (draggingKey == null) onAppClick(item.app, bounds) },
+                                modifier = cellModifier,
+                            )
+                            is HomeGridItem.Folder -> {
+                                val folderUnread = item.folder.apps.sumOf { unreadCounts[it.packageName] ?: 0 }
+                                if (item.folder.appearance.style.isExpanded) {
+                                    ExpandedFolderTile(
+                                        folder = item.folder,
+                                        liquidGlassEnabled = glassEnabled,
+                                        loadAppIcon = loadAppIcon,
+                                        unreadCount = folderUnread,
+                                        onOpenFolder = { if (draggingKey == null) onFolderClick(item.folder) },
+                                        onAppClick = { app, bounds -> if (draggingKey == null) onAppClick(app, bounds) },
+                                        onLongClick = { if (draggingKey == null) onFolderLongClick(item.folder) },
+                                        enableLongClick = false,
+                                        labelFontSize = labelFontSize,
+                                        modifier = cellModifier,
+                                    )
+                                } else {
+                                    HomeGridFolderItem(
+                                        folder = item.folder,
+                                        liquidGlassEnabled = glassEnabled,
+                                        glassIconStyle = glassIconStyle,
+                                        compact = compact,
+                                        labelFontSize = labelFontSize,
+                                        iconSizeOverrideDp = metrics.iconSizeDp,
+                                        spacerOverrideDp = metrics.spacerDp,
+                                        unreadCount = folderUnread,
+                                        loadAppIcon = loadAppIcon,
+                                        onClick = { if (draggingKey == null) onFolderClick(item.folder) },
+                                        onLongClick = {},
+                                        enableLongClick = false,
+                                        modifier = cellModifier,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                }
+            }
+        } else {
+            LazyVerticalGrid(
             state = gridState,
             columns = GridCells.Fixed(columns.coerceIn(3, 5)),
             userScrollEnabled = draggingKey == null,
@@ -486,33 +779,27 @@ fun DraggableHomeGrid(
                     )
                     is HomeGridItem.Folder -> {
                         val folderUnread = item.folder.apps.sumOf { unreadCounts[it.packageName] ?: 0 }
-                        Box(modifier = itemModifier) {
-                            HomeGridFolderItem(
-                                folder = item.folder,
-                                liquidGlassEnabled = glassEnabled,
-                                glassIconStyle = glassIconStyle,
-                                compact = compact,
-                                labelFontSize = labelFontSize,
-                                iconSizeOverrideDp = metrics.iconSizeDp,
-                                spacerOverrideDp = metrics.spacerDp,
-                                loadAppIcon = loadAppIcon,
-                                onClick = {
-                                    if (draggingKey == null) onFolderClick(item.folder)
-                                },
-                                onLongClick = {},
-                                enableLongClick = false,
-                            )
-                            if (folderUnread > 0) {
-                                UnreadGlassDot(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .offset(x = (-10).dp, y = 2.dp),
-                                )
-                            }
-                        }
+                        HomeGridFolderItem(
+                            folder = item.folder,
+                            liquidGlassEnabled = glassEnabled,
+                            glassIconStyle = glassIconStyle,
+                            compact = compact,
+                            labelFontSize = labelFontSize,
+                            iconSizeOverrideDp = metrics.iconSizeDp,
+                            spacerOverrideDp = metrics.spacerDp,
+                            unreadCount = folderUnread,
+                            loadAppIcon = loadAppIcon,
+                            onClick = {
+                                if (draggingKey == null) onFolderClick(item.folder)
+                            },
+                            onLongClick = {},
+                            enableLongClick = false,
+                            modifier = itemModifier,
+                        )
                     }
                 }
             }
+        }
         }
 
         // Cross-page glowing edge rails while dragging

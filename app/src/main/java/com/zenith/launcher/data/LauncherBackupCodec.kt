@@ -5,6 +5,10 @@ import com.zenith.launcher.model.AppIconShape
 import com.zenith.launcher.model.AppLabelFontSize
 import com.zenith.launcher.model.ClockStyle
 import com.zenith.launcher.model.FocusMode
+import com.zenith.launcher.model.FolderAppearance
+import com.zenith.launcher.model.FolderGlassTier
+import com.zenith.launcher.model.FolderShape
+import com.zenith.launcher.model.FolderStyle
 import com.zenith.launcher.model.GestureAction
 import com.zenith.launcher.model.GlassIconStyle
 import com.zenith.launcher.model.HomeAlignment
@@ -260,7 +264,27 @@ object LauncherBackupCodec {
             val name = (obj["name"] as? String)?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
             val onHome = (obj["onHomePage"] as? Boolean) ?: true
             val keys = (obj["appKeys"] as? List<*>)?.filterIsInstance<String>().orEmpty()
-            AppFolder(id = id, name = name, appKeys = keys, onHomePage = onHome)
+            val appearanceObj = obj["appearance"] as? Map<*, *>
+            val appearance = if (appearanceObj == null) {
+                FolderAppearance()
+            } else {
+                FolderAppearance(
+                    style = (appearanceObj["style"] as? String).enumOr(FolderStyle.COMPACT_2X2),
+                    shape = (appearanceObj["shape"] as? String).enumOr(FolderShape.CARD),
+                    glassTier = (appearanceObj["glassTier"] as? String).enumOr(FolderGlassTier.REGULAR),
+                    tintArgb = (appearanceObj["tintArgb"] as? Number)?.toInt(),
+                    showLabel = (appearanceObj["showLabel"] as? Boolean) ?: true,
+                    showUnreadBadge = (appearanceObj["showUnreadBadge"] as? Boolean) ?: true,
+                    directLaunchEnabled = (appearanceObj["directLaunchEnabled"] as? Boolean) ?: false,
+                )
+            }
+            AppFolder(
+                id = id,
+                name = name,
+                appKeys = keys,
+                onHomePage = onHome,
+                appearance = appearance,
+            )
         }
     }
 
@@ -314,7 +338,14 @@ object LauncherBackupCodec {
 
     private fun foldersJson(folders: List<AppFolder>): String =
         folders.joinToString(prefix = "[", postfix = "]", separator = ", ") { f ->
-            "{\"id\": ${q(f.id)}, \"name\": ${q(f.name)}, \"onHomePage\": ${f.onHomePage}, \"appKeys\": ${strList(f.appKeys)}}"
+            val a = f.appearance
+            val tintJson = a.tintArgb?.toString() ?: "null"
+            val appearanceJson =
+                "{\"style\": ${q(a.style.name)}, \"shape\": ${q(a.shape.name)}, " +
+                    "\"glassTier\": ${q(a.glassTier.name)}, \"tintArgb\": $tintJson, " +
+                    "\"showLabel\": ${a.showLabel}, \"showUnreadBadge\": ${a.showUnreadBadge}, " +
+                    "\"directLaunchEnabled\": ${a.directLaunchEnabled}}"
+            "{\"id\": ${q(f.id)}, \"name\": ${q(f.name)}, \"onHomePage\": ${f.onHomePage}, \"appKeys\": ${strList(f.appKeys)}, \"appearance\": $appearanceJson}"
         }
 
     private fun notesJson(notes: List<QuickNote>): String =

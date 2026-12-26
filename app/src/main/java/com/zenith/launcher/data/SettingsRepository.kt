@@ -127,6 +127,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val CUSTOM_LABELS = stringPreferencesKey("custom_labels")
         val QUICK_NOTES = stringPreferencesKey("quick_notes")
         val FOLDERS = stringPreferencesKey("folders")
+        val FOLDER_APPEARANCES = stringPreferencesKey("folder_appearances")
         val HOME_ORDER_KEYS = stringPreferencesKey("home_order_keys")
         val SECONDARY_ORDER_KEYS = stringPreferencesKey("secondary_order_keys")
     }
@@ -226,7 +227,15 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
                 hiddenKeys = SettingsCodec.decodeList(prefs[Keys.HIDDEN_KEYS]).toSet(),
                 customLabels = SettingsCodec.decodeMap(prefs[Keys.CUSTOM_LABELS]),
                 quickNotes = SettingsCodec.decodeNotes(prefs[Keys.QUICK_NOTES]),
-                folders = SettingsCodec.decodeFolders(prefs[Keys.FOLDERS]),
+                folders = run {
+                    val appearances = SettingsCodec.decodeFolderAppearances(prefs[Keys.FOLDER_APPEARANCES])
+                    SettingsCodec.decodeFolders(prefs[Keys.FOLDERS]).map { folder ->
+                        folder.copy(
+                            appearance = appearances[folder.id]
+                                ?: com.zenith.launcher.model.FolderAppearance(),
+                        )
+                    }
+                },
                 homeOrderKeys = SettingsCodec.decodeList(prefs[Keys.HOME_ORDER_KEYS]),
                 secondaryOrderKeys = SettingsCodec.decodeList(prefs[Keys.SECONDARY_ORDER_KEYS]),
             )
@@ -560,6 +569,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         name: String,
         appKeys: List<String>,
         onHomePage: Boolean = true,
+        appearance: com.zenith.launcher.model.FolderAppearance = com.zenith.launcher.model.FolderAppearance(),
     ): String? {
         val trimmed = name.trim()
         val distinctKeys = appKeys.distinct()
@@ -576,9 +586,52 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
                 appKeys = distinctKeys,
                 onHomePage = onHomePage,
             )
+            val aliveIds = existing.map { it.id }.toSet()
+            val appearances = SettingsCodec.decodeFolderAppearances(prefs[Keys.FOLDER_APPEARANCES])
+                .filterKeys { it in aliveIds }
+                .toMutableMap()
+            appearances[newId] = appearance
             prefs[Keys.FOLDERS] = SettingsCodec.encodeFolders(existing)
+            prefs[Keys.FOLDER_APPEARANCES] = SettingsCodec.encodeFolderAppearances(appearances)
         }
         return newId
+    }
+
+    /** Atomically updates folder name, apps, placement, and OnePlus-style appearance in one DataStore write. */
+    suspend fun updateFolder(
+        folderId: String,
+        name: String,
+        appKeys: List<String>,
+        onHomePage: Boolean,
+        appearance: com.zenith.launcher.model.FolderAppearance,
+    ) = editPref { prefs ->
+        val trimmed = name.trim()
+        val distinctKeys = appKeys.distinct()
+        val folders = SettingsCodec.decodeFolders(prefs[Keys.FOLDERS]).mapNotNull { folder ->
+            if (folder.id == folderId) {
+                if (distinctKeys.isEmpty()) {
+                    null
+                } else {
+                    folder.copy(
+                        name = if (trimmed.isEmpty()) folder.name else trimmed,
+                        appKeys = distinctKeys,
+                        onHomePage = onHomePage,
+                    )
+                }
+            } else {
+                val cleaned = folder.appKeys.filterNot { it in distinctKeys }
+                if (cleaned.isEmpty()) null else folder.copy(appKeys = cleaned)
+            }
+        }
+        val aliveIds = folders.map { it.id }.toSet()
+        val appearances = SettingsCodec.decodeFolderAppearances(prefs[Keys.FOLDER_APPEARANCES])
+            .filterKeys { it in aliveIds }
+            .toMutableMap()
+        if (folderId in aliveIds) {
+            appearances[folderId] = appearance
+        }
+        prefs[Keys.FOLDERS] = SettingsCodec.encodeFolders(folders)
+        prefs[Keys.FOLDER_APPEARANCES] = SettingsCodec.encodeFolderAppearances(appearances)
     }
 
     suspend fun moveAppToFolder(appKey: String, folderId: String) = editPref { prefs ->
@@ -591,6 +644,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             }
         }.filter { it.appKeys.isNotEmpty() }
         prefs[Keys.FOLDERS] = SettingsCodec.encodeFolders(folders)
+        pruneFolderAppearances(prefs, folders)
     }
 
     suspend fun removeAppFromFolders(appKey: String) = editPref { prefs ->
@@ -598,6 +652,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             .map { it.copy(appKeys = it.appKeys.filterNot { k -> k == appKey }) }
             .filter { it.appKeys.isNotEmpty() }
         prefs[Keys.FOLDERS] = SettingsCodec.encodeFolders(folders)
+        pruneFolderAppearances(prefs, folders)
     }
 
     suspend fun updateFolderApps(folderId: String, appKeys: List<String>) = editPref { prefs ->
@@ -611,6 +666,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             }
         }
         prefs[Keys.FOLDERS] = SettingsCodec.encodeFolders(folders)
+        pruneFolderAppearances(prefs, folders)
     }
 
     suspend fun renameFolder(folderId: String, newName: String) = editPref { prefs ->
@@ -632,6 +688,19 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     suspend fun deleteFolder(folderId: String) = editPref { prefs ->
         val folders = SettingsCodec.decodeFolders(prefs[Keys.FOLDERS]).filterNot { it.id == folderId }
         prefs[Keys.FOLDERS] = SettingsCodec.encodeFolders(folders)
+        pruneFolderAppearances(prefs, folders)
+    }
+
+    private fun pruneFolderAppearances(
+        prefs: androidx.datastore.preferences.core.MutablePreferences,
+        aliveFolders: List<AppFolder>,
+    ) {
+        val aliveIds = aliveFolders.map { it.id }.toSet()
+        val appearances = SettingsCodec.decodeFolderAppearances(prefs[Keys.FOLDER_APPEARANCES])
+        val pruned = appearances.filterKeys { it in aliveIds }
+        if (pruned.size != appearances.size) {
+            prefs[Keys.FOLDER_APPEARANCES] = SettingsCodec.encodeFolderAppearances(pruned)
+        }
     }
 
     suspend fun setHomeOrderKeys(orderedStableKeys: List<String>) = editPref { prefs ->
@@ -736,6 +805,9 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         prefs[Keys.CUSTOM_LABELS] = SettingsCodec.encodeMap(backup.customLabels)
         prefs[Keys.QUICK_NOTES] = SettingsCodec.encodeNotes(backup.quickNotes)
         prefs[Keys.FOLDERS] = SettingsCodec.encodeFolders(backup.folders)
+        prefs[Keys.FOLDER_APPEARANCES] = SettingsCodec.encodeFolderAppearances(
+            backup.folders.associate { it.id to it.appearance },
+        )
         prefs[Keys.HOME_ORDER_KEYS] = SettingsCodec.encodeList(backup.homeOrderKeys)
         prefs[Keys.SECONDARY_ORDER_KEYS] = SettingsCodec.encodeList(backup.secondaryOrderKeys)
     }

@@ -77,7 +77,7 @@ enum class LiquidGlassProminence {
  */
 @Composable
 fun Modifier.liquidGlass(
-    shape: Shape = RoundedCornerShape(22.dp),
+    shape: Shape = com.zenith.launcher.ui.theme.ZenithShapes.Section,
     prominence: LiquidGlassProminence = LiquidGlassProminence.REGULAR,
     tint: Color? = null,
     enabled: Boolean = true,
@@ -405,7 +405,7 @@ fun Modifier.liquidGlass(
 @Composable
 fun LiquidGlassSurface(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(22.dp),
+    shape: Shape = com.zenith.launcher.ui.theme.ZenithShapes.Section,
     prominence: LiquidGlassProminence = LiquidGlassProminence.REGULAR,
     tint: Color? = null,
     enabled: Boolean = true,

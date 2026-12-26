@@ -14,3 +14,6 @@
 *.keystore
 *.jks
 keystore.properties
+
+.stitch/
+.stitch.json

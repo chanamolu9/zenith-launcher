@@ -184,7 +184,12 @@ object AssistantPromptBuilder {
             .takeLast(maxContextMessages.coerceIn(1, 10))
 
         return buildString {
-            appendLine("You are a concise, privacy-first mobile messaging assistant.")
+            appendLine("You are editing a personal chat message, not grading the writer.")
+            appendLine("The user may write Indian English, South Asian office English, or informal texting.")
+            appendLine("Treat these as valid regional or informal English, never as ignorance. Quietly recast regional phrasing into warm, natural global English while preserving intent, warmth, names, honorifics (ji, dear, bro, sis), emojis, and appropriate exclamation.")
+            appendLine("Normalize high-frequency phrasing naturally: prepone -> move earlier; revert/revert back -> reply/get back; do the needful -> take the next step; pass out of/from college -> graduate from; good name -> name; out of station -> out of town; cousin brother/sister -> cousin; I have a doubt -> I have a question; kindly -> please; years/months/days back -> ago; today morning -> this morning; yesterday night -> last night; cope up with -> cope with; discuss about -> discuss; reply/return back -> reply/return; repeat again -> repeat; more better -> better; didn't got/went -> didn't get/go; congrats for -> congrats on; order for a coffee -> order a coffee; marry with -> marry / married to; explain me X -> explain X to me; tell to me -> tell me; reach to -> reach / reach out to; entered into a room -> entered the room; pls/plz/u/ur/r/btw/tmrw -> contextual natural English.")
+            appendLine("Birthday and wish rules: \"many many happy wishes\" -> \"Happy birthday!\"; \"many happy wishes\" -> \"Happy birthday!\"; \"many many happy returns of the day\" -> \"Happy birthday! Wishing you many more wonderful years ahead.\"; \"happy belated\" -> \"Happy belated birthday!\"; \"hbd dear\" -> \"Happy birthday, dear!\". Do not mark valid traditional \"many happy returns of the day\" as wrong — only modernize it in polishedSuggestions.")
+            appendLine("Never strip exclamation or warmth from birthday wishes or congratulations even when tone is professional.")
             appendLine("Tone directive: ${tone.directive}")
             if (clippedContext.isNotEmpty()) {
                 appendLine("Recent conversation context (oldest to newest):")
@@ -198,8 +203,8 @@ object AssistantPromptBuilder {
                 appendLine("User's current draft: \"${draftText.trim()}\"")
                 appendLine(
                     "Return strict JSON with keys: " +
-                        "\"grammarFixed\" (string fixing spelling/grammar while keeping original intent), " +
-                        "\"polishedSuggestions\" (array of 2 context-aligned rewrites matching the tone).",
+                        "\"grammarFixed\" (minimally corrected natural version keeping intent & warmth), " +
+                        "\"polishedSuggestions\" (array of exactly 2 send-ready rewrites matching the tone).",
                 )
             } else {
                 appendLine("User has not typed a draft yet.")
@@ -341,7 +346,6 @@ class MockMessageAssistantEngine : MessageAssistantEngine {
         "im" to "I'm",
         "i'm" to "I'm",
         "ive" to "I've",
-        "id" to "I'd",
         "dont" to "don't",
         "doesnt" to "doesn't",
         "cant" to "can't",
@@ -362,9 +366,7 @@ class MockMessageAssistantEngine : MessageAssistantEngine {
         "theyre" to "they're",
         "hes" to "he's",
         "shes" to "she's",
-        "lets" to "let's",
         "u" to "you",
-        "ur" to "your",
         "wat" to "what",
         "wht" to "what",
         "hav" to "have",
@@ -395,23 +397,137 @@ class MockMessageAssistantEngine : MessageAssistantEngine {
         "kinda" to "kind of",
         "lemme" to "let me",
         "gimme" to "give me",
+        "bday" to "birthday",
+        "cya" to "see you",
+        "l8r" to "later",
+        "gr8" to "great",
+        "w8" to "wait",
     )
 
-    private val phraseGrammarFixes: List<Pair<Regex, String>> = listOf(
-        Regex("\\bcould of\\b", RegexOption.IGNORE_CASE) to "could have",
-        Regex("\\bshould of\\b", RegexOption.IGNORE_CASE) to "should have",
-        Regex("\\bwould of\\b", RegexOption.IGNORE_CASE) to "would have",
-        Regex("\\bmust of\\b", RegexOption.IGNORE_CASE) to "must have",
-        Regex("\\bu r\\b", RegexOption.IGNORE_CASE) to "you are",
-        Regex("\\br u\\b", RegexOption.IGNORE_CASE) to "are you",
-        Regex("\\bhe dont\\b", RegexOption.IGNORE_CASE) to "he doesn't",
-        Regex("\\bshe dont\\b", RegexOption.IGNORE_CASE) to "she doesn't",
-        Regex("\\bit dont\\b", RegexOption.IGNORE_CASE) to "it doesn't",
-        Regex("\\bwe was\\b", RegexOption.IGNORE_CASE) to "we were",
-        Regex("\\bthey was\\b", RegexOption.IGNORE_CASE) to "they were",
-        Regex("\\byou was\\b", RegexOption.IGNORE_CASE) to "you were",
-        Regex("\\ba (apple|email|update|hour|issue|option|idea|event|office|answer)\\b", RegexOption.IGNORE_CASE) to "an $1",
-        Regex("\\b(\\w+)\\s+\\1\\b", RegexOption.IGNORE_CASE) to "$1",
+    // Words where intentional repetition should NEVER be auto-collapsed
+    private val protectedDuplicates = setOf("very", "bye", "ha", "so", "many", "no", "yes", "yeah", "well", "ok", "okay", "long", "far", "dear", "chomp", "knock")
+
+    // Stage 1: Exact whole-message birthday & wish normalizations (run BEFORE duplicate collapse)
+    private val wholeMessageWishRules: List<Pair<Regex, (MatchResult) -> String>> = listOf(
+        Regex("^\\s*many\\s+many\\s+happy\\s+wishes(?:\\s+to\\s+you)?[.!\\s]*$", RegexOption.IGNORE_CASE) to { "Happy birthday!" },
+        Regex("^\\s*many\\s+happy\\s+wishes(?:\\s+to\\s+you)?[.!\\s]*$", RegexOption.IGNORE_CASE) to { "Happy birthday!" },
+        Regex("^\\s*many\\s+many\\s+happy\\s+birthday(?:\\s+to\\s+you)?[.!\\s]*$", RegexOption.IGNORE_CASE) to { "Happy birthday!" },
+        Regex("^\\s*(?:wishing\\s+you\\s+)?many\\s+many\\s+happy\\s+returns\\s+of\\s+the\\s+day[.!\\s]*$", RegexOption.IGNORE_CASE) to {
+            "Happy birthday! Wishing you many more wonderful years ahead."
+        },
+        Regex("^\\s*happy\\s+belated[.!\\s]*$", RegexOption.IGNORE_CASE) to { "Happy belated birthday!" },
+        Regex("^\\s*belated\\s+happy\\s+birthday[.!\\s]*$", RegexOption.IGNORE_CASE) to { "Happy belated birthday!" },
+        Regex("^\\s*hbd[.!\\s]*$", RegexOption.IGNORE_CASE) to { "Happy birthday!" },
+        Regex("^\\s*hbd\\s+dear[.!\\s]*$", RegexOption.IGNORE_CASE) to { "Happy birthday, dear!" },
+        Regex("^\\s*hbd\\s+([a-zA-Z][\\p{L}'-]*)[.!\\s]*$", RegexOption.IGNORE_CASE) to { m ->
+            val name = m.groupValues[1].replaceFirstChar { it.uppercase() }
+            "Happy birthday, $name!"
+        },
+        Regex("^\\s*happy\\s+bday[.!\\s]*$", RegexOption.IGNORE_CASE) to { "Happy birthday!" },
+        Regex("^\\s*gm[.!\\s]*$", RegexOption.IGNORE_CASE) to { "Good morning!" },
+        Regex("^\\s*gn[.!\\s]*$", RegexOption.IGNORE_CASE) to { "Good night!" },
+        Regex("^\\s*tc[.!\\s]*$", RegexOption.IGNORE_CASE) to { "Take care!" },
+    )
+
+    // Stage 2: Contextual Indian-English / South Asian phrasing -> natural global English
+    private val regionalPhraseRules: List<Pair<Regex, (MatchResult) -> String>> = listOf(
+        Regex("\\bmany\\s+many\\s+happy\\s+wishes\\b", RegexOption.IGNORE_CASE) to { "happy birthday" },
+        Regex("\\bmany\\s+happy\\s+wishes\\b", RegexOption.IGNORE_CASE) to { "happy birthday" },
+        Regex("\\bmany\\s+many\\s+happy\\s+returns\\s+of\\s+the\\s+day\\b", RegexOption.IGNORE_CASE) to {
+            "Happy birthday! Wishing you many more wonderful years ahead"
+        },
+        Regex("\\bbelated\\s+happy\\s+birthday\\b", RegexOption.IGNORE_CASE) to { "happy belated birthday" },
+        Regex("\\bprepone\\s+((?:the|our|this|that|my)\\s+\\w+)\\b", RegexOption.IGNORE_CASE) to { m -> "move ${m.groupValues[1]} earlier" },
+        Regex("\\bpreponed\\b", RegexOption.IGNORE_CASE) to { "moved earlier" },
+        Regex("\\b(?:please|kindly)\\s+do\\s+the\\s+needful\\s+and\\s+revert(?:\\s+back)?\\b", RegexOption.IGNORE_CASE) to {
+            "please take the next step and reply when done"
+        },
+        Regex("\\b(?:please|kindly)\\s+do\\s+the\\s+needful\\b", RegexOption.IGNORE_CASE) to { "please take the next step" },
+        Regex("\\b(?:please|kindly)\\s+revert\\s+at\\s+the\\s+earliest\\b", RegexOption.IGNORE_CASE) to { "please reply as soon as you can" },
+        Regex("\\brevert\\s+back\\s+to\\s+(me|you|him|her|them|us)\\b", RegexOption.IGNORE_CASE) to { m -> "get back to ${m.groupValues[1]}" },
+        Regex("\\b(?:please|kindly)\\s+revert(?:\\s+back)?\\b", RegexOption.IGNORE_CASE) to { "please reply" },
+        Regex("\\bpassed\\s+out\\s+(?:from|of)\\s+(?!the\\s+heat\\b)((?:[A-Z][\\p{L}&.'-]*\\s+){0,3}(?:university|college|school|institute|academy|polytechnic)|[A-Z][\\p{L}&.'-]+(?:\\s+[A-Z][\\p{L}&.'-]+){1,3})\\b", RegexOption.IGNORE_CASE) to { m ->
+            "graduated from ${m.groupValues[1]}"
+        },
+        Regex("\\bwhat\\s+is\\s+your\\s+good\\s+name\\b", RegexOption.IGNORE_CASE) to { "what's your name" },
+        Regex("\\bwhat's\\s+your\\s+good\\s+name\\b", RegexOption.IGNORE_CASE) to { "what's your name" },
+        Regex("\\bcousin\\s+(?:brother|sister)\\b", RegexOption.IGNORE_CASE) to { "cousin" },
+        Regex("\\bout\\s+of\\s+station\\b", RegexOption.IGNORE_CASE) to { "out of town" },
+        Regex("\\bnative\\s+place\\b", RegexOption.IGNORE_CASE) to { "hometown" },
+        Regex("\\bcent\\s+percent\\b", RegexOption.IGNORE_CASE) to { "completely" },
+        Regex("\\btry\\s+my\\s+level\\s+best\\b", RegexOption.IGNORE_CASE) to { "do my best" },
+        Regex("\\bi\\s+(?:am\\s+having|have)\\s+a\\s+doubt\\b", RegexOption.IGNORE_CASE) to { "I have a question" },
+        Regex("\\bi\\s+am\\s+having\\s+((?:a|an|the|my)\\s+(?:car|bike|phone|laptop|house|flat|dog|cat|account|ticket|question|meeting|problem|idea))\\b", RegexOption.IGNORE_CASE) to { m ->
+            "I have ${m.groupValues[1]}"
+        },
+        Regex("\\b(years|months|weeks|days)\\s+back\\b", RegexOption.IGNORE_CASE) to { m -> "${m.groupValues[1]} ago" },
+        Regex("\\bsince\\s+(\\d+|two|three|four|five|six|seven|eight|nine|ten|several|many|a\\s+few)\\s+(years|months|weeks|days|hours)\\b", RegexOption.IGNORE_CASE) to { m ->
+            "for ${m.groupValues[1]} ${m.groupValues[2]}"
+        },
+        Regex("\\btoday\\s+morning\\b", RegexOption.IGNORE_CASE) to { "this morning" },
+        Regex("\\byesterday\\s+night\\b", RegexOption.IGNORE_CASE) to { "last night" },
+        Regex("\\bby\\s+today\\s+itself\\b", RegexOption.IGNORE_CASE) to { "by the end of today" },
+        Regex("\\bkindly\\s+(?=send|share|check|confirm|reply|update|let|help|call|review|forward|provide|note|find)\\b", RegexOption.IGNORE_CASE) to { "please " },
+        Regex("^\\s*kindly\\s+", RegexOption.IGNORE_CASE) to { "Please " },
+    )
+
+    // Stage 3: Objective grammar, redundancy & preposition fixes (with guards)
+    private val phraseGrammarFixes: List<Pair<Regex, (MatchResult) -> String>> = listOf(
+        Regex("\\bcould of\\b", RegexOption.IGNORE_CASE) to { "could have" },
+        Regex("\\bshould of\\b", RegexOption.IGNORE_CASE) to { "should have" },
+        Regex("\\bwould of\\b", RegexOption.IGNORE_CASE) to { "would have" },
+        Regex("\\bmust of\\b", RegexOption.IGNORE_CASE) to { "must have" },
+        Regex("\\b(where|when|what|how|why)\\s+r\\s+u\\b", RegexOption.IGNORE_CASE) to { m -> "${m.groupValues[1]} are you" },
+        Regex("\\bu r\\b", RegexOption.IGNORE_CASE) to { "you are" },
+        Regex("\\br u\\b", RegexOption.IGNORE_CASE) to { "are you" },
+        Regex("\\br (we|they)\\b", RegexOption.IGNORE_CASE) to { m -> "are ${m.groupValues[1]}" },
+        // Contextual "ur" -> "you're" before verbs/adjectives/locations vs "your" before nouns/pronouns
+        Regex("\\bur\\s+(coming|going|ready|there|here|busy|late|free|doing|right|wrong|welcome|awesome|great|sure|able|good|fine|not|still|all|the\\s+best)\\b", RegexOption.IGNORE_CASE) to { m ->
+            "you're ${m.groupValues[1]}"
+        },
+        Regex("\\bur\\s+(phone|number|name|house|home|car|bike|bag|id|message|msg|mom|dad|brother|sister|friend|turn|place|link|email|address|photo|pic|video|time|work|office|team|order|flight|ticket|room|desk|account|password|plan|trip|birthday|family)\\b", RegexOption.IGNORE_CASE) to { m ->
+            "your ${m.groupValues[1]}"
+        },
+        // Contextual "lets" -> "let's" only in imperative constructions
+        Regex("\\blets\\s+(go|do|meet|talk|check|try|see|get|make|start|plan|head|eat|grab|catch|call|chat|have|take|keep|move|work|play|watch|leave|begin|fix|finish|discuss|order|reschedule)\\b", RegexOption.IGNORE_CASE) to { m ->
+            "let's ${m.groupValues[1]}"
+        },
+        Regex("\\bhe dont\\b", RegexOption.IGNORE_CASE) to { "he doesn't" },
+        Regex("\\bshe dont\\b", RegexOption.IGNORE_CASE) to { "she doesn't" },
+        Regex("\\bit dont\\b", RegexOption.IGNORE_CASE) to { "it doesn't" },
+        Regex("\\bwe was\\b", RegexOption.IGNORE_CASE) to { "we were" },
+        Regex("\\bthey was\\b", RegexOption.IGNORE_CASE) to { "they were" },
+        Regex("\\byou was\\b", RegexOption.IGNORE_CASE) to { "you were" },
+        Regex("\\b(discuss(?:ed|ing|es)?)\\s+about\\b", RegexOption.IGNORE_CASE) to { m -> m.groupValues[1] },
+        Regex("\\b(reply(?:ied|ing|s)?|replied)\\s+back\\b", RegexOption.IGNORE_CASE) to { m -> m.groupValues[1] },
+        Regex("\\b(return(?:ed|ing|s)?)\\s+back\\b", RegexOption.IGNORE_CASE) to { m -> m.groupValues[1] },
+        Regex("\\b(repeat(?:ed|ing|s)?)\\s+again\\b", RegexOption.IGNORE_CASE) to { m -> m.groupValues[1] },
+        Regex("\\bcope\\s+up\\s+with\\b", RegexOption.IGNORE_CASE) to { "cope with" },
+        Regex("\\bmore\\s+better\\b", RegexOption.IGNORE_CASE) to { "better" },
+        Regex("\\bmore\\s+easier\\b", RegexOption.IGNORE_CASE) to { "easier" },
+        Regex("\\b(didn't|did\\s+not)\\s+got\\b", RegexOption.IGNORE_CASE) to { m -> "${m.groupValues[1]} get" },
+        Regex("\\b(didn't|did\\s+not)\\s+went\\b", RegexOption.IGNORE_CASE) to { m -> "${m.groupValues[1]} go" },
+        Regex("\\b(didn't|did\\s+not)\\s+came\\b", RegexOption.IGNORE_CASE) to { m -> "${m.groupValues[1]} come" },
+        Regex("\\b(didn't|did\\s+not)\\s+ate\\b", RegexOption.IGNORE_CASE) to { m -> "${m.groupValues[1]} eat" },
+        Regex("\\b(didn't|did\\s+not)\\s+took\\b", RegexOption.IGNORE_CASE) to { m -> "${m.groupValues[1]} take" },
+        Regex("\\b(didn't|did\\s+not)\\s+knew\\b", RegexOption.IGNORE_CASE) to { m -> "${m.groupValues[1]} know" },
+        Regex("\\b(didn't|did\\s+not)\\s+saw\\b", RegexOption.IGNORE_CASE) to { m -> "${m.groupValues[1]} see" },
+        Regex("\\b(didn't|did\\s+not)\\s+did\\b", RegexOption.IGNORE_CASE) to { m -> "${m.groupValues[1]} do" },
+        Regex("\\b(congrats|congratulations)\\s+for\\b", RegexOption.IGNORE_CASE) to { m -> "${m.groupValues[1]} on" },
+        Regex("\\b(order(?:ed|ing)?)\\s+for\\s+(a|an|the)\\b", RegexOption.IGNORE_CASE) to { m -> "${m.groupValues[1]} ${m.groupValues[2]}" },
+        Regex("\\bmarry\\s+with\\b", RegexOption.IGNORE_CASE) to { "marry" },
+        Regex("\\bmarried\\s+with\\s+(?!children\\b|kids\\b)(him|her|them|me|you|a\\s+\\w+|my\\s+\\w+|[A-Z][\\p{L}'-]*)\\b", RegexOption.IGNORE_CASE) to { m ->
+            "married to ${m.groupValues[1]}"
+        },
+        Regex("\\btell\\s+to\\s+me\\b", RegexOption.IGNORE_CASE) to { "tell me" },
+        Regex("\\bexplain\\s+me\\s+([^,.!?]+)", RegexOption.IGNORE_CASE) to { m -> "explain ${m.groupValues[1].trim()} to me" },
+        Regex("\\breach\\s+to\\s+(me|him|her|them|us)\\b", RegexOption.IGNORE_CASE) to { m -> "reach out to ${m.groupValues[1]}" },
+        Regex("\\breach\\s+to\\s+(the|a|an|my|your|our|their)\\b", RegexOption.IGNORE_CASE) to { m -> "reach ${m.groupValues[1]}" },
+        Regex("\\bentered\\s+into\\s+((?:the|a|an)\\s+(?:room|house|building|office|car|city|hall|store|shop|class|classroom))\\b", RegexOption.IGNORE_CASE) to { m ->
+            "entered ${m.groupValues[1]}"
+        },
+        Regex("\\bis\\s+comprised\\s+of\\b", RegexOption.IGNORE_CASE) to { "consists of" },
+        Regex("\\ba (apple|email|update|hour|issue|option|idea|event|office|answer)\\b", RegexOption.IGNORE_CASE) to { m -> "an ${m.groupValues[1]}" },
     )
 
     override suspend fun analyzeDraft(
@@ -521,11 +637,34 @@ class MockMessageAssistantEngine : MessageAssistantEngine {
         var working = input.trim().replace(Regex("\\s+"), " ")
         if (working.isEmpty()) return ""
 
-        // Apply multi-word phrase grammar fixes before word-level correction
-        phraseGrammarFixes.forEach { (pattern, replacement) ->
-            working = working.replace(pattern, replacement)
+        // Stage 1: Exact whole-message birthday/wish idioms (before duplicate collapsing)
+        for ((pattern, transform) in wholeMessageWishRules) {
+            val match = pattern.find(working)
+            if (match != null) return transform(match)
         }
 
+        // Preserve valid traditional idiom "many happy returns (of the day)" verbatim in grammarFixed
+        if (Regex("^\\s*many\\s+happy\\s+returns(?:\\s+of\\s+the\\s+day)?[.!\\s]*$", RegexOption.IGNORE_CASE).matches(working)) {
+            return working
+        }
+
+        // Stage 2: Contextual Indian-English / South Asian phrasing -> natural global English
+        regionalPhraseRules.forEach { (pattern, transform) ->
+            working = pattern.replace(working, transform)
+        }
+
+        // Stage 3: Objective grammar, redundancy & preposition fixes
+        phraseGrammarFixes.forEach { (pattern, transform) ->
+            working = pattern.replace(working, transform)
+        }
+
+        // Stage 4: Safe duplicate-word collapse (never collapses intentional emphasis like "very very")
+        working = Regex("\\b(\\w+)\\s+\\1\\b", RegexOption.IGNORE_CASE).replace(working) { match ->
+            val word = match.groupValues[1]
+            if (word.lowercase() in protectedDuplicates) match.value else word
+        }
+
+        // Stage 5: Token-level typo expansion & capitalization
         val tokens = working.split(" ")
         val corrected = tokens.mapIndexed { idx, rawToken ->
             val leadingPunct = rawToken.takeWhile { !it.isLetterOrDigit() && it != '\'' }
@@ -536,7 +675,8 @@ class MockMessageAssistantEngine : MessageAssistantEngine {
 
             val mapped = when {
                 lowerCore == "i" -> "I"
-                typoMap.containsKey(lowerCore) -> {
+                lowerCore == "u" && core == "u" -> "you" // preserve uppercase label "U"
+                lowerCore != "u" && typoMap.containsKey(lowerCore) -> {
                     val repl = typoMap.getValue(lowerCore)
                     if (core.firstOrNull()?.isUpperCase() == true) {
                         repl.replaceFirstChar { it.uppercase() }
@@ -559,13 +699,17 @@ class MockMessageAssistantEngine : MessageAssistantEngine {
         // Ensure sensible terminal punctuation for multi-word sentences
         val lastChar = corrected.last()
         return if (tokens.size >= 3 && lastChar !in setOf('.', '!', '?', '…')) {
-            val isQuestion = corrected.lowercase().let {
-                it.startsWith("can ") || it.startsWith("could ") || it.startsWith("would ") ||
-                    it.startsWith("do ") || it.startsWith("did ") || it.startsWith("are ") ||
-                    it.startsWith("is ") || it.startsWith("what ") || it.startsWith("when ") ||
-                    it.startsWith("where ") || it.startsWith("why ") || it.startsWith("how ")
+            val lower = corrected.lowercase()
+            val isQuestion = lower.startsWith("can ") || lower.startsWith("could ") || lower.startsWith("would ") ||
+                lower.startsWith("do ") || lower.startsWith("did ") || lower.startsWith("are ") ||
+                lower.startsWith("is ") || lower.startsWith("what ") || lower.startsWith("when ") ||
+                lower.startsWith("where ") || lower.startsWith("why ") || lower.startsWith("how ")
+            val isWish = lower.startsWith("happy birthday") || lower.startsWith("congrat")
+            corrected + when {
+                isQuestion -> "?"
+                isWish -> "!"
+                else -> "."
             }
-            corrected + if (isQuestion) "?" else "."
         } else {
             corrected
         }
@@ -585,6 +729,8 @@ class MockMessageAssistantEngine : MessageAssistantEngine {
 
         val primary = applyToneStyling(fixed, tone)
         val contextAware = when {
+            Regex("many\\s+happy\\s+returns", RegexOption.IGNORE_CASE).containsMatchIn(fixed) ->
+                "Happy birthday! Wishing you many more wonderful years ahead."
             (otherLower.contains("time") || otherLower.contains("meet") || otherLower.contains("call") || otherLower.contains("schedule")) &&
                 (draftLower.contains("can't") || draftLower.contains("busy") || draftLower.contains("not free") || draftLower.contains("reschedule")) ->
                 "Thanks for checking in — $lowerLead Could we find another time that works?"
@@ -618,10 +764,13 @@ class MockMessageAssistantEngine : MessageAssistantEngine {
         val clean = text.trim()
         return when (tone) {
             ReplyTone.MATCH_CHAT -> clean
-            ReplyTone.PROFESSIONAL -> clean
-                .replace(Regex("\\bHey\\b", RegexOption.IGNORE_CASE), "Hello")
-                .replace(Regex("\\bthanks\\b", RegexOption.IGNORE_CASE), "thank you")
-                .replace("!", ".")
+            ReplyTone.PROFESSIONAL -> {
+                val base = clean
+                    .replace(Regex("\\bHey\\b", RegexOption.IGNORE_CASE), "Hello")
+                    .replace(Regex("\\bthanks\\b", RegexOption.IGNORE_CASE), "thank you")
+                val isWarmWish = Regex("happy\\s+birthday|congrat", RegexOption.IGNORE_CASE).containsMatchIn(base)
+                if (isWarmWish) base else base.replace("!", ".")
+            }
             ReplyTone.FRIENDLY_CASUAL -> if (clean.endsWith(".")) {
                 clean.dropLast(1) + "!"
             } else {

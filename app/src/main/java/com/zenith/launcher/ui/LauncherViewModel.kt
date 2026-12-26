@@ -72,6 +72,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -85,6 +86,14 @@ enum class ActiveOverlay {
     SETTINGS,
     QUICK_NOTES,
 }
+
+@Immutable
+data class FolderCreationSession(
+    val seedApps: List<AppInfo> = emptyList(),
+    val suggestedName: String = "",
+    val onHomePage: Boolean = true,
+    val fromDragMerge: Boolean = false,
+)
 
 @Immutable
 data class LauncherUiState(
@@ -142,6 +151,7 @@ data class LauncherUiState(
     val editingFolder: ResolvedFolder? = null,
     val createFolderSeedApp: AppInfo? = null,
     val showCreateFolderDialog: Boolean = false,
+    val createFolderSession: FolderCreationSession? = null,
     val pendingBreathPauseApp: AppInfo? = null,
     val sharedAssistantContext: SharedAssistantContext? = null,
     val assistantSettings: AssistantSettings = AssistantSettings(),
@@ -182,7 +192,7 @@ class LauncherViewModel(
     private val openFolderId = MutableStateFlow<String?>(null)
     private val folderPickerApp = MutableStateFlow<AppInfo?>(null)
     private val editingFolderId = MutableStateFlow<String?>(null)
-    private val createFolderState = MutableStateFlow<Pair<Boolean, AppInfo?>>(false to null)
+    private val createFolderState = MutableStateFlow<FolderCreationSession?>(null)
 
     private val contactBirthdaysFlow = MutableStateFlow<List<com.zenith.launcher.util.ContactBirthday>>(emptyList())
     private val birthdayMessagingAppsFlow = MutableStateFlow<List<com.zenith.launcher.data.BirthdayMessagingApp>>(emptyList())
@@ -226,8 +236,16 @@ class LauncherViewModel(
         editingFolderId,
         createFolderState,
         showWeatherSheet,
-    ) { openId, pickerApp, editId, createState, weatherSheet ->
-        FolderDialogSnapshot(openId, pickerApp, editId, createState.first, createState.second, weatherSheet)
+    ) { openId, pickerApp, editId, createSession, weatherSheet ->
+        FolderDialogSnapshot(
+            openId,
+            pickerApp,
+            editId,
+            createSession != null,
+            createSession?.seedApps?.firstOrNull(),
+            weatherSheet,
+            createSession,
+        )
     }
 
     private val navState = combine(
@@ -257,7 +275,7 @@ class LauncherViewModel(
     ) { apps, settings, query ->
         appRepository.setActiveIconPack(settings.iconPackPackage)
         Triple(settings, query, LauncherStateProjector.project(apps, settings, query, protectedCriticalPackages()))
-    }
+    }.flowOn(Dispatchers.Default)
 
     private val birthdayPermsFlow = combine(
         hasContactsPermissionFlow,
@@ -498,6 +516,7 @@ class LauncherViewModel(
             editingFolder = resolvedEditingFolder,
             createFolderSeedApp = folderDlg.createFolderSeedApp,
             showCreateFolderDialog = folderDlg.showCreateFolderDialog,
+            createFolderSession = folderDlg.createFolderSession,
             pendingBreathPauseApp = extras.pendingBreathPauseApp,
             sharedAssistantContext = extras.sharedAssistantContext,
             assistantSettings = extras.assistantSettings,
@@ -644,9 +663,14 @@ class LauncherViewModel(
         activeOverlay.value = ActiveOverlay.APP_DRAWER
     }
 
+    fun consumeFocusSearchOnDrawerOpen() {
+        focusSearchOnDrawerOpen.value = false
+    }
+
     fun openSettings(submenuKey: String? = null) {
         selectedAppForSheet.value = null
         showWeatherSheet.value = false
+        focusSearchOnDrawerOpen.value = false
         requestedSettingsSubmenu.value = submenuKey
         activeOverlay.value = ActiveOverlay.SETTINGS
         refreshSmartCardsAndStatus()
@@ -659,12 +683,14 @@ class LauncherViewModel(
     fun openQuickNotes() {
         selectedAppForSheet.value = null
         showWeatherSheet.value = false
+        focusSearchOnDrawerOpen.value = false
         activeOverlay.value = ActiveOverlay.QUICK_NOTES
     }
 
     fun openControlCenter() {
         selectedAppForSheet.value = null
         showWeatherSheet.value = false
+        focusSearchOnDrawerOpen.value = false
         if (!ZenithAccessibilityService.expandNotifications()) {
             _effects.tryEmit(LauncherEffect.PromptAccessibilityService)
         }
@@ -673,6 +699,7 @@ class LauncherViewModel(
     fun openAppSwitcherOverlay() {
         selectedAppForSheet.value = null
         showWeatherSheet.value = false
+        focusSearchOnDrawerOpen.value = false
         openSystemRecentsFallback()
     }
 
@@ -1165,36 +1192,59 @@ class LauncherViewModel(
         folderPickerApp.value = app
     }
     fun dismissFolderPicker() { folderPickerApp.value = null }
-    fun openCreateFolderDialog(seedApp: AppInfo? = null) {
+    fun openCreateFolderDialog(seedApp: AppInfo? = null, onHomePage: Boolean = true) {
         selectedAppForSheet.value = null
         folderPickerApp.value = null
-        createFolderState.value = true to seedApp
+        val seeds = if (seedApp != null) listOf(seedApp) else emptyList()
+        val suggested = seedApp?.let { AppCategorizer.categoryForApp(it) } ?: ""
+        createFolderState.value = FolderCreationSession(
+            seedApps = seeds,
+            suggestedName = suggested,
+            onHomePage = onHomePage,
+            fromDragMerge = false,
+        )
     }
-    fun dismissCreateFolderDialog() { createFolderState.value = false to null }
+    fun dismissCreateFolderDialog() { createFolderState.value = null }
     fun openEditFolderApps(folder: ResolvedFolder) { editingFolderId.value = folder.id }
     fun dismissEditFolderApps() { editingFolderId.value = null }
 
-    fun createFolder(name: String, appKeys: List<String>, onHomePage: Boolean = true) {
-        createFolderState.value = false to null
+    fun createFolder(
+        name: String,
+        appKeys: List<String>,
+        onHomePage: Boolean = true,
+        appearance: com.zenith.launcher.model.FolderAppearance = com.zenith.launcher.model.FolderAppearance(),
+    ) {
+        createFolderState.value = null
         viewModelScope.launch {
-            settingsRepository.createFolder(name, appKeys, onHomePage)
+            settingsRepository.createFolder(name, appKeys, onHomePage, appearance)
             _effects.tryEmit(LauncherEffect.ShowMessage("Created folder \"$name\""))
+        }
+    }
+
+    fun updateFolder(
+        folderId: String,
+        name: String,
+        appKeys: List<String>,
+        onHomePage: Boolean,
+        appearance: com.zenith.launcher.model.FolderAppearance,
+    ) {
+        editingFolderId.value = null
+        viewModelScope.launch {
+            settingsRepository.updateFolder(folderId, name, appKeys, onHomePage, appearance)
+            _effects.tryEmit(LauncherEffect.ShowMessage("Updated \"$name\""))
         }
     }
 
     fun groupTwoAppsIntoFolder(draggedApp: AppInfo, targetApp: AppInfo, onHomePage: Boolean) {
         val suggestedName = AppCategorizer.suggestNameForPair(targetApp, draggedApp)
-        viewModelScope.launch {
-            val newId = settingsRepository.createFolder(
-                name = suggestedName,
-                appKeys = listOf(targetApp.componentKey, draggedApp.componentKey),
-                onHomePage = onHomePage,
-            )
-            if (newId != null) {
-                openFolderId.value = newId
-                _effects.tryEmit(LauncherEffect.ShowMessage("Grouped into \"$suggestedName\""))
-            }
-        }
+        selectedAppForSheet.value = null
+        folderPickerApp.value = null
+        createFolderState.value = FolderCreationSession(
+            seedApps = listOf(targetApp, draggedApp),
+            suggestedName = suggestedName,
+            onHomePage = onHomePage,
+            fromDragMerge = true,
+        )
     }
 
     fun moveAppToFolder(app: AppInfo, folder: ResolvedFolder) {
@@ -1966,6 +2016,7 @@ class LauncherViewModel(
         val showCreateFolderDialog: Boolean,
         val createFolderSeedApp: AppInfo?,
         val showWeatherSheet: Boolean,
+        val createFolderSession: FolderCreationSession? = null,
     )
 
     private data class NavSnapshot(
