@@ -232,4 +232,72 @@ class BirthdayEngineTest {
             BirthdayEngine.resolveWishMessage("Rashmita Chanamolu", "   "),
         )
     }
+
+    @Test
+    fun `filterUpcomingThisWeek includes only birthdays within the next 7 days`() {
+        val contacts = listOf(
+            ContactBirthday("1", "Today Friend", 12, 25, phoneNumber = "5551111", daysUntil = 0),
+            ContactBirthday("2", "Tomorrow Friend", 12, 26, phoneNumber = "5552222", daysUntil = 1),
+            ContactBirthday("3", "Next Week Boundary", 1, 1, phoneNumber = "5553333", daysUntil = 7),
+            ContactBirthday("4", "Day Eight Friend", 1, 2, phoneNumber = "5554444", daysUntil = 8),
+            ContactBirthday("5", "Far Away Friend", 12, 1, phoneNumber = "5555555", daysUntil = 341),
+        )
+        val thisWeek = BirthdayEngine.filterUpcomingThisWeek(contacts)
+        assertEquals(listOf("1", "2", "3"), thisWeek.map { it.contactId })
+    }
+
+    @Test
+    fun `shouldAutoSendForContact only sends when contact toggle is explicitly ON`() {
+        val utc = TimeZone.getTimeZone("UTC")
+        val dec25At0930 = Calendar.getInstance(utc).apply {
+            set(2026, Calendar.DECEMBER, 25, 9, 30, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val contact = ContactBirthday("c1", "Rashmita", 12, 25, phoneNumber = "+15551234567", daysUntil = 0)
+
+        // Toggle OFF -> MUST NOT send
+        assertFalse(
+            BirthdayEngine.shouldAutoSendForContact(
+                contact = contact,
+                enabledContactIds = emptySet(),
+                globalEnabled = true,
+                autoSendEnabled = true,
+                lastSentYear = 0,
+                scheduledHour = 9,
+                scheduledMinute = 0,
+                nowMillis = dec25At0930,
+                timeZone = utc,
+            ),
+        )
+
+        // Toggle ON & time reached -> MUST send
+        assertTrue(
+            BirthdayEngine.shouldAutoSendForContact(
+                contact = contact,
+                enabledContactIds = setOf("c1"),
+                globalEnabled = true,
+                autoSendEnabled = true,
+                lastSentYear = 0,
+                scheduledHour = 9,
+                scheduledMinute = 0,
+                nowMillis = dec25At0930,
+                timeZone = utc,
+            ),
+        )
+
+        // Toggle ON but scheduled time not yet reached -> MUST NOT send early
+        assertFalse(
+            BirthdayEngine.shouldAutoSendForContact(
+                contact = contact,
+                enabledContactIds = setOf("c1"),
+                globalEnabled = true,
+                autoSendEnabled = true,
+                lastSentYear = 0,
+                scheduledHour = 10,
+                scheduledMinute = 0,
+                nowMillis = dec25At0930,
+                timeZone = utc,
+            ),
+        )
+    }
 }

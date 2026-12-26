@@ -92,6 +92,7 @@ object LauncherBackupCodec {
         sb.append("  \"contactBirthdayMessages\": ").append(strMap(settings.contactBirthdayMessages)).append(",\n")
         sb.append("  \"birthdayDefaultChannel\": ").append(q(settings.birthdayDefaultChannel)).append(",\n")
         sb.append("  \"contactBirthdayChannels\": ").append(strMap(settings.contactBirthdayChannels)).append(",\n")
+        sb.append("  \"contactBirthdayAutoSendIds\": ").append(strList(settings.contactBirthdayAutoSendIds.toList())).append(",\n")
         sb.append("  \"ownerBirthdayMonth\": ").append(settings.ownerBirthdayMonth).append(",\n")
         sb.append("  \"ownerBirthdayDay\": ").append(settings.ownerBirthdayDay).append(",\n")
         sb.append("  \"ownerName\": ").append(q(settings.ownerName)).append(",\n")
@@ -215,6 +216,9 @@ object LauncherBackupCodec {
             contactBirthdayChannels = (root["contactBirthdayChannels"] as? Map<*, *>)
                 ?.mapNotNull { (k, v) -> if (k is String && v is String) k to v else null }
                 ?.toMap() ?: defaults.contactBirthdayChannels,
+            contactBirthdayAutoSendIds = (root["contactBirthdayAutoSendIds"] as? List<*>)
+                ?.filterIsInstance<String>()
+                ?.toSet() ?: defaults.contactBirthdayAutoSendIds,
             ownerBirthdayMonth = ((root["ownerBirthdayMonth"] as? Number)?.toInt() ?: defaults.ownerBirthdayMonth)
                 .coerceIn(0, 12),
             ownerBirthdayDay = ((root["ownerBirthdayDay"] as? Number)?.toInt() ?: defaults.ownerBirthdayDay)

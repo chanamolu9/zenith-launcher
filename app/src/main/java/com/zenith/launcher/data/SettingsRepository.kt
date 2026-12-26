@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.zenith.launcher.model.AppFolder
 import com.zenith.launcher.model.AppIconShape
@@ -103,6 +104,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val CONTACT_BIRTHDAY_MESSAGES = stringPreferencesKey("contact_birthday_messages")
         val BIRTHDAY_DEFAULT_CHANNEL = stringPreferencesKey("birthday_default_channel")
         val CONTACT_BIRTHDAY_CHANNELS = stringPreferencesKey("contact_birthday_channels")
+        val CONTACT_BIRTHDAY_AUTO_SEND_IDS = stringSetPreferencesKey("contact_birthday_auto_send_ids")
         val BIRTHDAY_WISH_SENT_YEARS = stringPreferencesKey("birthday_wish_sent_years")
         val OWNER_BIRTHDAY_MONTH = intPreferencesKey("owner_birthday_month")
         val OWNER_BIRTHDAY_DAY = intPreferencesKey("owner_birthday_day")
@@ -201,6 +203,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
                     ?.takeIf { it.isNotBlank() }
                     ?: com.zenith.launcher.util.BirthdayEngine.CHANNEL_SMS_AUTO,
                 contactBirthdayChannels = SettingsCodec.decodeMap(prefs[Keys.CONTACT_BIRTHDAY_CHANNELS]),
+                contactBirthdayAutoSendIds = prefs[Keys.CONTACT_BIRTHDAY_AUTO_SEND_IDS] ?: emptySet(),
                 birthdayWishSentYears = SettingsCodec.decodeIntMap(prefs[Keys.BIRTHDAY_WISH_SENT_YEARS]),
                 ownerBirthdayMonth = (prefs[Keys.OWNER_BIRTHDAY_MONTH] ?: 0).coerceIn(0, 12),
                 ownerBirthdayDay = (prefs[Keys.OWNER_BIRTHDAY_DAY] ?: 0).coerceIn(0, 31),
@@ -354,6 +357,11 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             map[contactId] = trimmed
         }
         prefs[Keys.CONTACT_BIRTHDAY_CHANNELS] = SettingsCodec.encodeMap(map)
+    }
+    suspend fun setContactBirthdayAutoSendEnabled(contactId: String, enabled: Boolean) = editPref { prefs ->
+        val updated = (prefs[Keys.CONTACT_BIRTHDAY_AUTO_SEND_IDS] ?: emptySet()).toMutableSet()
+        if (enabled) updated.add(contactId) else updated.remove(contactId)
+        prefs[Keys.CONTACT_BIRTHDAY_AUTO_SEND_IDS] = updated
     }
     suspend fun markBirthdayWishSentYear(contactId: String, year: Int) = editPref { prefs ->
         val map = SettingsCodec.decodeIntMap(prefs[Keys.BIRTHDAY_WISH_SENT_YEARS]).toMutableMap()
@@ -680,6 +688,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         prefs[Keys.CONTACT_BIRTHDAY_MESSAGES] = SettingsCodec.encodeMap(backup.contactBirthdayMessages)
         prefs[Keys.BIRTHDAY_DEFAULT_CHANNEL] = backup.birthdayDefaultChannel
         prefs[Keys.CONTACT_BIRTHDAY_CHANNELS] = SettingsCodec.encodeMap(backup.contactBirthdayChannels)
+        prefs[Keys.CONTACT_BIRTHDAY_AUTO_SEND_IDS] = backup.contactBirthdayAutoSendIds
         prefs[Keys.OWNER_BIRTHDAY_MONTH] = backup.ownerBirthdayMonth.coerceIn(0, 12)
         prefs[Keys.OWNER_BIRTHDAY_DAY] = backup.ownerBirthdayDay.coerceIn(0, 31)
         prefs[Keys.OWNER_NAME] = backup.ownerName

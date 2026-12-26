@@ -313,6 +313,7 @@ data class LauncherSettings(
     val contactBirthdayMessages: Map<String, String> = emptyMap(),
     val birthdayDefaultChannel: String = com.zenith.launcher.util.BirthdayEngine.CHANNEL_SMS_AUTO,
     val contactBirthdayChannels: Map<String, String> = emptyMap(),
+    val contactBirthdayAutoSendIds: Set<String> = emptySet(),
     val birthdayWishSentYears: Map<String, Int> = emptyMap(),
     val ownerBirthdayMonth: Int = 0,
     val ownerBirthdayDay: Int = 0,

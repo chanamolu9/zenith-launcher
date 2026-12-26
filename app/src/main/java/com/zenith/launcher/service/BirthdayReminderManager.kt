@@ -3,8 +3,6 @@ package com.zenith.launcher.service
 import android.Manifest
 import android.app.Activity
 import android.app.AlarmManager
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -12,11 +10,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.telephony.SmsManager
-import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import com.zenith.launcher.MainActivity
-import com.zenith.launcher.R
 import com.zenith.launcher.data.BirthdayRepository
 import com.zenith.launcher.data.SettingsCodec
 import com.zenith.launcher.util.BirthdayEngine
@@ -29,15 +23,15 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 
 /**
- * Coordinates automatic Birthday SMS sending and scheduled Birthday wish alarms
- * via Android AlarmManager + SmsManager.
+ * Coordinates silent, automatic Birthday SMS sending for explicitly toggled-on contacts
+ * via Android AlarmManager + SmsManager — with zero Home banners and zero status-bar notifications.
  *
  * Key guarantees:
+ * - Only sends to contacts whose per-contact toggle is explicitly ON ([KEY_ENABLED_CONTACT_IDS]).
  * - Uses multipart SMS (`divideMessage` + `sendMultipartTextMessage`) so emoji wishes never truncate.
+ * - Normalizes phone numbers and binds the default SMS SIM subscription on multi-SIM/eSIM devices.
  * - Persists a sent-year guard per contact so Zenith NEVER sends duplicate wishes in the same year.
- * - Restores both daily and per-contact custom alarms across device reboots (`BOOT_COMPLETED`).
- * - Falls back gracefully to an actionable 1-tap reminder notification if `SEND_SMS` is not granted,
- *   the contact has no phone number, or the carrier reports a send error.
+ * - Restores all enabled contact alarms across device reboots (`BOOT_COMPLETED`).
  */
 object BirthdayReminderManager {
 
@@ -48,7 +42,6 @@ object BirthdayReminderManager {
     const val EXTRA_CONTACT_NAME = "com.zenith.launcher.EXTRA_BIRTHDAY_CONTACT_NAME"
     const val EXTRA_SENT_YEAR = "com.zenith.launcher.EXTRA_BIRTHDAY_SENT_YEAR"
     const val EXTRA_AUTO_SENT = "com.zenith.launcher.EXTRA_BIRTHDAY_AUTO_SENT"
-
     const val EXTRA_FINAL_PART = "com.zenith.launcher.EXTRA_BIRTHDAY_FINAL_PART"
 
     private const val PREFS_NAME = "zenith_birthday_reminders_mirror"
@@ -60,13 +53,12 @@ object BirthdayReminderManager {
     private const val KEY_CUSTOM_MESSAGES = "custom_messages"
     private const val KEY_DEFAULT_CHANNEL = "default_channel"
     private const val KEY_CUSTOM_CHANNELS = "custom_channels"
+    private const val KEY_ENABLED_CONTACT_IDS = "enabled_contact_ids"
     private const val KEY_SENT_YEARS = "sent_years"
 
     private const val DAILY_ALARM_REQUEST_CODE = 4301
     private const val CONTACT_ALARM_BASE_CODE = 4400
     private const val SMS_SENT_BASE_CODE = 4800
-    private const val NOTIFICATION_BASE_ID = 4310
-    private const val CHANNEL_ID = "zenith_birthday_wishes"
 
     private val _smsStatusEvents = MutableSharedFlow<BirthdaySmsEvent>(extraBufferCapacity = 8)
     val smsStatusEvents: SharedFlow<BirthdaySmsEvent> = _smsStatusEvents.asSharedFlow()
@@ -103,6 +95,7 @@ object BirthdayReminderManager {
         customWishMessages: Map<String, String> = emptyMap(),
         defaultChannel: String = BirthdayEngine.CHANNEL_SMS_AUTO,
         customWishChannels: Map<String, String> = emptyMap(),
+        enabledContactIds: Set<String> = emptySet(),
         sentYearsFromSettings: Map<String, Int> = emptyMap(),
         contacts: List<ContactBirthday> = emptyList(),
     ) {
@@ -125,26 +118,32 @@ object BirthdayReminderManager {
             .putString(KEY_CUSTOM_MESSAGES, SettingsCodec.encodeMap(customWishMessages))
             .putString(KEY_DEFAULT_CHANNEL, defaultChannel.ifBlank { BirthdayEngine.CHANNEL_SMS_AUTO })
             .putString(KEY_CUSTOM_CHANNELS, SettingsCodec.encodeMap(customWishChannels))
+            .putStringSet(KEY_ENABLED_CONTACT_IDS, enabledContactIds.toSet())
             .putString(KEY_SENT_YEARS, SettingsCodec.encodeIntMap(mergedSentYears))
             .apply()
 
-        if (enabled) {
+        if (enabled && autoSendSms && enabledContactIds.isNotEmpty()) {
             scheduleDailyCheckAlarm(appCtx, safeHour, safeMinute)
             contacts.forEach { contact ->
-                val ch = contact.customWishHour
-                val cm = contact.customWishMinute
-                if (ch != null && cm != null) {
-                    scheduleContactWishAlarm(appCtx, contact, ch, cm)
+                if (contact.contactId in enabledContactIds) {
+                    val targetHour = contact.customWishHour ?: safeHour
+                    val targetMinute = contact.customWishMinute ?: safeMinute
+                    scheduleContactWishAlarm(appCtx, contact, targetHour, targetMinute)
+                } else {
+                    cancelContactWishAlarm(appCtx, contact.contactId, contact.displayName)
                 }
             }
         } else {
             cancelDailyCheckAlarm(appCtx)
+            contacts.forEach { contact ->
+                cancelContactWishAlarm(appCtx, contact.contactId, contact.displayName)
+            }
         }
     }
 
     /**
-     * Checks today's birthdays and automatically sends any due SMS wishes whose scheduled
-     * time has already arrived today (only for contacts whose selected channel is SMS Auto).
+     * Checks today's birthdays and silently sends any due SMS wishes for contacts whose
+     * per-contact auto-send toggle is ON and whose scheduled time has arrived.
      */
     fun dispatchDueAutoSendBirthdays(
         context: Context,
@@ -154,11 +153,10 @@ object BirthdayReminderManager {
         defaultHour: Int,
         defaultMinute: Int,
         customWishMessages: Map<String, String>,
-        defaultChannel: String = BirthdayEngine.CHANNEL_SMS_AUTO,
-        customWishChannels: Map<String, String> = emptyMap(),
+        enabledContactIds: Set<String> = emptySet(),
         sentYearsFromSettings: Map<String, Int>,
     ): List<ContactBirthday> {
-        if (!enabled || !autoSendSms) return emptyList()
+        if (!enabled || !autoSendSms || enabledContactIds.isEmpty()) return emptyList()
         val appCtx = context.applicationContext
         if (!hasSmsPermission(appCtx)) return emptyList()
 
@@ -167,18 +165,14 @@ object BirthdayReminderManager {
         val dispatched = mutableListOf<ContactBirthday>()
 
         contacts.forEach { contact ->
-            val effectiveChannel = (customWishChannels[contact.contactId]
-                ?: contact.preferredChannel
-                ?: defaultChannel).ifBlank { BirthdayEngine.CHANNEL_SMS_AUTO }
-            if (effectiveChannel != BirthdayEngine.CHANNEL_SMS_AUTO) return@forEach
-
             val targetHour = contact.customWishHour ?: defaultHour
             val targetMinute = contact.customWishMinute ?: defaultMinute
             val lastSent = maxOf(contact.lastSentYear, sentYears[contact.contactId] ?: 0)
-            val isDue = BirthdayEngine.shouldAutoSendNow(
-                birthdayMonth = contact.month,
-                birthdayDay = contact.day,
-                phoneNumber = contact.phoneNumber,
+            val isDue = BirthdayEngine.shouldAutoSendForContact(
+                contact = contact,
+                enabledContactIds = enabledContactIds,
+                globalEnabled = enabled,
+                autoSendEnabled = autoSendSms,
                 lastSentYear = lastSent,
                 scheduledHour = targetHour,
                 scheduledMinute = targetMinute,
@@ -206,7 +200,7 @@ object BirthdayReminderManager {
     }
 
     /**
-     * Sends a Birthday SMS directly via Android [SmsManager] (no extra window needed).
+     * Sends a Birthday SMS directly and silently via Android [SmsManager] (no UI popup, no banner).
      * Automatically normalizes formatted contact numbers, binds the default SMS SIM subscription
      * on multi-SIM/eSIM devices, handles multipart emoji messages, and only confirms Sent after
      * the carrier reports [Activity.RESULT_OK] via [ACTION_BIRTHDAY_SMS_SENT].
@@ -313,24 +307,40 @@ object BirthdayReminderManager {
         scheduleAlarmSafely(alarmManager, triggerAtMillis, pending)
     }
 
+    fun cancelContactWishAlarm(
+        context: Context,
+        contactId: String,
+        contactName: String = "",
+    ) {
+        val appCtx = context.applicationContext
+        val alarmManager = appCtx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val pending = buildContactPendingIntent(appCtx, contactId, contactName)
+        runCatching { alarmManager.cancel(pending) }
+    }
+
     internal suspend fun restoreAllSchedulesFromMirror(context: Context) {
         val appCtx = context.applicationContext
         val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (!prefs.getBoolean(KEY_ENABLED, true)) return
-        val hour = prefs.getInt(KEY_HOUR, 9)
-        val minute = prefs.getInt(KEY_MINUTE, 0)
-        scheduleDailyCheckAlarm(appCtx, hour, minute)
+        if (!prefs.getBoolean(KEY_AUTO_SEND_SMS, true)) return
+        val enabledIds = prefs.getStringSet(KEY_ENABLED_CONTACT_IDS, emptySet()).orEmpty()
+        if (enabledIds.isEmpty()) return
+
+        val defaultHour = prefs.getInt(KEY_HOUR, 9)
+        val defaultMinute = prefs.getInt(KEY_MINUTE, 0)
+        scheduleDailyCheckAlarm(appCtx, defaultHour, defaultMinute)
 
         val customTimes = SettingsCodec.decodeMap(prefs.getString(KEY_CUSTOM_TIMES, null))
-        if (customTimes.isNotEmpty()) {
-            val repo = BirthdayRepository(appCtx)
-            val contacts = repo.loadContactBirthdays(customWishTimes = customTimes)
-            contacts.forEach { contact ->
-                val ch = contact.customWishHour
-                val cm = contact.customWishMinute
-                if (ch != null && cm != null) {
-                    scheduleContactWishAlarm(appCtx, contact, ch, cm)
-                }
+        val repo = BirthdayRepository(appCtx)
+        val contacts = repo.loadContactBirthdays(customWishTimes = customTimes)
+        contacts.forEach { contact ->
+            if (contact.contactId in enabledIds) {
+                scheduleContactWishAlarm(
+                    appCtx,
+                    contact,
+                    contact.customWishHour ?: defaultHour,
+                    contact.customWishMinute ?: defaultMinute,
+                )
             }
         }
     }
@@ -338,17 +348,19 @@ object BirthdayReminderManager {
     internal suspend fun handleContactAlarmTrigger(
         context: Context,
         contactId: String,
-        fallbackName: String,
     ) {
         val appCtx = context.applicationContext
         val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (!prefs.getBoolean(KEY_ENABLED, true)) return
+        if (!prefs.getBoolean(KEY_AUTO_SEND_SMS, true)) return
 
-        val autoSend = prefs.getBoolean(KEY_AUTO_SEND_SMS, true)
+        val enabledIds = prefs.getStringSet(KEY_ENABLED_CONTACT_IDS, emptySet()).orEmpty()
+        if (contactId !in enabledIds) return
+
+        val defaultHour = prefs.getInt(KEY_HOUR, 9)
+        val defaultMinute = prefs.getInt(KEY_MINUTE, 0)
         val customTimes = SettingsCodec.decodeMap(prefs.getString(KEY_CUSTOM_TIMES, null))
         val customMessages = SettingsCodec.decodeMap(prefs.getString(KEY_CUSTOM_MESSAGES, null))
-        val defaultChannel = prefs.getString(KEY_DEFAULT_CHANNEL, BirthdayEngine.CHANNEL_SMS_AUTO)
-            ?.ifBlank { BirthdayEngine.CHANNEL_SMS_AUTO } ?: BirthdayEngine.CHANNEL_SMS_AUTO
         val customChannels = SettingsCodec.decodeMap(prefs.getString(KEY_CUSTOM_CHANNELS, null))
         val sentYears = SettingsCodec.decodeIntMap(prefs.getString(KEY_SENT_YEARS, null))
 
@@ -359,66 +371,49 @@ object BirthdayReminderManager {
             customWishChannels = customChannels,
             sentYearsByContact = sentYears,
         )
-        val contact = contacts.firstOrNull { it.contactId == contactId }
+        val contact = contacts.firstOrNull { it.contactId == contactId } ?: return
 
-        // Re-arm for next year if contact still has a custom time
-        if (contact != null && contact.customWishHour != null && contact.customWishMinute != null) {
-            scheduleContactWishAlarm(appCtx, contact, contact.customWishHour, contact.customWishMinute)
-        }
+        // Re-arm for next year while this contact remains toggled on
+        scheduleContactWishAlarm(
+            appCtx,
+            contact,
+            contact.customWishHour ?: defaultHour,
+            contact.customWishMinute ?: defaultMinute,
+        )
 
-        val effectiveChannel = (customChannels[contactId] ?: defaultChannel).ifBlank { BirthdayEngine.CHANNEL_SMS_AUTO }
         val thisYear = BirthdayEngine.currentYear()
-        if (contact != null &&
-            contact.isToday &&
-            effectiveChannel == BirthdayEngine.CHANNEL_SMS_AUTO &&
-            autoSend &&
-            hasSmsPermission(appCtx) &&
-            !contact.phoneNumber.isNullOrBlank()
-        ) {
-            if (isMarkedSentForYear(appCtx, contact.contactId, thisYear)) return
-            val message = BirthdayEngine.resolveWishMessage(contact.displayName, contact.customWishMessage)
-            val queued = sendBirthdaySmsDirectly(
-                context = appCtx,
-                contactId = contact.contactId,
-                contactName = contact.displayName,
-                phoneNumber = contact.phoneNumber,
-                message = message,
-                year = thisYear,
-                autoSent = true,
-            )
-            if (queued) return
-        }
+        if (!contact.isToday || !hasSmsPermission(appCtx) || contact.phoneNumber.isNullOrBlank()) return
+        if (isMarkedSentForYear(appCtx, contact.contactId, thisYear)) return
 
-        // Fallback / selected third-party app 1-tap reminder notification
-        if (!isMarkedSentForYear(appCtx, contactId, thisYear)) {
-            val channelLabel = if (effectiveChannel != BirthdayEngine.CHANNEL_SMS_AUTO) {
-                repo.resolveChannelLabel(effectiveChannel, emptyList())
-            } else {
-                null
-            }
-            showBirthdayWishNotification(
-                context = appCtx,
-                contactId = contactId,
-                contactName = contact?.displayName ?: fallbackName,
-                viaAppLabel = channelLabel,
-            )
-        }
+        val message = BirthdayEngine.resolveWishMessage(contact.displayName, contact.customWishMessage)
+        sendBirthdaySmsDirectly(
+            context = appCtx,
+            contactId = contact.contactId,
+            contactName = contact.displayName,
+            phoneNumber = contact.phoneNumber,
+            message = message,
+            year = thisYear,
+            autoSent = true,
+        )
     }
 
     internal suspend fun handleDailyCheckTrigger(context: Context) {
         val appCtx = context.applicationContext
         val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (!prefs.getBoolean(KEY_ENABLED, true)) return
+        if (!prefs.getBoolean(KEY_AUTO_SEND_SMS, true)) return
+
+        val enabledIds = prefs.getStringSet(KEY_ENABLED_CONTACT_IDS, emptySet()).orEmpty()
+        if (enabledIds.isEmpty()) return
 
         val defaultHour = prefs.getInt(KEY_HOUR, 9)
         val defaultMinute = prefs.getInt(KEY_MINUTE, 0)
         scheduleDailyCheckAlarm(appCtx, defaultHour, defaultMinute)
 
-        val autoSend = prefs.getBoolean(KEY_AUTO_SEND_SMS, true)
+        if (!hasSmsPermission(appCtx)) return
+
         val customTimes = SettingsCodec.decodeMap(prefs.getString(KEY_CUSTOM_TIMES, null))
         val customMessages = SettingsCodec.decodeMap(prefs.getString(KEY_CUSTOM_MESSAGES, null))
-        val defaultChannel = prefs.getString(KEY_DEFAULT_CHANNEL, BirthdayEngine.CHANNEL_SMS_AUTO)
-            ?.ifBlank { BirthdayEngine.CHANNEL_SMS_AUTO } ?: BirthdayEngine.CHANNEL_SMS_AUTO
         val customChannels = SettingsCodec.decodeMap(prefs.getString(KEY_CUSTOM_CHANNELS, null))
         val sentYears = SettingsCodec.decodeIntMap(prefs.getString(KEY_SENT_YEARS, null))
 
@@ -428,57 +423,35 @@ object BirthdayReminderManager {
             customWishMessages = customMessages,
             customWishChannels = customChannels,
             sentYearsByContact = sentYears,
-        ).filter { it.isToday }
+        ).filter { it.isToday && it.contactId in enabledIds }
 
         val thisYear = BirthdayEngine.currentYear()
         todays.forEach { contact ->
             if (isMarkedSentForYear(appCtx, contact.contactId, thisYear)) return@forEach
+            if (contact.phoneNumber.isNullOrBlank()) return@forEach
 
-            // If this contact has a custom time later today, let their dedicated alarm handle them
-            val customH = contact.customWishHour
-            val customM = contact.customWishMinute
-            if (customH != null && customM != null) {
-                val dueNow = BirthdayEngine.shouldAutoSendNow(
-                    birthdayMonth = contact.month,
-                    birthdayDay = contact.day,
-                    phoneNumber = contact.phoneNumber ?: "placeholder",
-                    lastSentYear = 0,
-                    scheduledHour = customH,
-                    scheduledMinute = customM,
-                )
-                if (!dueNow) return@forEach
-            }
+            val targetHour = contact.customWishHour ?: defaultHour
+            val targetMinute = contact.customWishMinute ?: defaultMinute
+            val dueNow = BirthdayEngine.shouldAutoSendForContact(
+                contact = contact,
+                enabledContactIds = enabledIds,
+                globalEnabled = true,
+                autoSendEnabled = true,
+                lastSentYear = 0,
+                scheduledHour = targetHour,
+                scheduledMinute = targetMinute,
+            )
+            if (!dueNow) return@forEach
 
-            val effectiveChannel = (customChannels[contact.contactId] ?: defaultChannel)
-                .ifBlank { BirthdayEngine.CHANNEL_SMS_AUTO }
-            if (effectiveChannel == BirthdayEngine.CHANNEL_SMS_AUTO &&
-                autoSend &&
-                hasSmsPermission(appCtx) &&
-                !contact.phoneNumber.isNullOrBlank()
-            ) {
-                val message = BirthdayEngine.resolveWishMessage(contact.displayName, contact.customWishMessage)
-                val queued = sendBirthdaySmsDirectly(
-                    context = appCtx,
-                    contactId = contact.contactId,
-                    contactName = contact.displayName,
-                    phoneNumber = contact.phoneNumber,
-                    message = message,
-                    year = thisYear,
-                    autoSent = true,
-                )
-                if (queued) return@forEach
-            }
-
-            val channelLabel = if (effectiveChannel != BirthdayEngine.CHANNEL_SMS_AUTO) {
-                repo.resolveChannelLabel(effectiveChannel, emptyList())
-            } else {
-                null
-            }
-            showBirthdayWishNotification(
+            val message = BirthdayEngine.resolveWishMessage(contact.displayName, contact.customWishMessage)
+            sendBirthdaySmsDirectly(
                 context = appCtx,
                 contactId = contact.contactId,
                 contactName = contact.displayName,
-                viaAppLabel = channelLabel,
+                phoneNumber = contact.phoneNumber,
+                message = message,
+                year = thisYear,
+                autoSent = true,
             )
         }
     }
@@ -504,11 +477,8 @@ object BirthdayReminderManager {
                     year = year,
                     success = true,
                     autoSent = autoSent,
-                )
+                ),
             )
-            if (autoSent) {
-                showAutoSentConfirmationNotification(appCtx, contactId, contactName)
-            }
         } else {
             val reason = describeSmsError(resultCode)
             clearSentForYear(appCtx, contactId)
@@ -520,9 +490,8 @@ object BirthdayReminderManager {
                     success = false,
                     autoSent = autoSent,
                     errorReason = reason,
-                )
+                ),
             )
-            showAutoSendFailedNotification(appCtx, contactId, contactName, reason)
         }
     }
 
@@ -682,121 +651,6 @@ object BirthdayReminderManager {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
     }
-
-    internal fun showBirthdayWishNotification(
-        context: Context,
-        contactId: String,
-        contactName: String,
-        viaAppLabel: String? = null,
-    ) {
-        val body = if (!viaAppLabel.isNullOrBlank()) {
-            "Tap to open $viaAppLabel with your pre-filled Birthday wish for $contactName."
-        } else {
-            "Tap to send your Birthday wishes now."
-        }
-        val action = if (!viaAppLabel.isNullOrBlank()) "Open $viaAppLabel" else "Send Birthday Wish"
-        postBirthdayNotification(
-            context = context,
-            contactId = contactId,
-            contactName = contactName,
-            title = "\uD83C\uDF82 Today is $contactName's Birthday!",
-            body = body,
-            actionLabel = action,
-        )
-    }
-
-    private fun showAutoSentConfirmationNotification(
-        context: Context,
-        contactId: String,
-        contactName: String,
-    ) {
-        postBirthdayNotification(
-            context = context,
-            contactId = contactId,
-            contactName = contactName,
-            title = "\uD83C\uDF82 Birthday Wish Sent to $contactName",
-            body = "Carrier confirmed delivery of your scheduled Birthday SMS.",
-            actionLabel = "View Wish",
-        )
-    }
-
-    private fun showAutoSendFailedNotification(
-        context: Context,
-        contactId: String,
-        contactName: String,
-        reason: String? = null,
-    ) {
-        val detail = if (!reason.isNullOrBlank()) " ($reason)" else ""
-        postBirthdayNotification(
-            context = context,
-            contactId = contactId,
-            contactName = contactName,
-            title = "Couldn't auto-send Birthday SMS",
-            body = "Tap to retry sending your Birthday wish to $contactName$detail.",
-            actionLabel = "Retry Now",
-        )
-    }
-
-    private fun postBirthdayNotification(
-        context: Context,
-        contactId: String,
-        contactName: String,
-        title: String,
-        body: String,
-        actionLabel: String,
-    ) {
-        ensureChannel(context)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            return
-        }
-
-        val notifId = NOTIFICATION_BASE_ID + (contactId.hashCode() and 0x03FF)
-        val openWishIntent = Intent(context, MainActivity::class.java).apply {
-            action = Intent.ACTION_MAIN
-            addCategory(Intent.CATEGORY_HOME)
-            putExtra(EXTRA_CONTACT_ID, contactId)
-            putExtra(EXTRA_CONTACT_NAME, contactName)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        }
-        val contentPending = PendingIntent.getActivity(
-            context,
-            notifId,
-            openWishIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setAutoCancel(true)
-            .setContentIntent(contentPending)
-            .addAction(0, actionLabel, contentPending)
-            .build()
-
-        runCatching {
-            NotificationManagerCompat.from(context).notify(notifId, notification)
-        }
-    }
-
-    private fun ensureChannel(context: Context) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "Birthday Wishes",
-                NotificationManager.IMPORTANCE_HIGH,
-            ).apply {
-                description = "Confirms automatic Birthday SMS wishes and reminds you at your chosen time."
-            }
-            nm.createNotificationChannel(channel)
-        }
-    }
 }
 
 class BirthdayReminderReceiver : BroadcastReceiver() {
@@ -814,15 +668,13 @@ class BirthdayReminderReceiver : BroadcastReceiver() {
             }
             BirthdayReminderManager.ACTION_BIRTHDAY_CONTACT_WISH -> {
                 val id = intent.getStringExtra(BirthdayReminderManager.EXTRA_CONTACT_ID).orEmpty()
-                val name = intent.getStringExtra(BirthdayReminderManager.EXTRA_CONTACT_NAME).orEmpty()
-                if (id.isNotEmpty() && name.isNotEmpty()) {
+                if (id.isNotEmpty()) {
                     val pendingResult = goAsync()
                     CoroutineScope(Dispatchers.IO).launch {
                         try {
                             BirthdayReminderManager.handleContactAlarmTrigger(
                                 context = context.applicationContext,
                                 contactId = id,
-                                fallbackName = name,
                             )
                         } finally {
                             pendingResult.finish()

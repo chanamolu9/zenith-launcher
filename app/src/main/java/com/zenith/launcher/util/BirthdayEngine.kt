@@ -297,5 +297,38 @@ object BirthdayEngine {
         }
     }
 
+    fun filterUpcomingThisWeek(
+        contacts: List<ContactBirthday>,
+        windowDays: Int = 7,
+    ): List<ContactBirthday> {
+        val safeWindow = windowDays.coerceAtLeast(0)
+        return contacts.filter { it.daysUntil in 0..safeWindow }
+    }
+
+    fun shouldAutoSendForContact(
+        contact: ContactBirthday,
+        enabledContactIds: Set<String>,
+        globalEnabled: Boolean,
+        autoSendEnabled: Boolean,
+        lastSentYear: Int,
+        scheduledHour: Int,
+        scheduledMinute: Int,
+        nowMillis: Long = System.currentTimeMillis(),
+        timeZone: TimeZone = TimeZone.getDefault(),
+    ): Boolean {
+        if (!globalEnabled || !autoSendEnabled) return false
+        if (contact.contactId !in enabledContactIds) return false
+        return shouldAutoSendNow(
+            birthdayMonth = contact.month,
+            birthdayDay = contact.day,
+            phoneNumber = contact.phoneNumber,
+            lastSentYear = lastSentYear,
+            scheduledHour = scheduledHour,
+            scheduledMinute = scheduledMinute,
+            nowMillis = nowMillis,
+            timeZone = timeZone,
+        )
+    }
+
     private fun isLeapYear(year: Int): Boolean = GregorianCalendar().isLeapYear(year)
 }

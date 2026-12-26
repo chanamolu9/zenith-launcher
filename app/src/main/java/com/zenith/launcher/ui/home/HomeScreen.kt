@@ -875,23 +875,11 @@ private fun MainHomePage(
             }
         }
 
-        // Contact Birthday Wishes Pill (auto-hides once all wishes for today are sent or banner dismissed)
-        val pendingBirthdays = uiState.todaysBirthdays.filter { !it.isSentInYear() }
-        if (pendingBirthdays.isNotEmpty() && !uiState.isBirthdayBannerDismissedToday) {
-            Spacer(modifier = Modifier.height(5.dp))
-            HomeBirthdayBannerPill(
-                todaysBirthdays = pendingBirthdays,
-                liquidGlassEnabled = glassEnabled,
-                onClick = onBirthdayBannerClick,
-                autoSendSms = settings.birthdayAutoSendSms,
-                hasSmsPermission = uiState.hasSmsPermission,
-                defaultWishHour = settings.birthdayWishHour,
-                defaultWishMinute = settings.birthdayWishMinute,
-                use24HourClock = settings.use24HourClock,
-                onDismissBanner = onDismissBirthdayBanner,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
-        }
+        // Birthday wishes are sent silently at each toggled contact's scheduled time — no Home banner.
+        @Suppress("UNUSED_EXPRESSION")
+        onBirthdayBannerClick
+        @Suppress("UNUSED_EXPRESSION")
+        onDismissBirthdayBanner
 
         // OTA App Update Pill (appears when a newer release is published on GitHub)
         if (availableUpdate != null) {

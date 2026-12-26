@@ -1415,59 +1415,31 @@ internal fun BirthdaysSubmenu(
 ) {
     val settings = uiState.settings
     val dark = isSettingsDark()
-    var showAllBirthdays by remember { mutableStateOf(false) }
+    val upcomingThisWeek = remember(uiState.contactBirthdays) {
+        BirthdayEngine.filterUpcomingThisWeek(uiState.contactBirthdays, windowDays = 7)
+    }
+    @Suppress("UNUSED_EXPRESSION")
+    onRequestNotificationPermission
 
     SettingsGlassCard {
         SettingsMicroHeader("Contact Birthday Wishes")
         SettingsInlineSwitchRow(
-            title = "Contact Birthday Reminders",
-            subtitle = "Highlight birthdays on Home & schedule wishes",
-            checked = settings.contactBirthdaysEnabled,
+            title = "Silent Auto-Send Birthday Wishes",
+            subtitle = if (uiState.hasSmsPermission) {
+                "Automatically sends a silent SMS at the selected time for contacts toggled on below — no banners or popups"
+            } else {
+                "Grant SMS permission below so toggled-on contacts receive silent automatic birthday SMS"
+            },
+            checked = settings.contactBirthdaysEnabled && settings.birthdayAutoSendSms,
             onCheckedChange = { enabled ->
                 viewModel.setContactBirthdaysEnabled(enabled)
+                viewModel.setBirthdayAutoSendSms(enabled)
                 if (enabled) {
                     if (!uiState.hasContactsPermission) onRequestContactsPermission()
-                    onRequestNotificationPermission()
+                    if (!uiState.hasSmsPermission) onRequestSmsPermission()
                 }
             },
         )
-        SettingsInlineSwitchRow(
-            title = "Auto-Send Birthday SMS",
-            subtitle = if (uiState.hasSmsPermission) {
-                "Automatically sends SMS when a contact's app is set to SMS (Auto)"
-            } else {
-                "Grant SMS permission below to auto-send without popups"
-            },
-            checked = settings.birthdayAutoSendSms,
-            onCheckedChange = { enabled ->
-                viewModel.setBirthdayAutoSendSms(enabled)
-                if (enabled && !uiState.hasSmsPermission) {
-                    onRequestSmsPermission()
-                }
-            },
-        )
-
-        if (uiState.birthdayMessagingApps.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(2.dp))
-            SettingsMicroHeader("Default Messaging App")
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                uiState.birthdayMessagingApps.forEach { app ->
-                    SettingsPillChip(
-                        label = app.label,
-                        selected = settings.birthdayDefaultChannel == app.id,
-                        onClick = { viewModel.setBirthdayDefaultChannel(app.id) },
-                    )
-                }
-            }
-            Text(
-                text = "You can also pick a different messaging app per contact when tapping Wish.",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
 
         if (!uiState.hasContactsPermission) {
             SettingsPillChip(
@@ -1477,15 +1449,15 @@ internal fun BirthdaysSubmenu(
                 modifier = Modifier.fillMaxWidth(),
             )
         } else {
-            if (settings.birthdayAutoSendSms && !uiState.hasSmsPermission) {
+            if (!uiState.hasSmsPermission) {
                 SettingsPillChip(
-                    label = "Grant SMS Permission for Auto-Send",
+                    label = "Grant SMS Permission for Silent Auto-Send",
                     selected = true,
                     onClick = onRequestSmsPermission,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            if (settings.birthdayAutoSendSms && uiState.hasSmsPermission && !uiState.canScheduleExactAlarms) {
+            if (uiState.hasSmsPermission && !uiState.canScheduleExactAlarms) {
                 SettingsPillChip(
                     label = "Allow Exact-Time Alarms (On-Time Send)",
                     selected = false,
@@ -1511,12 +1483,12 @@ internal fun BirthdaysSubmenu(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (settings.birthdayAutoSendSms) "Default Auto-Send Time" else "Default Wish Reminder Time",
+                        text = "Default Auto-Send Time",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = "${uiState.contactBirthdays.size} contacts with saved birthdays",
+                        text = "${upcomingThisWeek.size} upcoming this week · ${uiState.contactBirthdays.size} saved",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1530,21 +1502,37 @@ internal fun BirthdaysSubmenu(
                 )
             }
 
-            if (uiState.contactBirthdays.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(2.dp))
-                val visibleContacts = if (showAllBirthdays) uiState.contactBirthdays else uiState.contactBirthdays.take(6)
-                visibleContacts.forEach { contact ->
+            Spacer(modifier = Modifier.height(4.dp))
+            SettingsMicroHeader("Upcoming Birthdays This Week")
+            Text(
+                text = "Turn on the toggle for anyone you want to wish automatically at their selected time. Tap a contact to edit their time or message.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            if (upcomingThisWeek.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (dark) Color.White.copy(alpha = 0.04f) else Color.Black.copy(alpha = 0.03f))
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                ) {
+                    Text(
+                        text = "No contact birthdays coming up in the next 7 days.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                upcomingThisWeek.forEach { contact ->
                     val wishTime = ScheduledRebootManager.formatScheduleTime(
                         hour = contact.customWishHour ?: settings.birthdayWishHour,
                         minute = contact.customWishMinute ?: settings.birthdayWishMinute,
                         use24Hour = settings.use24HourClock,
                     )
                     val sentThisYear = contact.isSentInYear()
-                    val effectiveChannel = (contact.preferredChannel ?: settings.birthdayDefaultChannel)
-                        .ifBlank { BirthdayEngine.CHANNEL_SMS_AUTO }
-                    val channelLabel = uiState.birthdayMessagingApps
-                        .firstOrNull { it.id == effectiveChannel }?.label
-                        ?: if (effectiveChannel == BirthdayEngine.CHANNEL_SMS_AUTO) "SMS" else "App"
+                    val isAutoSendOn = contact.contactId in settings.contactBirthdayAutoSendIds
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
@@ -1552,23 +1540,24 @@ internal fun BirthdaysSubmenu(
                             .clip(RoundedCornerShape(14.dp))
                             .background(
                                 when {
-                                    contact.isToday && sentThisYear ->
+                                    sentThisYear ->
                                         if (dark) ZenithEmeraldFill.copy(alpha = 0.45f) else ZenithEmeraldBorder.copy(alpha = 0.14f)
-                                    contact.isToday ->
+                                    contact.isToday && isAutoSendOn ->
                                         if (dark) ZenithBlueFill.copy(alpha = 0.50f) else ZenithBlueBorder.copy(alpha = 0.14f)
                                     else -> if (dark) Color.White.copy(alpha = 0.05f) else Color.Black.copy(alpha = 0.04f)
                                 }
                             )
                             .clickable { viewModel.openBirthdayWishDialog(contact) }
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Cake,
                             contentDescription = null,
                             tint = when {
                                 sentThisYear -> ZenithEmeraldText
-                                contact.isToday -> ZenithAmber
-                                else -> ZenithBlueBright
+                                isAutoSendOn && contact.isToday -> ZenithAmber
+                                isAutoSendOn -> ZenithBlueBright
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
                             },
                             modifier = Modifier.size(18.dp),
                         )
@@ -1581,39 +1570,42 @@ internal fun BirthdaysSubmenu(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            val scheduleLabel = when {
-                                effectiveChannel != BirthdayEngine.CHANNEL_SMS_AUTO -> "$channelLabel at $wishTime"
-                                settings.birthdayAutoSendSms && !contact.phoneNumber.isNullOrBlank() -> "Auto-SMS at $wishTime"
-                                else -> "Wish at $wishTime"
+                            val dayText = when (contact.daysUntil) {
+                                0 -> "Today!"
+                                1 -> "Tomorrow"
+                                else -> "In ${contact.daysUntil} days"
+                            }
+                            val statusText = when {
+                                sentThisYear -> "Sent ✓"
+                                !isAutoSendOn -> "Off · won't send"
+                                contact.phoneNumber.isNullOrBlank() -> "No phone number"
+                                else -> "Auto-SMS at $wishTime"
                             }
                             Text(
-                                text = "${BirthdayEngine.formatMonthDay(contact.month, contact.day)} · ${
-                                    when (contact.daysUntil) {
-                                        0 -> "Today!"
-                                        1 -> "Tomorrow"
-                                        else -> "In ${contact.daysUntil} days"
-                                    }
-                                } · $scheduleLabel",
+                                text = "${BirthdayEngine.formatMonthDay(contact.month, contact.day)} · $dayText · $statusText",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (sentThisYear) ZenithEmeraldText else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (sentThisYear) "Sent ✓" else "Wish",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (sentThisYear) ZenithEmeraldText else ZenithBlueBright,
+                        Switch(
+                            checked = isAutoSendOn,
+                            onCheckedChange = { checked ->
+                                if (checked) {
+                                    if (!settings.contactBirthdaysEnabled) viewModel.setContactBirthdaysEnabled(true)
+                                    if (!settings.birthdayAutoSendSms) viewModel.setBirthdayAutoSendSms(true)
+                                    if (!uiState.hasSmsPermission) onRequestSmsPermission()
+                                }
+                                viewModel.setContactBirthdayAutoSendEnabled(contact.contactId, checked)
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = ZenithBlueBorder,
+                                uncheckedThumbColor = Color.White.copy(alpha = 0.9f),
+                                uncheckedTrackColor = if (dark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.16f),
+                            ),
                         )
                     }
-                }
-                if (uiState.contactBirthdays.size > 6) {
-                    SettingsPillChip(
-                        label = if (showAllBirthdays) "Show Fewer" else "Show All (${uiState.contactBirthdays.size})",
-                        selected = false,
-                        onClick = { showAllBirthdays = !showAllBirthdays },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
                 }
             }
         }

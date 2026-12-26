@@ -1,12 +1,14 @@
 {
-  "versionCode": 34,
-  "versionName": "3.0.5",
-  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v3.0.5/ZenithLauncher-v3.0.5.apk",
-  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.5",
-  "sha256": "c9224d1c21fe903e5024465df4aeba3cd1e7662e2e3cece95ff2a447dd363357",
-  "fileSizeBytes": 18707102,
-  "publishedAt": "2026-12-26T02:25:21Z",
+  "versionCode": 35,
+  "versionName": "3.0.6",
+  "apkUrl": "https://drive.google.com/uc?export=download&id=1OCFVBlPUrpIWtgzwdaDRQwpvlShbDwGw",
+  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.6",
+  "sha256": "4d5f12d2384411f0a67af8d40bfaf944069df5024b452a0817c27eebdbf6bf78",
+  "fileSizeBytes": 18690718,
+  "publishedAt": "2026-12-26T02:46:04Z",
   "changelog": [
-    "Release v3.0.5: First/Last Name & DOB onboarding, remove Birthday Celebration card, auto-clear Social Wellbeing icon, and fix in-app Reply & Grammar Assistant overlay"
+    "Birthdays & Wishes now shows only upcoming contact birthdays in this week (next 7 days) instead of all year-round birthdays",
+    "Added a per-contact ON/OFF toggle on every upcoming birthday row: toggled-ON contacts silently and automatically receive a Birthday SMS at their selected time; toggled-OFF contacts receive nothing",
+    "Removed the Home screen Birthday banner and all Birthday status-bar notifications so automatic Birthday wishes happen 100% silently in the background"
   ]
 }

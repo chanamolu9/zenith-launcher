@@ -2,6 +2,14 @@
 
 All notable changes to **Zenith Launcher** are documented in this file.
 
+## [3.0.6] - 2026-12-25
+### Changed & Fixed
+- **Upcoming Birthdays This Week Only**: **Settings → Birthdays & Wishes** now shows only contacts with birthdays coming up in the next 7 days (`Today` through `+7 days`), removing distant year-away birthdays from the list.
+- **Per-Contact Silent Auto-Send Toggle**: Every upcoming birthday row now includes a dedicated **ON / OFF switch**—turn it ON to silently and automatically send a Birthday SMS at that contact's selected time (default or custom per-contact time), or leave it OFF so no message is ever sent.
+- **100% Silent Automatic Delivery (No Banners, No Notifications)**:
+  - Removed the Home screen Birthday banner pill (`HomeBirthdayBannerPill`) and all Birthday status-bar notifications.
+  - Enabled contacts now send silently in the background via Android `SmsManager` at their scheduled time without requiring any banner tap, popup, or confirmation click (and update quietly to `Sent ✓` in Settings once the carrier confirms delivery).
+
 ## [3.0.5] - 2026-12-25
 ### Changed & Fixed
 - **Welcome Onboarding (First Name, Last Name & Date of Birth) & Surprise Birthday Privacy**:

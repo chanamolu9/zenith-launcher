@@ -987,9 +987,9 @@ private fun submenuSummary(
             "$dots · $media"
         }
         SettingsSubmenu.BIRTHDAYS -> {
-            val count = uiState.contactBirthdays.size
+            val weekCount = com.zenith.launcher.util.BirthdayEngine.filterUpcomingThisWeek(uiState.contactBirthdays).size
             if (uiState.hasContactsPermission) {
-                "$count contacts with saved birthdays"
+                "$weekCount upcoming this week"
             } else {
                 "Connect contacts to schedule wishes"
             }

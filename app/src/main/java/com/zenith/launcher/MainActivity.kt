@@ -316,6 +316,7 @@ class MainActivity : ComponentActivity() {
                 uiState.settings.contactBirthdayMessages,
                 uiState.settings.birthdayDefaultChannel,
                 uiState.settings.contactBirthdayChannels,
+                uiState.settings.contactBirthdayAutoSendIds,
                 uiState.settings.birthdayWishSentYears,
                 uiState.hasSmsPermission,
                 uiState.contactBirthdays,
@@ -330,6 +331,7 @@ class MainActivity : ComponentActivity() {
                     customWishMessages = uiState.settings.contactBirthdayMessages,
                     defaultChannel = uiState.settings.birthdayDefaultChannel,
                     customWishChannels = uiState.settings.contactBirthdayChannels,
+                    enabledContactIds = uiState.settings.contactBirthdayAutoSendIds,
                     sentYearsFromSettings = uiState.settings.birthdayWishSentYears,
                     contacts = uiState.contactBirthdays,
                 )
@@ -341,8 +343,7 @@ class MainActivity : ComponentActivity() {
                     defaultHour = uiState.settings.birthdayWishHour,
                     defaultMinute = uiState.settings.birthdayWishMinute,
                     customWishMessages = uiState.settings.contactBirthdayMessages,
-                    defaultChannel = uiState.settings.birthdayDefaultChannel,
-                    customWishChannels = uiState.settings.contactBirthdayChannels,
+                    enabledContactIds = uiState.settings.contactBirthdayAutoSendIds,
                     sentYearsFromSettings = uiState.settings.birthdayWishSentYears,
                 )
             }
@@ -737,6 +738,7 @@ private fun ZenithLauncherRoot(
     LaunchedEffect(
         uiState.settings.contactBirthdaysEnabled,
         uiState.settings.birthdayAutoSendSms,
+        uiState.settings.contactBirthdayAutoSendIds,
         uiState.hasContactsPermission,
         uiState.hasSmsPermission,
         uiState.todaysBirthdays,
@@ -745,7 +747,11 @@ private fun ZenithLauncherRoot(
             uiState.settings.birthdayAutoSendSms &&
             uiState.hasContactsPermission &&
             !uiState.hasSmsPermission &&
-            uiState.todaysBirthdays.any { !it.isSentInYear() && !it.phoneNumber.isNullOrBlank() } &&
+            uiState.todaysBirthdays.any {
+                it.contactId in uiState.settings.contactBirthdayAutoSendIds &&
+                    !it.isSentInYear() &&
+                    !it.phoneNumber.isNullOrBlank()
+            } &&
             !promptedSmsOnce
         ) {
             promptedSmsOnce = true

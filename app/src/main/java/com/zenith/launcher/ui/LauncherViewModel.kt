@@ -491,16 +491,19 @@ class LauncherViewModel(
             com.zenith.launcher.service.BirthdayReminderManager.smsStatusEvents.collect { event ->
                 if (event.success) {
                     settingsRepository.markBirthdayWishSentYear(event.contactId, event.year)
-                    val prefix = if (event.autoSent) "Auto-sent" else "Sent"
-                    _effects.tryEmit(
-                        LauncherEffect.ShowMessage("\uD83C\uDF82 $prefix Birthday SMS to ${event.contactName}!")
-                    )
+                    if (!event.autoSent) {
+                        _effects.tryEmit(
+                            LauncherEffect.ShowMessage("\uD83C\uDF82 Sent Birthday SMS to ${event.contactName}!")
+                        )
+                    }
                 } else {
                     settingsRepository.clearBirthdayWishSentYear(event.contactId)
-                    val detail = event.errorReason?.let { " ($it)" }.orEmpty()
-                    _effects.tryEmit(
-                        LauncherEffect.ShowMessage("SMS couldn't be sent to ${event.contactName}$detail")
-                    )
+                    if (!event.autoSent) {
+                        val detail = event.errorReason?.let { " ($it)" }.orEmpty()
+                        _effects.tryEmit(
+                            LauncherEffect.ShowMessage("SMS couldn't be sent to ${event.contactName}$detail")
+                        )
+                    }
                 }
             }
         }
@@ -1633,6 +1636,13 @@ class LauncherViewModel(
         com.zenith.launcher.service.BirthdayReminderManager.clearSentYearForContact(appContext, contactId)
     }
 
+    fun setContactBirthdayAutoSendEnabled(contactId: String, enabled: Boolean) = viewModelScope.launch {
+        settingsRepository.setContactBirthdayAutoSendEnabled(contactId, enabled)
+        if (!enabled) {
+            com.zenith.launcher.service.BirthdayReminderManager.cancelContactWishAlarm(appContext, contactId)
+        }
+    }
+
     fun setContactCustomWishMessage(contactId: String, message: String) = viewModelScope.launch {
         settingsRepository.setContactCustomWishMessage(contactId, message)
         _effects.tryEmit(LauncherEffect.ShowMessage("Saved Birthday message"))
@@ -1668,17 +1678,13 @@ class LauncherViewModel(
             minute = minute,
             use24Hour = uiState.value.settings.use24HourClock,
         )
-        val contact = uiState.value.contactBirthdays.firstOrNull { it.contactId == contactId }
-        val channel = (contact?.preferredChannel ?: uiState.value.settings.birthdayDefaultChannel)
-            .ifBlank { com.zenith.launcher.util.BirthdayEngine.CHANNEL_SMS_AUTO }
-        val isSmsAuto = channel == com.zenith.launcher.util.BirthdayEngine.CHANNEL_SMS_AUTO &&
-            uiState.value.settings.birthdayAutoSendSms &&
-            birthdayRepository.hasSmsPermission()
-        val msg = if (isSmsAuto) {
-            "Scheduled automatic SMS for $formatted"
+        val isAutoSendOn = contactId in uiState.value.settings.contactBirthdayAutoSendIds
+        val msg = if (isAutoSendOn && birthdayRepository.hasSmsPermission()) {
+            "Scheduled silent Birthday SMS for $formatted"
+        } else if (isAutoSendOn) {
+            "Saved time ($formatted) — grant SMS permission for silent auto-send"
         } else {
-            val label = birthdayRepository.resolveChannelLabel(channel, uiState.value.birthdayMessagingApps)
-            "Scheduled $label Birthday reminder for $formatted"
+            "Saved Birthday time ($formatted) — turn on the contact's toggle to auto-send"
         }
         _effects.tryEmit(LauncherEffect.ShowMessage(msg))
     }
