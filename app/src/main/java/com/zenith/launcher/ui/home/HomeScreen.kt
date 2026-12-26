@@ -724,8 +724,9 @@ fun HomeScreen(
         // without causing a single measure/layout pass on the dense Home app grid!
         val activeMedia = uiState.nowPlaying
         if (activeMedia != null) {
+            val anchorReady = homeColumnHeightPx > 0 && nowPlayingSlotBottomPx > 0
             val bottomOffsetDp = with(density) {
-                (homeColumnHeightPx - nowPlayingSlotBottomPx).coerceAtLeast(0).toDp()
+                if (anchorReady) (homeColumnHeightPx - nowPlayingSlotBottomPx).coerceAtLeast(0).toDp() else 0.dp
             }
             @OptIn(ExperimentalSharedTransitionApi::class)
             SharedTransitionLayout(
@@ -734,6 +735,7 @@ fun HomeScreen(
                     .graphicsLayer {
                         translationX = dragOffsetX
                         translationY = dragOffsetY
+                        alpha = if (anchorReady) 1f else 0f
                     }
                     .padding(horizontal = 18.dp, vertical = 4.dp),
             ) {

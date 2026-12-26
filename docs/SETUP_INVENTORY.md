@@ -11,18 +11,18 @@ Every feature in Zenith is classified into either the **Main Setup Walkthrough**
 | 3 | `setup_hero_notifications` | Live Notifications | Notification Listener access for dots, `999+` badges, Now Playing, and hidden/limited suppression | `Enabled ✓` when `isNotificationAccessGranted` |
 | 4 | `setup_hero_privacy` | Privacy & Gestures | Optional Accessibility Service (Play-compliant disclosure) for gestures, app lockouts, and Recents | `Enabled ✓` when `ZenithAccessibilityService.isRunning` |
 | 5 | `setup_hero_weather` | Live Weather Sky | Location permission for live animated sky backdrop & forecast | `Enabled ✓` when `weatherState.hasLocationPermission` |
-| 6 | `setup_hero_assistant` | Smart Assistants | Quick status summary for Hydration, Birthday Wishes, and Reply & Grammar Assistant | Shows live `Enabled ✓` chips for each configured feature |
+| 6 | Compose Canvas prism (`IsometricGlassFallbackArt`) | Smart Assistants | Aggregate status summary for Hydration, Birthday Wishes, and Reply & Grammar Assistant | Shows `Already Enabled` badge when any assistant is active |
 
 **Upgrade behavior:** `setupWalkthroughVersion` is separate from `onboardingCompleted`. Upgrading users keep 100% of their saved preferences, see every already-configured step marked `Enabled ✓`, and can tap `Skip` or `Done` anytime. Users can replay it from **Settings → System, Reboot & Backup → Replay Setup Walkthrough**.
 
 ## 2. Just-in-Time Feature-Enable Setup (`FeatureSetupDialog`)
 
-| Feature | Trigger | Hero Artwork | Action / Permission |
+| Feature | Status | Hero Artwork | Action / Permission |
 | --- | --- | --- | --- |
-| **Accessibility Service** | Toggle/gesture/timer needs Accessibility | `setup_hero_privacy` | Play-compliant disclosure → Android Accessibility Settings |
-| **Notification Access** | Unread dots, badges, Now Playing, or blocker needs listener | `setup_hero_notifications` | Opens Android Notification Listener Settings |
-| **Live Weather Location** | Turning on Live weather without location | `setup_hero_weather` | Requests `ACCESS_COARSE_LOCATION` |
-| **Birthday Wishes** | Enabling Contacts / SMS / Exact Alarms | `setup_hero_assistant` | Requests Contacts / SMS (with Android 13–16 Restricted guide) / Exact Alarms |
-| **Health & Hydration** | Enabling reminders | `setup_hero_time` | Requests Notification permission + opens Hydration Check-In |
-| **Reply & Grammar Assistant** | Enabling assistant | `setup_hero_assistant` | Accessibility readiness note + allow-listed apps link |
-| **Screen Time & Breath Pause** | Enabling limits or breath pause | `setup_hero_time` | Explains daily cap, notification blocking & critical-app allow-list |
+| **Accessibility Service** | Wired (`FeatureSetupDialog`) | `setup_hero_privacy` | Play-compliant disclosure → Android Accessibility Settings |
+| **Notification Access** | Walkthrough / Settings | `setup_hero_notifications` | Opens Android Notification Listener Settings |
+| **Live Weather Location** | Walkthrough / Settings | `setup_hero_weather` | Requests `ACCESS_COARSE_LOCATION` |
+| **Birthday Wishes** | Inline / Planned sheet | Canvas prism | Requests Contacts / SMS (with Android 13–16 Restricted guide) / Exact Alarms |
+| **Health & Hydration** | Inline / Planned sheet | `setup_hero_time` | Requests Notification permission + opens Hydration Check-In |
+| **Reply & Grammar Assistant** | Inline / Planned sheet | Canvas prism | Accessibility readiness note + allow-listed apps link |
+| **Screen Time & Breath Pause** | Walkthrough / Settings | `setup_hero_time` | Enables timer + breath pause and opens limits screen |

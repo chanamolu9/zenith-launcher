@@ -256,7 +256,7 @@ class LauncherViewModel(
         searchQuery,
     ) { apps, settings, query ->
         appRepository.setActiveIconPack(settings.iconPackPackage)
-        Triple(settings, query, LauncherStateProjector.project(apps, settings, query))
+        Triple(settings, query, LauncherStateProjector.project(apps, settings, query, protectedCriticalPackages()))
     }
 
     private val birthdayPermsFlow = combine(
@@ -805,7 +805,7 @@ class LauncherViewModel(
             SpotlightEngine.searchSettings(newQuery).isEmpty() &&
             SpotlightEngine.searchNotes(newQuery, state.settings.quickNotes).isEmpty()
         ) {
-            val projected = LauncherStateProjector.project(rawApps.value, state.settings, newQuery)
+            val projected = LauncherStateProjector.project(rawApps.value, state.settings, newQuery, protectedCriticalPackages())
             if (projected.drawerResults.size == 1) {
                 launchApp(projected.drawerResults.first().app)
             }
@@ -1444,7 +1444,7 @@ class LauncherViewModel(
             return
         }
         viewModelScope.launch {
-            settingsRepository.restoreFromBackup(parsed)
+            settingsRepository.restoreFromBackup(parsed, protectedCriticalPackages())
             _effects.tryEmit(LauncherEffect.ShowMessage("Restored Zenith layout & settings"))
         }
     }

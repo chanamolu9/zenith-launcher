@@ -1264,9 +1264,10 @@ private fun ZenithLauncherRoot(
                     description = "Set calm daily app caps, a 5-second breathing pause, and automatic notification lockdown at your limit.",
                     accent = SetupAccent.LAVENDER_BLUE,
                     heroResId = R.drawable.setup_hero_time,
-                    isEnabled = uiState.settings.socialTimerEnabled || uiState.settings.socialTimerBreathPauseEnabled,
+                    isEnabled = uiState.settings.socialTimerEnabled && uiState.settings.socialTimerBreathPauseEnabled,
                     actionLabel = "Enable Mindful Limits",
                     onAction = {
+                        viewModel.setSocialTimerEnabled(true)
                         viewModel.setSocialTimerBreathPauseEnabled(true)
                         viewModel.openSocialTimerSettings()
                     },

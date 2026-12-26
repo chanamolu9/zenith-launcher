@@ -1,7 +1,12 @@
 package com.zenith.launcher.ui.setup
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -14,10 +19,13 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -60,11 +68,15 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -76,11 +88,34 @@ import com.zenith.launcher.ui.theme.ZenithShapes
 import com.zenith.launcher.util.BirthdayEngine
 import kotlinx.coroutines.launch
 
-/** Visual palette matching Zenith's isometric glass setup aesthetic. */
-enum class SetupAccent(val start: Color, val end: Color) {
-    CYAN_BLUE(Color(0xFF7BE0FF), Color(0xFF3E8BFF)),
-    LAVENDER_BLUE(Color(0xFFD5B8FF), Color(0xFF6B8EFF)),
-    ELECTRIC_BLUE(Color(0xFF5FA8FF), Color(0xFF3B66FF)),
+/** Visual palette matching Zenith's isometric glass setup aesthetic with AA contrast in both Dark & Light. */
+enum class SetupAccent(
+    val start: Color,
+    val end: Color,
+    val lightStart: Color,
+    val lightEnd: Color,
+) {
+    CYAN_BLUE(
+        start = Color(0xFF7BE0FF),
+        end = Color(0xFF3E8BFF),
+        lightStart = Color(0xFF0369A1),
+        lightEnd = Color(0xFF1D4ED8),
+    ),
+    LAVENDER_BLUE(
+        start = Color(0xFFD5B8FF),
+        end = Color(0xFF6B8EFF),
+        lightStart = Color(0xFF5B21B6),
+        lightEnd = Color(0xFF1D4ED8),
+    ),
+    ELECTRIC_BLUE(
+        start = Color(0xFF5FA8FF),
+        end = Color(0xFF3B66FF),
+        lightStart = Color(0xFF1E40AF),
+        lightEnd = Color(0xFF1D4ED8),
+    );
+
+    fun headlineColors(isDark: Boolean): List<Color> =
+        if (isDark) listOf(start, end) else listOf(lightStart, lightEnd)
 }
 
 data class SetupStepSpec(
@@ -117,6 +152,8 @@ fun SetupWalkthroughOverlay(
     val scope = rememberCoroutineScope()
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.45f
     val canvasBg = if (isDark) Color.Black else MaterialTheme.colorScheme.background
+    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val focusManager = LocalFocusManager.current
 
     val nameParts = remember(initialName) {
         val trimmed = initialName.trim()
@@ -132,6 +169,7 @@ fun SetupWalkthroughOverlay(
     var birthYearInput by remember(initialBirthYear) {
         mutableStateOf(if (initialBirthYear in 1905..2025) initialBirthYear.toString() else "")
     }
+    var dobEdited by remember { mutableStateOf(false) }
     LaunchedEffect(selectedMonth) {
         val cap = BirthdayEngine.maxDaysInMonth(selectedMonth)
         if (selectedDay > cap) selectedDay = cap
@@ -140,7 +178,7 @@ fun SetupWalkthroughOverlay(
     fun persistProfileDraft() {
         val fullName = listOf(firstName.trim(), lastName.trim()).filter { it.isNotEmpty() }.joinToString(" ")
         val parsedYear = birthYearInput.trim().toIntOrNull()?.takeIf { it in 1905..2025 } ?: 0
-        if (fullName.isNotBlank() || parsedYear > 0) {
+        if (fullName.isNotBlank() || parsedYear > 0 || dobEdited) {
             onSaveProfile(fullName, selectedMonth, selectedDay, parsedYear)
         }
     }
@@ -154,9 +192,10 @@ fun SetupWalkthroughOverlay(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .navigationBarsPadding(),
+                .navigationBarsPadding()
+                .imePadding(),
         ) {
-            // Top bar: optional Back + Skip
+            // Top bar: status hint + Done (when typing) + Skip
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -173,21 +212,34 @@ fun SetupWalkthroughOverlay(
                 } else {
                     Spacer(modifier = Modifier.width(8.dp))
                 }
-                TextButton(
-                    onClick = {
-                        persistProfileDraft()
-                        onSkip()
-                    },
-                ) {
-                    Text(
-                        text = "Skip",
-                        color = if (isDark) Color.White.copy(alpha = 0.78f) else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (imeVisible) {
+                        TextButton(onClick = { focusManager.clearFocus() }) {
+                            Text(
+                                text = "Done",
+                                fontWeight = FontWeight.SemiBold,
+                                color = steps[pagerState.currentPage].accent.start,
+                            )
+                        }
+                    }
+                    TextButton(
+                        onClick = {
+                            focusManager.clearFocus()
+                            persistProfileDraft()
+                            onSkip()
+                        },
+                    ) {
+                        Text(
+                            text = "Skip",
+                            color = if (isDark) Color.White.copy(alpha = 0.78f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
 
             HorizontalPager(
                 state = pagerState,
+                userScrollEnabled = !imeVisible,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
@@ -196,6 +248,7 @@ fun SetupWalkthroughOverlay(
                 IsometricSetupPage(
                     step = step,
                     isDark = isDark,
+                    imeVisible = imeVisible,
                     firstName = firstName,
                     lastName = lastName,
                     selectedMonth = selectedMonth,
@@ -203,90 +256,109 @@ fun SetupWalkthroughOverlay(
                     birthYearInput = birthYearInput,
                     onFirstNameChange = { firstName = it },
                     onLastNameChange = { lastName = it },
-                    onMonthChange = { selectedMonth = it },
-                    onDayChange = { selectedDay = it },
-                    onBirthYearChange = { birthYearInput = it },
+                    onMonthChange = {
+                        dobEdited = true
+                        selectedMonth = it
+                    },
+                    onDayChange = {
+                        dobEdited = true
+                        selectedDay = it
+                    },
+                    onBirthYearChange = {
+                        dobEdited = true
+                        birthYearInput = it
+                    },
+                    onClearFocus = { focusManager.clearFocus() },
                 )
             }
 
-            // Page Dots
-            Row(
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 10.dp),
+            // Hide page dots & bottom CTA while typing so every input stays completely visible above the keyboard.
+            AnimatedVisibility(
+                visible = !imeVisible,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically(),
             ) {
-                repeat(steps.size) { idx ->
-                    val active = pagerState.currentPage == idx
-                    val dotColor by animateColorAsState(
-                        targetValue = when {
-                            active -> steps[idx].accent.start
-                            isDark -> Color.White.copy(alpha = 0.24f)
-                            else -> Color.Black.copy(alpha = 0.18f)
-                        },
-                        label = "setupDot_$idx",
-                    )
-                    Box(
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    // Page Dots
+                    Row(
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .padding(horizontal = 4.dp)
-                            .height(6.dp)
-                            .width(if (active) 20.dp else 6.dp)
-                            .clip(ZenithShapes.Pill)
-                            .background(dotColor),
-                    )
-                }
-            }
-
-            val currentStep = steps[pagerState.currentPage]
-            val isLastPage = pagerState.currentPage == steps.lastIndex
-
-            // Minimal Glowing Pill CTA anchored at the bottom
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 16.dp),
-            ) {
-                if (currentStep.actionLabel != null && currentStep.onAction != null && !currentStep.isEnabled) {
-                    GlowingPillButton(
-                        label = currentStep.actionLabel,
-                        accent = currentStep.accent,
-                        isDark = isDark,
-                        onClick = currentStep.onAction,
-                    )
-                    TextButton(
-                        onClick = {
-                            if (currentStep.isProfileStep) persistProfileDraft()
-                            if (isLastPage) {
-                                persistProfileDraft()
-                                onComplete()
-                            } else {
-                                scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
-                            }
-                        },
+                            .fillMaxWidth()
+                            .padding(vertical = 10.dp),
                     ) {
-                        Text(
-                            text = if (isLastPage) "Finish" else "Next",
-                            color = if (isDark) Color.White.copy(alpha = 0.78f) else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        repeat(steps.size) { idx ->
+                            val active = pagerState.currentPage == idx
+                            val dotColor by animateColorAsState(
+                                targetValue = when {
+                                    active -> steps[idx].accent.start
+                                    isDark -> Color.White.copy(alpha = 0.24f)
+                                    else -> Color.Black.copy(alpha = 0.18f)
+                                },
+                                label = "setupDot_$idx",
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .padding(horizontal = 4.dp)
+                                    .height(6.dp)
+                                    .width(if (active) 20.dp else 6.dp)
+                                    .clip(ZenithShapes.Pill)
+                                    .background(dotColor),
+                            )
+                        }
                     }
-                } else {
-                    GlowingPillButton(
-                        label = if (isLastPage) "Done" else currentStep.primaryLabel,
-                        accent = currentStep.accent,
-                        isDark = isDark,
-                        onClick = {
-                            if (currentStep.isProfileStep) persistProfileDraft()
-                            if (isLastPage) {
-                                persistProfileDraft()
-                                onComplete()
-                            } else {
-                                scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
+
+                    val currentStep = steps[pagerState.currentPage]
+                    val isLastPage = pagerState.currentPage == steps.lastIndex
+
+                    // Minimal Glowing Pill CTA anchored at the bottom
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 16.dp),
+                    ) {
+                        if (currentStep.actionLabel != null && currentStep.onAction != null && !currentStep.isEnabled) {
+                            GlowingPillButton(
+                                label = currentStep.actionLabel,
+                                accent = currentStep.accent,
+                                isDark = isDark,
+                                onClick = currentStep.onAction,
+                            )
+                            TextButton(
+                                onClick = {
+                                    if (currentStep.isProfileStep) persistProfileDraft()
+                                    if (isLastPage) {
+                                        persistProfileDraft()
+                                        onComplete()
+                                    } else {
+                                        scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
+                                    }
+                                },
+                            ) {
+                                Text(
+                                    text = if (isLastPage) "Finish" else "Next",
+                                    color = if (isDark) Color.White.copy(alpha = 0.78f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
-                        },
-                    )
+                        } else {
+                            GlowingPillButton(
+                                label = if (isLastPage) "Done" else currentStep.primaryLabel,
+                                accent = currentStep.accent,
+                                isDark = isDark,
+                                onClick = {
+                                    if (currentStep.isProfileStep) persistProfileDraft()
+                                    if (isLastPage) {
+                                        persistProfileDraft()
+                                        onComplete()
+                                    } else {
+                                        scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
+                                    }
+                                },
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -298,6 +370,7 @@ fun SetupWalkthroughOverlay(
 private fun IsometricSetupPage(
     step: SetupStepSpec,
     isDark: Boolean,
+    imeVisible: Boolean,
     firstName: String,
     lastName: String,
     selectedMonth: Int,
@@ -308,6 +381,7 @@ private fun IsometricSetupPage(
     onMonthChange: (Int) -> Unit,
     onDayChange: (Int) -> Unit,
     onBirthYearChange: (String) -> Unit,
+    onClearFocus: () -> Unit,
 ) {
     Column(
         horizontalAlignment = Alignment.Start,
@@ -316,34 +390,59 @@ private fun IsometricSetupPage(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 28.dp),
     ) {
-        // Isometric 3D Hero Illustration (WebP drawable or crisp fallback Canvas)
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(
-                    if (step.isProfileStep) {
-                        Modifier.height(190.dp)
-                    } else {
-                        Modifier.aspectRatio(1.08f)
-                    },
-                )
-                .padding(vertical = 4.dp),
+        // Collapse hero illustration while typing on the profile step so text fields stay right above the keyboard.
+        AnimatedVisibility(
+            visible = !(step.isProfileStep && imeVisible),
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
         ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (step.isProfileStep) {
+                            Modifier.height(190.dp)
+                        } else {
+                            Modifier.aspectRatio(1.08f)
+                        },
+                    )
+                    .padding(vertical = 4.dp),
+            ) {
             if (step.heroResId != null) {
-                Image(
-                    painter = painterResource(id = step.heroResId),
-                    contentDescription = step.title,
-                    contentScale = ContentScale.Fit,
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .fillMaxSize()
-                        .clip(RoundedCornerShape(24.dp)),
-                )
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(if (isDark) Color.Transparent else Color.Black)
+                        .then(
+                            if (!isDark) {
+                                Modifier.border(
+                                    width = 1.dp,
+                                    brush = Brush.verticalGradient(
+                                        listOf(step.accent.start.copy(alpha = 0.45f), Color.White.copy(alpha = 0.14f)),
+                                    ),
+                                    shape = RoundedCornerShape(28.dp),
+                                )
+                            } else {
+                                Modifier
+                            },
+                        ),
+                ) {
+                    Image(
+                        painter = painterResource(id = step.heroResId),
+                        contentDescription = step.title,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             } else {
                 IsometricGlassFallbackArt(
                     accent = step.accent,
                     modifier = Modifier.fillMaxSize(0.88f),
                 )
+            }
             }
         }
 
@@ -375,7 +474,7 @@ private fun IsometricSetupPage(
             }
         }
 
-        // Gradient Headline matching the reference image
+        // Gradient Headline matching the reference image (AA contrast in both Dark & Light themes)
         Text(
             text = step.title,
             style = TextStyle(
@@ -383,7 +482,7 @@ private fun IsometricSetupPage(
                 lineHeight = 40.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = (-0.6).sp,
-                brush = Brush.horizontalGradient(listOf(step.accent.start, step.accent.end)),
+                brush = Brush.horizontalGradient(step.accent.headlineColors(isDark)),
             ),
         )
 
@@ -408,7 +507,10 @@ private fun IsometricSetupPage(
                     onValueChange = onFirstNameChange,
                     label = "First name",
                     placeholder = "Alex",
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Words,
+                        imeAction = ImeAction.Next,
+                    ),
                     modifier = Modifier.weight(1f),
                 )
                 LiquidGlassTextField(
@@ -416,7 +518,11 @@ private fun IsometricSetupPage(
                     onValueChange = onLastNameChange,
                     label = "Last name",
                     placeholder = "Optional",
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Words,
+                        imeAction = ImeAction.Done,
+                    ),
+                    keyboardActions = KeyboardActions(onDone = { onClearFocus() }),
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -445,7 +551,10 @@ private fun IsometricSetupPage(
                         }
                     },
                     label = "Day",
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        imeAction = ImeAction.Next,
+                    ),
                     modifier = Modifier.weight(1f),
                 )
                 LiquidGlassTextField(
@@ -453,7 +562,11 @@ private fun IsometricSetupPage(
                     onValueChange = { onBirthYearChange(it.filter { ch -> ch.isDigit() }.take(4)) },
                     label = "Year (optional)",
                     placeholder = "1995",
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        imeAction = ImeAction.Done,
+                    ),
+                    keyboardActions = KeyboardActions(onDone = { onClearFocus() }),
                     modifier = Modifier.weight(1.4f),
                 )
             }
@@ -475,13 +588,17 @@ fun FeatureSetupDialog(
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.45f
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
     ) {
         Surface(
             color = if (isDark) Color(0xFF05070C) else MaterialTheme.colorScheme.surface,
             shape = RoundedCornerShape(28.dp),
             modifier = Modifier
                 .fillMaxWidth()
+                .imePadding()
                 .padding(horizontal = 20.dp)
                 .border(
                     width = 1.dp,
@@ -528,7 +645,7 @@ fun FeatureSetupDialog(
                     style = TextStyle(
                         fontSize = 24.sp,
                         fontWeight = FontWeight.SemiBold,
-                        brush = Brush.horizontalGradient(listOf(spec.accent.start, spec.accent.end)),
+                        brush = Brush.horizontalGradient(spec.accent.headlineColors(isDark)),
                     ),
                 )
                 Spacer(modifier = Modifier.height(8.dp))

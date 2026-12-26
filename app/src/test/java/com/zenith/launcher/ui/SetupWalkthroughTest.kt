@@ -3,16 +3,24 @@ package com.zenith.launcher.ui
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.zenith.launcher.R
 import com.zenith.launcher.model.ThemeMode
+import com.zenith.launcher.service.MediaPlaybackState
+import com.zenith.launcher.ui.home.NowPlayingSharedOverlayPill
 import com.zenith.launcher.ui.setup.FeatureSetupDialog
 import com.zenith.launcher.ui.setup.SetupAccent
 import com.zenith.launcher.ui.setup.SetupStepSpec
@@ -147,5 +155,77 @@ class SetupWalkthroughTest {
         composeRule.onNodeWithText("Agree & Open Settings").performClick()
         assertTrue(confirmed)
         assertFalse(dismissed)
+    }
+
+    @Test
+    fun lightThemeSetupCapturesReadableContrastAndDarkGlassHeroCard() {
+        var hostView: View? = null
+        composeRule.setContent {
+            ZenithTheme(themeMode = ThemeMode.LIGHT, useDynamicColor = false) {
+                hostView = LocalView.current
+                SetupWalkthroughOverlay(
+                    steps = listOf(
+                        SetupStepSpec(
+                            id = "home",
+                            title = "Home,\nPerfected",
+                            description = "Make Zenith your default home screen and keep all preferences intact.",
+                            accent = SetupAccent.CYAN_BLUE,
+                            heroResId = R.drawable.setup_hero_home,
+                            isEnabled = true,
+                            isProfileStep = true,
+                        ),
+                    ),
+                    initialName = "Alex",
+                    initialMonth = 5,
+                    initialDay = 12,
+                    initialBirthYear = 1995,
+                    isUpgradeWalkthrough = true,
+                    onSaveProfile = { _, _, _, _ -> },
+                    onComplete = {},
+                    onSkip = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Already Enabled").assertIsDisplayed()
+        captureView(hostView, "18_setup_walkthrough_light_home")
+    }
+
+    @OptIn(ExperimentalSharedTransitionApi::class)
+    @Test
+    fun nowPlayingSharedOverlayExpandsAndCollapsesDirectly() {
+        var expanded by mutableStateOf(false)
+        val media = MediaPlaybackState(
+            packageName = "com.spotify.music",
+            title = "Night Drive",
+            artist = "Zenith Radio",
+            isPlaying = true,
+            durationMs = 180_000L,
+            positionMs = 45_000L,
+        )
+        composeRule.setContent {
+            ZenithTheme(themeMode = ThemeMode.DARK, useDynamicColor = false) {
+                SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
+                    NowPlayingSharedOverlayPill(
+                        media = media,
+                        expanded = expanded,
+                        liquidGlassEnabled = true,
+                        onExpandedChange = { expanded = it },
+                        onOpenMediaApp = {},
+                        onPrevious = {},
+                        onTogglePlayPause = {},
+                        onNext = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Night Drive").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Expand player").performClick()
+        composeRule.waitForIdle()
+        assertTrue(expanded)
+        composeRule.onNodeWithContentDescription("Collapse player").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertFalse(expanded)
     }
 }

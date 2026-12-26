@@ -238,7 +238,7 @@ fun NowPlayingGlassPill(
                     modifier = Modifier.size(40.dp),
                 ) {
                     Icon(
-                        imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                        imageVector = if (expanded) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.KeyboardArrowUp,
                         contentDescription = if (expanded) "Collapse player" else "Expand player",
                         tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.68f),
                         modifier = Modifier.size(20.dp),
@@ -583,7 +583,7 @@ fun SharedTransitionScope.NowPlayingSharedOverlayPill(
                         modifier = Modifier.size(40.dp),
                     ) {
                         Icon(
-                            imageVector = if (isExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                            imageVector = if (isExpanded) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.KeyboardArrowUp,
                             contentDescription = if (isExpanded) "Collapse player" else "Expand player",
                             tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.68f),
                             modifier = Modifier.size(20.dp),

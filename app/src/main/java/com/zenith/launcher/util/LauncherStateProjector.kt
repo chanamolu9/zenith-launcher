@@ -35,6 +35,7 @@ object LauncherStateProjector {
         rawApps: List<AppInfo>,
         settings: LauncherSettings,
         searchQuery: String,
+        protectedPackages: Set<String> = emptySet(),
     ): ProjectedApps {
         val hasAnyWorkProfile = rawApps.any { it.isWorkProfile }
         val profileFilteredApps = if (settings.showWorkProfileApps) {
@@ -48,9 +49,11 @@ object LauncherStateProjector {
 
         val enriched = profileFilteredApps.map { app ->
             val favIdx = favoriteIndexMap[app.componentKey] ?: -1
+            val isHidden = app.componentKey in settings.hiddenKeys &&
+                !SocialMediaTimerEngine.isCriticalPackage(app.packageName, protectedPackages)
             app.copy(
                 customLabel = settings.customLabels[app.componentKey],
-                isHidden = app.componentKey in settings.hiddenKeys,
+                isHidden = isHidden,
                 isFavorite = favIdx >= 0,
                 favoriteIndex = favIdx,
             )

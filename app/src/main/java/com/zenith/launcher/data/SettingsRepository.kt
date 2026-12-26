@@ -642,7 +642,10 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         prefs[Keys.SECONDARY_ORDER_KEYS] = SettingsCodec.encodeList(orderedStableKeys.distinct())
     }
 
-    suspend fun restoreFromBackup(backup: LauncherSettings) = editPref { prefs ->
+    suspend fun restoreFromBackup(
+        backup: LauncherSettings,
+        protectedPackages: Set<String> = emptySet(),
+    ) = editPref { prefs ->
         prefs[Keys.THEME_MODE] = backup.themeMode.name
         prefs[Keys.USE_DYNAMIC_COLOR] = backup.useDynamicColor
         prefs[Keys.LIQUID_GLASS_ENABLED] = backup.liquidGlassEnabled
@@ -698,7 +701,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         prefs[Keys.SOCIAL_TIMER_BREATH_PAUSE] = backup.socialTimerBreathPauseEnabled
         prefs[Keys.SOCIAL_TIMER_EXPLICITLY_EMPTY] = backup.socialTimerExplicitlyEmpty
         val safeTimerPackages = backup.socialTimerPackages.filterNot {
-            com.zenith.launcher.util.SocialMediaTimerEngine.isCriticalPackage(it)
+            com.zenith.launcher.util.SocialMediaTimerEngine.isCriticalPackage(it, protectedPackages)
         }.sorted()
         prefs[Keys.SOCIAL_TIMER_PACKAGES] = SettingsCodec.encodeList(safeTimerPackages)
         prefs[Keys.LOCKED_APP_PACKAGES] = SettingsCodec.encodeList(backup.lockedAppPackages.toList().sorted())
@@ -727,7 +730,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         prefs[Keys.LAUNCH_COUNTS] = SettingsCodec.encodeIntMap(backup.launchCounts)
         val safeHiddenKeys = backup.hiddenKeys.filterNot {
             val pkg = com.zenith.launcher.util.SocialMediaTimerEngine.extractPackageName(it)
-            com.zenith.launcher.util.SocialMediaTimerEngine.isCriticalPackage(pkg)
+            com.zenith.launcher.util.SocialMediaTimerEngine.isCriticalPackage(pkg, protectedPackages)
         }
         prefs[Keys.HIDDEN_KEYS] = SettingsCodec.encodeList(safeHiddenKeys)
         prefs[Keys.CUSTOM_LABELS] = SettingsCodec.encodeMap(backup.customLabels)

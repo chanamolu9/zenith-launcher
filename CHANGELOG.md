@@ -2,6 +2,15 @@
 
 All notable changes to **Zenith Launcher** are documented in this file.
 
+## [3.0.12] - 2026-12-25
+### Fixed
+- **Setup Keyboard Overlap & Global Focus Scroll**: Switched `MainActivity` from `adjustNothing` to `adjustResize`, added `.imePadding()`, hero/footer collapse while typing, pager swipe lock, and a `Done` button to `SetupWalkthroughOverlay`, plus `BringIntoViewRequester` focus scrolling on `LiquidGlassTextField` across the app.
+- **Light Theme Setup Readability**: Added AA-contrast Light Theme headline gradients and wrapped hero artwork in a rounded dark-obsidian glass showcase card when in Light Theme.
+- **Timer Restoration After Process Death**: `reconcilePersistedSession` now resumes only the remaining time before the persisted deadline instead of resetting to a full session.
+- **Legacy Critical-App Protection**: `LauncherStateProjector` now filters critical packages even if hidden before upgrading, and `restoreFromBackup` uses dynamic critical-app resolution.
+- **Setup Profile & Mindful Limits**: Preserved month/day-only edits in Step 1 (`dobEdited`), and made `"Enable Mindful Limits"` enable both `socialTimerEnabled` and `socialTimerBreathPauseEnabled`.
+- **Now Playing Polish & Docs**: Fixed inverted expand/collapse chevron arrows, hid the overlay until its anchor is measured on frame 1, synced `docs/SETUP_INVENTORY.md`, and added direct `NowPlayingSharedOverlayPill` + Light Theme setup tests.
+
 ## [3.0.11] - 2026-12-25
 ### Added & Polished
 - **Isometric AMOLED Setup Walkthrough & Feature Setup Sheets**: Added a 6-step swipeable `SetupWalkthroughOverlay` and reusable `FeatureSetupDialog` with custom isometric frosted-glass 3D hero artwork (`46 KB` WebP total), gradient headlines, glowing pill CTAs, and `docs/SETUP_INVENTORY.md`.

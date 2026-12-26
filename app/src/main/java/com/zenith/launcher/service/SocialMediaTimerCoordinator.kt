@@ -153,18 +153,39 @@ object SocialMediaTimerCoordinator {
             clearPersistedSession(prefs)
             return
         }
+        val hitCapPersisted = prefs.getBoolean(KEY_ACTIVE_HIT_DAILY_CAP, false)
         val elapsedSec = ((minOf(nowMs, if (deadlineMs > startMs) deadlineMs else nowMs) - startMs) / 1000L)
             .coerceIn(0L, 4L * 3600L)
         if (elapsedSec > 0L) {
             addDailyUsageSeconds(service.applicationContext, elapsedSec)
         }
         clearPersistedSession(prefs)
-        if (isScreenInteractive(service) && deadlineMs > startMs && nowMs >= deadlineMs) {
+        if (!isScreenInteractive(service)) {
+            cancelNotifications(service)
+            return
+        }
+        if (deadlineMs > startMs && nowMs >= deadlineMs) {
             cancelNotifications(service)
             ZenithNotificationListenerService.syncSuppressedPackages(
                 getSuppressedNotificationPackages(service),
             )
             service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+        } else if (deadlineMs > nowMs) {
+            // Resume strictly with the remaining duration instead of resetting to a full session.
+            val remainingMs = (deadlineMs - nowMs).coerceAtLeast(1000L)
+            val limitMinutes = prefs.getInt(KEY_LIMIT_MINUTES, 15).coerceIn(1, 240)
+            val dailyCapMinutes = prefs.getInt(KEY_DAILY_CAP_MINUTES, 0).coerceIn(0, 360)
+            val appLabel = resolveAppLabel(service, persistedPkg)
+            scheduleActiveSession(
+                service = service,
+                prefs = prefs,
+                pkg = persistedPkg,
+                appLabel = appLabel,
+                effectiveLimitMs = remainingMs,
+                limitMinutes = limitMinutes,
+                dailyCapMinutes = dailyCapMinutes,
+                hitDailyCap = hitCapPersisted,
+            )
         } else {
             onForegroundPackageChanged(service, persistedPkg)
         }
@@ -235,10 +256,6 @@ object SocialMediaTimerCoordinator {
             return
         }
 
-        activePackage = pkg
-        val startedMs = SystemClock.elapsedRealtime()
-        activeSessionStartedElapsedMs = startedMs
-
         val sessionLimitMs = limitMinutes * 60_000L
         val remainingDailyMs = if (dailyCapMinutes > 0) {
             SocialMediaTimerEngine.remainingDailySeconds(usedTodaySec, dailyCapMinutes) * 1000L
@@ -247,6 +264,31 @@ object SocialMediaTimerCoordinator {
         }
         val effectiveLimitMs = minOf(sessionLimitMs, remainingDailyMs).coerceAtLeast(1000L)
         val hitDailyCap = dailyCapMinutes > 0 && remainingDailyMs <= sessionLimitMs
+        scheduleActiveSession(
+            service = service,
+            prefs = prefs,
+            pkg = pkg,
+            appLabel = appLabel,
+            effectiveLimitMs = effectiveLimitMs,
+            limitMinutes = limitMinutes,
+            dailyCapMinutes = dailyCapMinutes,
+            hitDailyCap = hitDailyCap,
+        )
+    }
+
+    private fun scheduleActiveSession(
+        service: AccessibilityService,
+        prefs: android.content.SharedPreferences,
+        pkg: String,
+        appLabel: String,
+        effectiveLimitMs: Long,
+        limitMinutes: Int,
+        dailyCapMinutes: Int,
+        hitDailyCap: Boolean,
+    ) {
+        activePackage = pkg
+        val startedMs = SystemClock.elapsedRealtime()
+        activeSessionStartedElapsedMs = startedMs
         prefs.edit()
             .putString(KEY_ACTIVE_PKG, pkg)
             .putLong(KEY_ACTIVE_START_ELAPSED_MS, startedMs)
