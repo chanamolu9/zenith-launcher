@@ -1,12 +1,13 @@
 {
-  "versionCode": 43,
-  "versionName": "3.0.14",
-  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v3.0.14/ZenithLauncher-v3.0.14.apk",
-  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.14",
-  "sha256": "0816a0340722d93b74a00e8bf1afc3500c8bfbe05cb12e9a509906b3125654f2",
+  "versionCode": 44,
+  "versionName": "3.0.15",
+  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v3.0.15/ZenithLauncher-v3.0.15.apk",
+  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.15",
+  "sha256": "80fb2fc19b9818845b5c6a7eb3eeeb6e6fc3d16a90b33667dbc909c4f143d3e4",
   "fileSizeBytes": 18854630,
-  "publishedAt": "2026-12-26T06:11:34Z",
+  "publishedAt": "2026-12-26T06:25:22Z",
   "changelog": [
-    "Release v3.0.14: fix tilted Liquid Glass reflection seam & restore rotating rim reflections"
+    "Release v3.0.15: fix unread notification badge top-edge clipping",
+    "fix(grid): prevent unread notification badge top-edge clipping"
   ]
 }
