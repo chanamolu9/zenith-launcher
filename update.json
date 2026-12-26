@@ -1,13 +1,14 @@
 {
-  "versionCode": 44,
-  "versionName": "3.0.15",
-  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v3.0.15/ZenithLauncher-v3.0.15.apk",
-  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.15",
-  "sha256": "80fb2fc19b9818845b5c6a7eb3eeeb6e6fc3d16a90b33667dbc909c4f143d3e4",
-  "fileSizeBytes": 18854630,
-  "publishedAt": "2026-12-26T06:25:22Z",
+  "versionCode": 45,
+  "versionName": "3.0.16",
+  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v3.0.16/ZenithLauncher-v3.0.16.apk",
+  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.16",
+  "sha256": "2164e7c07ce6a251c6348cbe94abf5a8cb1c6a6bd0d75193524712c708fa2a31",
+  "fileSizeBytes": 19002082,
+  "publishedAt": "2026-12-26T21:15:51Z",
   "changelog": [
-    "Release v3.0.15: fix unread notification badge top-edge clipping",
-    "fix(grid): prevent unread notification badge top-edge clipping"
+    "Release v3.0.16: OnePlus folders, keyboard focus fixes, Indian-English grammar engine & notification gating",
+    "fix(social-timer): close notification bypass for daily cap and quick breather",
+    "feat: customizable OnePlus folders, wizard, keyboard focus fixes, Indian-English grammar engine & Stitch polish"
   ]
 }
