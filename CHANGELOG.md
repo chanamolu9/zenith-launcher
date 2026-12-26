@@ -2,6 +2,28 @@
 
 All notable changes to **Zenith Launcher** are documented in this file.
 
+## [3.0.17] - 2026-12-26
+### Fixed
+- **App Drawer Search Typing & IME Stability**: Replaced the async `projectedFlow` round-trip in `DrawerSearchBar` with synchronous local `TextFieldValue` state and versioned external query resets (`searchQueryExternalRevision`) so rapid typing, mid-string cursor edits, backspace, and IME composition never drop or jump characters.
+- **Synchronous Auto-Launch & Submit Safety**: Split projection into a cached blank-query base plus `LauncherStateProjector.withSearchResults(...)`, moved `autoLaunchSingleResult` behind a 450 ms settled-query debounce suppressed during IME composition or ambiguous Spotlight hits (`shouldScheduleSearchAutoLaunch`), and made `launchTopSearchMatch()` read synchronous `searchQuery.value`.
+- **Overlay Focus & Settings Input Stability**: Replaced `MainActivity`'s overly broad global focus-clearing `LaunchedEffect` with `shouldClearKeyboardFocus(...)`, guarded disposal clears in `AppDrawerScreen` and `QuickNotesScreen` so they only clear when owning focus, kept focus/keyboard active after clearing drawer search, expanded search/note input tap targets, and removed live typed values from `remember(...)` keys in `SettingsV3Submenus.kt` (`modelName`, `weightKg`, `ageOverride`).
+
+### Added
+- **Interactive Compose Test Suite (+21 tests, 158 total)**: Added `AppDrawerSearchTypingTest` (9 tests), `LauncherInteractiveFlowsTest` (7 tests), `SearchAutoLaunchGuardTest` (4 tests), and a `withSearchResults` unit test in `LauncherStateProjectorTest`.
+
+## [3.0.16] - 2026-12-26
+### Added
+- **OnePlus-Style Customizable Folders & 3-Step Setup Wizard**: Added `COMPACT_2X2`, `LARGE_2X2`, `LARGE_3X3`, `FEATURED_1_PLUS_4`, and `HORIZONTAL_PILL` folder styles with downgrade-safe persistence (`folder_appearances`), Backup v3 `"appearance"`, density-first `HomeGridPlacementEngine` + overflow safety, 3-step `FolderSetupWizard`, tile-anchored `99+` badges, `+99` overflow caps, flat Home list rows with 2×2 folder previews, and direct-launch semantics.
+- **Indian-English & Birthday Grammar Engine**: Upgraded `MessageAssistantEngine` to a 5-stage ordered pipeline handling Indian-English phrasing and birthday wish normalization (e.g., `"many many happy wishes"` → `"Happy birthday!"`), plus stale-apply guards in `ConversationAssistantCoordinator` and UX improvements in `ConversationAssistantSheet`.
+
+### Fixed
+- **Notification Bypass for Daily Cap & Quick Breather**: Closed both in-app and system notification-shade bypass paths for daily-capped and Quick Breather apps using 15s approval tokens and `EXTRA_BREATH_PAUSE_PKG` / `EXTRA_BLOCKED_LIMIT_PKG`.
+- **Keyboard Focus Routing & Stitch Polish**: Fixed cross-overlay focus leaks across `AppDrawerScreen`, `QuickNotesScreen`, `MainActivity`, and `ConversationAssistantCoordinator`, plus Stitch Loop polish (`28dp` folder overlay, `18dp` drawer rows, `24dp` glass default, `springPressScale`).
+
+## [3.0.15] - 2026-12-26
+### Fixed
+- **Unread Notification Badge Top-Edge Clipping**: Fixed top-edge clipping of unread notification badges on icons and folders with `UnreadBadgeClippingTest`.
+
 ## [3.0.14] - 2026-12-26
 ### Fixed
 - **Tilt-Reactive Liquid Glass Reflections**: Fixed the hard rectangular cutoff seam in `LiquidGlass.kt` (`translate { drawRect(...) }` → seamless circular radial `drawCircle`), restored zero-allocation rotating specular rim reflections via `Shader.setLocalMatrix` across `LiquidGlass.kt`, `AppIconView.kt`, and `FolderComponents.kt`, and upgraded icon/folder meniscus glints to smooth radial glass domes.

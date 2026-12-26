@@ -4,15 +4,18 @@ A minimalist, focus-first Android home screen launcher built with **Kotlin**, **
 
 ---
 
-## Highlights (v3.0.12)
+## Highlights (v3.0.17)
 
-### Isometric Setup, App Lockdown, Unified Glass & Reliable Controls
-- **Isometric AMOLED Setup Walkthrough & Upgrade Preservation**: 6-step swipeable setup (`SetupWalkthroughOverlay`) with custom isometric frosted-glass WebP artwork (`46 KB` total), Light Theme AA contrast + dark-glass hero card, keyboard-safe IME auto-collapse, `Already Enabled` badges for upgrading users (`setupWalkthroughVersion`), and **Replay Setup Walkthrough** in Settings — see [`docs/SETUP_INVENTORY.md`](docs/SETUP_INVENTORY.md).
+### Keyboard/Search Stability, OnePlus Folders, Indian-English Grammar & Notification Gating
+- **Synchronous Search Typing & IME-Safe Focus Routing (v3.0.17)**: `DrawerSearchBar` now holds synchronous local `TextFieldValue` state decoupled from background `Dispatchers.Default` projection (`LauncherStateProjector.withSearchResults`), with 450 ms IME-aware auto-launch debouncing (`shouldScheduleSearchAutoLaunch`), synchronous Go/Search submission, expanded pill tap targets, targeted `shouldClearKeyboardFocus(...)` guards in `MainActivity`, and stable `remember` keys in Settings inputs.
+- **OnePlus-Style Customizable Folders & 3-Step Setup Wizard (v3.0.16)**: Five folder layouts (`COMPACT_2X2`, `LARGE_2X2`, `LARGE_3X3`, `FEATURED_1_PLUS_4`, `HORIZONTAL_PILL`) with downgrade-safe sidecar persistence, Backup v3 support, density-first grid placement, unclipped tile-anchored `99+` badges, flat Home list rows with 2×2 previews, and direct-launch tiles.
+- **Indian-English Grammar Engine & Notification Gating (v3.0.16)**: 5-stage ordered `MessageAssistantEngine` normalizing Indian-English & birthday wishes (e.g., `"many many happy wishes"` → `"Happy birthday!"`), plus closed notification-shade bypasses for both daily caps and Quick Breather via 15 s approval tokens.
+- **Isometric Setup, App Lockdown, Unified Glass & Reliable Controls**: 6-step swipeable setup (`SetupWalkthroughOverlay`) with custom isometric frosted-glass WebP artwork (`46 KB` total), Light Theme AA contrast + dark-glass hero card, keyboard-safe IME auto-collapse, `Already Enabled` badges for upgrading users (`setupWalkthroughVersion`), and **Replay Setup Walkthrough** in Settings — see [`docs/SETUP_INVENTORY.md`](docs/SETUP_INVENTORY.md).
 - **Screen-Time Lockdown, Hidden-App Blocking & Breath Pause**: Zenith's `TimeLimitReachedDialog` shield blocks daily-capped apps without flashing them open, auto-cancels and hides notifications/badges for both capped-out and hidden apps (including Work Profile keys), protects critical dialer/SMS/alarm/emergency packages everywhere, resumes remaining timer duration after process death, commits usage on screen-off, and offers a standalone 5-second `SocialBreathPauseDialog`.
 - **Shared-Transition Now Playing & IME Dot Rail**: `NowPlayingSharedOverlayPill` expands in a sibling `SharedTransitionLayout` over a fixed `60.dp` Home slot so the pager never remeasures (with bounded `tanh` press lean), `WaveAlphabetScroller` collapses to `4.5.dp` dots while the keyboard is open, and the drawer unread pill uses an M3 `16.dp` `primaryContainer` count badge (`999+` cap) + `View ›`.
 - **Unified `ZenithTokens` Theme & Native System Routing**: Shared surface scrims, specular frost sheen, normalized row heights/touch targets (`64.dp` Hub / `56.dp` switch & drawer / `52.dp` Notes / `54.dp` Now Playing), and native Android shade/Recents routing (legacy `ControlCenterOverlay` / `AppSwitcherOverlay` removed).
 - **Birthdays, Hydration & Reply Assistant**: Upcoming birthdays with quick-snooze notifications (`10–60 min`) and rotating yearly drafts, adaptive Hydration first-check-in & safe skip recalculation, and in-app Reply & Grammar Assistant overlay via `TYPE_ACCESSIBILITY_OVERLAY`.
-- **Headless Test, Animation & Screenshot Suite**: One-command [`scripts/verify-zenith.sh`](scripts/verify-zenith.sh) and [`scripts/devin-audit.sh`](scripts/devin-audit.sh) running **21 JVM & Robolectric suites (118 tests, 0 failures, 0 lint errors)**, static UI/animation audit, 16 PNG renders, and APK build — see [`docs/TEST_ENVIRONMENT.md`](docs/TEST_ENVIRONMENT.md) and [`docs/DEVIN_TEST_GUIDE.md`](docs/DEVIN_TEST_GUIDE.md).
+- **Headless Test, Animation & Screenshot Suite**: One-command [`scripts/verify-zenith.sh`](scripts/verify-zenith.sh) and [`scripts/devin-audit.sh`](scripts/devin-audit.sh) running **30 JVM & Robolectric suites (158 tests, 0 failures, 0 lint errors)** — including interactive Compose typing, navigation, folder wizard, and assistant click-through suites — static UI/animation audit, 16 PNG renders, and APK build — see [`docs/TEST_ENVIRONMENT.md`](docs/TEST_ENVIRONMENT.md) and [`docs/DEVIN_TEST_GUIDE.md`](docs/DEVIN_TEST_GUIDE.md).
 
 ### Reactive UX, StandBy Charging & Smooth Gestures (v2.8.0+)
 - **Reactive Liquid Glass Touch & Spring Animations**: Responsive press/glow touch feedback, spring dialog transitions, and 1-tap `AppActionsBottomSheet` quick actions.
@@ -95,7 +98,7 @@ zenith-launcher/
 │       │       │   ├── settings/                 # SettingsScreen
 │       │       │   └── theme/                    # Material 3 + AMOLED + Dynamic Color + ZenithTokens
 │       │       └── util/                         # FuzzyMatcher, SpotlightEngine, IconShapeAnalyzer, Projector, ZenithUxMath
-│       └── test/java/com/zenith/launcher/        # 95 JVM & Robolectric tests across 18 suites
+│       └── test/java/com/zenith/launcher/        # 158 JVM & Robolectric tests across 30 suites
 ├── docs/
 │   ├── ARCHITECTURE.md                           # Detailed architecture & design notes
 │   ├── DEVIN_TEST_GUIDE.md                       # Multi-frame audit & Devin playbook
