@@ -1,12 +1,12 @@
 {
-  "versionCode": 40,
-  "versionName": "3.0.11",
-  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v3.0.11/ZenithLauncher-v3.0.11.apk",
-  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.11",
-  "sha256": "d6386b609fa7b17298b43541a7565b1b05eea92900f693e132303d2363f6b938",
-  "fileSizeBytes": 18838242,
-  "publishedAt": "2026-12-26T04:52:39Z",
+  "versionCode": 41,
+  "versionName": "3.0.12",
+  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v3.0.12/ZenithLauncher-v3.0.12.apk",
+  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.12",
+  "sha256": "36c40bb3a3f0ef4054033a29a30cac98fcc3e0d651fcb7f57d00dfaac51f9df0",
+  "fileSizeBytes": 18854630,
+  "publishedAt": "2026-12-26T05:21:25Z",
   "changelog": [
-    "Release v3.0.11: isometric AMOLED setup walkthrough, critical-app guard, Doze-safe timer & SharedTransition Now Playing"
+    "Release v3.0.12: IME keyboard fix, Light Theme setup contrast, timer resume, legacy critical-app guard & Now Playing polish"
   ]
 }
