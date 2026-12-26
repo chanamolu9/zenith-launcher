@@ -111,6 +111,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val OWNER_NAME = stringPreferencesKey("owner_name")
         val LAST_OWNER_BIRTHDAY_YEAR = intPreferencesKey("last_owner_birthday_year")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val SETUP_WALKTHROUGH_VERSION = intPreferencesKey("setup_walkthrough_version")
         val SHOW_WORK_PROFILE_APPS = booleanPreferencesKey("show_work_profile_apps")
         val SHOW_HYDRATION_HOME_CARD = booleanPreferencesKey("show_hydration_home_card")
         val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
@@ -210,6 +211,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
                 ownerName = prefs[Keys.OWNER_NAME] ?: "",
                 lastOwnerBirthdayCelebratedYear = prefs[Keys.LAST_OWNER_BIRTHDAY_YEAR] ?: 0,
                 onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
+                setupWalkthroughVersion = prefs[Keys.SETUP_WALKTHROUGH_VERSION] ?: 0,
                 showWorkProfileApps = prefs[Keys.SHOW_WORK_PROFILE_APPS] ?: true,
                 showHydrationHomeCard = prefs[Keys.SHOW_HYDRATION_HOME_CARD] ?: true,
                 autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
@@ -253,6 +255,10 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     suspend fun setShowDate(enabled: Boolean) = editPref { it[Keys.SHOW_DATE] = enabled }
     suspend fun setShowBatteryWidget(enabled: Boolean) = editPref { it[Keys.SHOW_BATTERY_WIDGET] = enabled }
     suspend fun setShowSmartGlassCard(enabled: Boolean) = editPref { it[Keys.SHOW_SMART_GLASS_CARD] = enabled }
+    suspend fun setSetupWalkthroughVersion(version: Int) = editPref {
+        it[Keys.SETUP_WALKTHROUGH_VERSION] = version
+    }
+
     suspend fun setShowWorkProfileApps(enabled: Boolean) = editPref { it[Keys.SHOW_WORK_PROFILE_APPS] = enabled }
     suspend fun setOnboardingCompleted(completed: Boolean) = editPref { it[Keys.ONBOARDING_COMPLETED] = completed }
     suspend fun setShowHydrationHomeCard(enabled: Boolean) = editPref { it[Keys.SHOW_HYDRATION_HOME_CARD] = enabled }
@@ -302,9 +308,16 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     suspend fun setSocialTimerBreathPauseEnabled(enabled: Boolean) = editPref {
         it[Keys.SOCIAL_TIMER_BREATH_PAUSE] = enabled
     }
-    suspend fun setSocialTimerPackages(packages: Set<String>, explicitlyEmpty: Boolean = false) = editPref {
-        it[Keys.SOCIAL_TIMER_PACKAGES] = SettingsCodec.encodeList(packages.toList().sorted())
-        it[Keys.SOCIAL_TIMER_EXPLICITLY_EMPTY] = packages.isEmpty() && explicitlyEmpty
+    suspend fun setSocialTimerPackages(
+        packages: Set<String>,
+        explicitlyEmpty: Boolean = false,
+        protectedPackages: Set<String> = emptySet(),
+    ) = editPref {
+        val safe = packages.filterNot {
+            com.zenith.launcher.util.SocialMediaTimerEngine.isCriticalPackage(it, protectedPackages)
+        }
+        it[Keys.SOCIAL_TIMER_PACKAGES] = SettingsCodec.encodeList(safe.sorted())
+        it[Keys.SOCIAL_TIMER_EXPLICITLY_EMPTY] = safe.isEmpty() && explicitlyEmpty
     }
     suspend fun toggleLockedAppPackage(packageName: String) = editPref { prefs ->
         val set = SettingsCodec.decodeList(prefs[Keys.LOCKED_APP_PACKAGES]).toMutableSet()
@@ -453,7 +466,14 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         }
     }
 
-    suspend fun hideApp(componentKey: String) = editPref { prefs ->
+    suspend fun hideApp(
+        componentKey: String,
+        protectedPackages: Set<String> = emptySet(),
+    ) = editPref { prefs ->
+        val pkg = com.zenith.launcher.util.SocialMediaTimerEngine.extractPackageName(componentKey)
+        if (com.zenith.launcher.util.SocialMediaTimerEngine.isCriticalPackage(pkg, protectedPackages)) {
+            return@editPref
+        }
         val hidden = SettingsCodec.decodeList(prefs[Keys.HIDDEN_KEYS]).toMutableSet()
         hidden.add(componentKey)
         prefs[Keys.HIDDEN_KEYS] = SettingsCodec.encodeList(hidden.toList())
@@ -677,7 +697,10 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         prefs[Keys.SOCIAL_TIMER_DAILY_CAP_MINUTES] = backup.socialTimerDailyCapMinutes.coerceIn(0, 360)
         prefs[Keys.SOCIAL_TIMER_BREATH_PAUSE] = backup.socialTimerBreathPauseEnabled
         prefs[Keys.SOCIAL_TIMER_EXPLICITLY_EMPTY] = backup.socialTimerExplicitlyEmpty
-        prefs[Keys.SOCIAL_TIMER_PACKAGES] = SettingsCodec.encodeList(backup.socialTimerPackages.toList().sorted())
+        val safeTimerPackages = backup.socialTimerPackages.filterNot {
+            com.zenith.launcher.util.SocialMediaTimerEngine.isCriticalPackage(it)
+        }.sorted()
+        prefs[Keys.SOCIAL_TIMER_PACKAGES] = SettingsCodec.encodeList(safeTimerPackages)
         prefs[Keys.LOCKED_APP_PACKAGES] = SettingsCodec.encodeList(backup.lockedAppPackages.toList().sorted())
         prefs[Keys.LOCK_HIDDEN_VAULT] = backup.lockHiddenVault
         prefs[Keys.CONTACT_BIRTHDAYS_ENABLED] = backup.contactBirthdaysEnabled
@@ -702,7 +725,11 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         prefs[Keys.DOUBLE_TAP_ACTION] = backup.doubleTapAction.name
         prefs[Keys.FAVORITE_KEYS] = SettingsCodec.encodeList(backup.favoriteKeys)
         prefs[Keys.LAUNCH_COUNTS] = SettingsCodec.encodeIntMap(backup.launchCounts)
-        prefs[Keys.HIDDEN_KEYS] = SettingsCodec.encodeList(backup.hiddenKeys.toList())
+        val safeHiddenKeys = backup.hiddenKeys.filterNot {
+            val pkg = com.zenith.launcher.util.SocialMediaTimerEngine.extractPackageName(it)
+            com.zenith.launcher.util.SocialMediaTimerEngine.isCriticalPackage(pkg)
+        }
+        prefs[Keys.HIDDEN_KEYS] = SettingsCodec.encodeList(safeHiddenKeys)
         prefs[Keys.CUSTOM_LABELS] = SettingsCodec.encodeMap(backup.customLabels)
         prefs[Keys.QUICK_NOTES] = SettingsCodec.encodeNotes(backup.quickNotes)
         prefs[Keys.FOLDERS] = SettingsCodec.encodeFolders(backup.folders)

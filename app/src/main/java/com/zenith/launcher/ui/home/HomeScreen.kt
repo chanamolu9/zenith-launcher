@@ -2,6 +2,8 @@ package com.zenith.launcher.ui.home
 
 import android.graphics.Rect
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
@@ -64,6 +66,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -81,6 +84,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -170,6 +174,12 @@ fun HomeScreen(
     val totalPages = (1 + uiState.secondaryPages.size).coerceAtLeast(1)
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { totalPages })
     var isDraggingGridItem by remember { mutableStateOf(false) }
+    var nowPlayingExpanded by remember { mutableStateOf(false) }
+    var homeColumnHeightPx by remember { mutableIntStateOf(0) }
+    var nowPlayingSlotBottomPx by remember { mutableIntStateOf(0) }
+    LaunchedEffect(uiState.nowPlaying == null) {
+        if (uiState.nowPlaying == null) nowPlayingExpanded = false
+    }
 
     val latestOnPagerScrollingChanged by rememberUpdatedState(onPagerScrollingChanged)
     LaunchedEffect(pagerState.isScrollInProgress) {
@@ -649,25 +659,19 @@ fun HomeScreen(
                     }
                 }
             }
-            // Live Now Playing Liquid Glass Pill (appears cleanly above dock when media is active)
-            AnimatedVisibility(
-                visible = uiState.nowPlaying != null,
-                enter = fadeIn() + scaleIn(initialScale = 0.94f),
-                exit = fadeOut() + scaleOut(targetScale = 0.94f),
-            ) {
-                uiState.nowPlaying?.let { media ->
-                    Column {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        NowPlayingGlassPill(
-                            media = media,
-                            liquidGlassEnabled = glassEnabled,
-                            onOpenMediaApp = onOpenMediaApp,
-                            onPrevious = onMediaPrevious,
-                            onTogglePlayPause = onMediaPlayPause,
-                            onNext = onMediaNext,
-                        )
-                    }
-                }
+            // Fixed-height slot reserves space so expanding Now Playing in the sibling overlay
+            // NEVER remeasures or pushes the weighted HorizontalPager above it.
+            if (uiState.nowPlaying != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(60.dp)
+                        .onGloballyPositioned { coords ->
+                            val parentH = coords.parentLayoutCoordinates?.size?.height ?: 0
+                            if (parentH > 0) homeColumnHeightPx = parentH
+                            nowPlayingSlotBottomPx = (coords.positionInParent().y + coords.size.height).toInt()
+                        },
+                )
             }
 
             // Aligned Row isolated in its own recomposition scope so pagerState.currentPage
@@ -714,6 +718,43 @@ fun HomeScreen(
                 onOpenAppSwitcher = onOpenAppSwitcher,
                 onOpenDrawer = onOpenDrawer,
             )
+        }
+
+        // Sibling SharedTransition overlay for Now Playing — expands upward over the pager
+        // without causing a single measure/layout pass on the dense Home app grid!
+        val activeMedia = uiState.nowPlaying
+        if (activeMedia != null) {
+            val bottomOffsetDp = with(density) {
+                (homeColumnHeightPx - nowPlayingSlotBottomPx).coerceAtLeast(0).toDp()
+            }
+            @OptIn(ExperimentalSharedTransitionApi::class)
+            SharedTransitionLayout(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        translationX = dragOffsetX
+                        translationY = dragOffsetY
+                    }
+                    .padding(horizontal = 18.dp, vertical = 4.dp),
+            ) {
+                Box(
+                    contentAlignment = Alignment.BottomCenter,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(bottom = bottomOffsetDp),
+                ) {
+                    NowPlayingSharedOverlayPill(
+                        media = activeMedia,
+                        expanded = nowPlayingExpanded,
+                        liquidGlassEnabled = glassEnabled,
+                        onExpandedChange = { nowPlayingExpanded = it },
+                        onOpenMediaApp = onOpenMediaApp,
+                        onPrevious = onMediaPrevious,
+                        onTogglePlayPause = onMediaPlayPause,
+                        onNext = onMediaNext,
+                    )
+                }
+            }
         }
 
         // Isolated gesture preview pill so rapid drag snapshots don't recompose the entire HomeScreen

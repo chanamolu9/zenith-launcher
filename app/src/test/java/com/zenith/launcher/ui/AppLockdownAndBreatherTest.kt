@@ -109,6 +109,34 @@ class AppLockdownAndBreatherTest {
     }
 
     @Test
+    fun criticalAppsAreNeverBlockedOrSuppressedEvenInCorruptedConfig() {
+        val dynamicProtected = setOf("com.oem.customdialer", "com.oem.alarmclock")
+        assertTrue(SocialMediaTimerEngine.isCriticalPackage("com.android.phone"))
+        assertTrue(SocialMediaTimerEngine.isCriticalPackage("com.oem.customdialer", dynamicProtected))
+        assertFalse(
+            SocialMediaTimerEngine.isAppBlockedByDailyCap(
+                packageName = "com.android.dialer",
+                dailyUsedSeconds = 9999L,
+                dailyCapMinutes = 10,
+                customPackages = setOf("com.android.dialer", "com.instagram.android"),
+                protectedPackages = dynamicProtected,
+            ),
+        )
+        val suppressed = SocialMediaTimerEngine.resolveSuppressedNotificationPackages(
+            hiddenKeys = setOf("com.android.phone/Main", "com.oem.alarmclock/Main", "com.instagram.android/Main"),
+            dailyUsedSeconds = 9999L,
+            dailyCapMinutes = 10,
+            monitoredPackages = setOf("com.google.android.dialer", "com.oem.customdialer", "com.instagram.android"),
+            protectedPackages = dynamicProtected,
+        )
+        assertFalse("com.android.phone" in suppressed)
+        assertFalse("com.google.android.dialer" in suppressed)
+        assertFalse("com.oem.customdialer" in suppressed)
+        assertFalse("com.oem.alarmclock" in suppressed)
+        assertTrue("com.instagram.android" in suppressed)
+    }
+
+    @Test
     fun timeLimitReachedDialogClickThroughWorksAndDismisses() {
         var show by mutableStateOf(true)
         var openedSettings = false

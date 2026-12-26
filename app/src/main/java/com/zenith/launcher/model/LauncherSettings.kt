@@ -320,6 +320,7 @@ data class LauncherSettings(
     val ownerName: String = "",
     val lastOwnerBirthdayCelebratedYear: Int = 0,
     val onboardingCompleted: Boolean = false,
+    val setupWalkthroughVersion: Int = 0,
     val showWorkProfileApps: Boolean = true,
     val showHydrationHomeCard: Boolean = true,
     val autoCheckUpdates: Boolean = true,

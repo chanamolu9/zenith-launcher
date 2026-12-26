@@ -150,6 +150,77 @@ fun Modifier.reactiveGlassTouch(
 }
 
 /**
+ * Bounded directional glass press lean/grow physics (inspired by DroidGlass):
+ * applies a subtle `min * tanh(0.05 * offset / min)` translation toward finger drag
+ * strictly in the draw phase (`graphicsLayer`), intended ONLY for dominant floating
+ * surfaces like Now Playing — never dense grid or drawer rows.
+ */
+fun Modifier.directionalGlassLean(
+    enabled: Boolean = true,
+    maxShiftDp: Float = 6f,
+    pressedScale: Float = 1.018f,
+): Modifier = composed {
+    if (!enabled) return@composed this
+
+    var targetOffset by remember { mutableStateOf(Offset.Zero) }
+    var isPressed by remember { mutableStateOf(false) }
+
+    val scaleState = animateFloatAsState(
+        targetValue = if (isPressed) pressedScale else 1f,
+        animationSpec = spring(
+            dampingRatio = 0.8f,
+            stiffness = 380f,
+        ),
+        label = "glassLeanScale",
+    )
+    val leanXState = animateFloatAsState(
+        targetValue = targetOffset.x,
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
+        label = "glassLeanX",
+    )
+    val leanYState = animateFloatAsState(
+        targetValue = targetOffset.y,
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
+        label = "glassLeanY",
+    )
+
+    this
+        .pointerInput(maxShiftDp) {
+            awaitEachGesture {
+                val down = awaitFirstDown(
+                    requireUnconsumed = false,
+                    pass = PointerEventPass.Initial,
+                )
+                val origin = down.position
+                val maxShiftPx = maxShiftDp * density
+                isPressed = true
+                try {
+                    while (true) {
+                        val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                        val active = event.changes.firstOrNull { it.id == down.id }
+                        if (active == null || !active.pressed) break
+                        val dx = active.position.x - origin.x
+                        val dy = active.position.y - origin.y
+                        val boundedX = (maxShiftPx * kotlin.math.tanh(0.05f * dx / maxShiftPx.coerceAtLeast(1f)))
+                        val boundedY = (maxShiftPx * kotlin.math.tanh(0.05f * dy / maxShiftPx.coerceAtLeast(1f)))
+                        targetOffset = Offset(boundedX, boundedY)
+                    }
+                } finally {
+                    isPressed = false
+                    targetOffset = Offset.Zero
+                }
+            }
+        }
+        .graphicsLayer {
+            val s = scaleState.value
+            scaleX = s
+            scaleY = s
+            translationX = leanXState.value
+            translationY = leanYState.value
+        }
+}
+
+/**
  * Converts Compose [LayoutCoordinates] into Android screen-space [Rect] for
  * native clip-reveal app launch transitions.
  */

@@ -2,6 +2,17 @@
 
 All notable changes to **Zenith Launcher** are documented in this file.
 
+## [3.0.11] - 2026-12-25
+### Added & Polished
+- **Isometric AMOLED Setup Walkthrough & Feature Setup Sheets**: Added a 6-step swipeable `SetupWalkthroughOverlay` and reusable `FeatureSetupDialog` with custom isometric frosted-glass 3D hero artwork (`46 KB` WebP total), gradient headlines, glowing pill CTAs, and `docs/SETUP_INVENTORY.md`.
+- **Non-Destructive Upgrade Walkthrough**: Added `setupWalkthroughVersion` (separate from `onboardingCompleted`) so existing users keep all saved preferences while walking through once with already-enabled items marked `Already Enabled ✓`, plus a **Replay Setup Walkthrough** button inside **Settings → System, Reboot & Backup**.
+- **Now Playing Shared-Transition Morph & Glass Lean**: Added `NowPlayingSharedOverlayPill` in a sibling `SharedTransitionLayout` with a fixed `60.dp` Home slot so expanding never remeasures the Home pager, plus DroidGlass-style bounded `tanh` press lean (`directionalGlassLean`) on Now Playing only.
+
+### Fixed
+- **Critical-App Protection**: Added dynamic + static allow-list protection for default dialer, default SMS, `ACTION_SET_ALARM` handlers, telephony, and emergency packages across Hide, Monitored Apps picker, `SettingsRepository`, `LauncherViewModel`, and backup restore.
+- **Notification Accuracy & Rebinding**: Sorted active notifications newest-first before building previews, validated title/text before incrementing `unreadCounts`, and added `requestRebindIfDisconnected` on resume.
+- **Doze & Screen-Off Timer Safety**: Persisted active social-timer sessions with `elapsedRealtime()`, reconciled them in `onServiceConnected()`, and committed usage immediately on `ACTION_SCREEN_OFF`.
+
 ## [3.0.10] - 2026-12-25
 ### Added
 - **Birthday Reminder Quick Snooze (10, 20, 30, 45, 60 min)**: Added a **Snooze** action button directly on every Birthday notification. Tapping **Snooze** opens a compact Liquid Glass duration picker with 1-tap **10 min**, **20 min**, **30 min**, **45 min**, and **60 min (1 hr)** options (plus a **Send Now** shortcut), dismissing the current notification and re-firing it on time with your cake icon and this year's fresh draft.

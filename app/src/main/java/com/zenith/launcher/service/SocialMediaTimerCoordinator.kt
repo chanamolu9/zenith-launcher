@@ -41,7 +41,10 @@ object SocialMediaTimerCoordinator {
     private const val KEY_HIDDEN_KEYS = "hidden_keys"
     private const val KEY_USAGE_DAY = "usage_day"
     private const val KEY_USAGE_SECONDS = "usage_seconds"
-    private const val KEY_LAST_LOCKOUT_NOTICE_MS = "last_lockout_notice_ms"
+    private const val KEY_ACTIVE_PKG = "active_pkg"
+    private const val KEY_ACTIVE_START_ELAPSED_MS = "active_start_elapsed_ms"
+    private const val KEY_ACTIVE_DEADLINE_ELAPSED_MS = "active_deadline_elapsed_ms"
+    private const val KEY_ACTIVE_HIT_DAILY_CAP = "active_hit_daily_cap"
     private const val CHANNEL_ID = "zenith_social_timer"
     private const val WARNING_NOTIFICATION_ID = 4220
     private const val CLOSED_NOTIFICATION_ID = 4221
@@ -90,8 +93,34 @@ object SocialMediaTimerCoordinator {
         )
     }
 
+    /**
+     * Dynamically resolves critical dialer, SMS, alarm, telephony, and emergency packages
+     * that must never be hidden or time-limited, merged with static fallback seeds.
+     */
+    fun resolveProtectedPackages(context: Context): Set<String> {
+        val appCtx = context.applicationContext
+        val protected = SocialMediaTimerEngine.criticalSystemPackages.toMutableSet()
+        runCatching {
+            val tm = appCtx.getSystemService(Context.TELECOM_SERVICE) as? android.telecom.TelecomManager
+            tm?.defaultDialerPackage?.takeIf { it.isNotBlank() }?.let { protected += it }
+        }
+        runCatching {
+            android.provider.Telephony.Sms.getDefaultSmsPackage(appCtx)
+                ?.takeIf { it.isNotBlank() }
+                ?.let { protected += it }
+        }
+        runCatching {
+            val alarmIntent = android.content.Intent(android.provider.AlarmClock.ACTION_SET_ALARM)
+            appCtx.packageManager.queryIntentActivities(alarmIntent, 0).forEach { ri ->
+                ri.activityInfo?.packageName?.takeIf { it.isNotBlank() }?.let { protected += it }
+            }
+        }
+        return protected
+    }
+
     fun getSuppressedNotificationPackages(context: Context): Set<String> {
-        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val appCtx = context.applicationContext
+        val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val enabled = prefs.getBoolean(KEY_ENABLED, false)
         val dailyCapMinutes = prefs.getInt(KEY_DAILY_CAP_MINUTES, 0).coerceIn(0, 360)
         val explicitlyEmpty = prefs.getBoolean(KEY_EXPLICITLY_EMPTY, false)
@@ -105,7 +134,40 @@ object SocialMediaTimerCoordinator {
             monitoredPackages = customPackages,
             explicitlyEmpty = explicitlyEmpty,
             socialTimerEnabled = enabled,
+            protectedPackages = resolveProtectedPackages(appCtx),
         )
+    }
+
+    /**
+     * Reconciles any active social-timer session persisted before process death or deep Doze,
+     * committing elapsed time safely with a single monotonic clock (`elapsedRealtime()`).
+     */
+    internal fun reconcilePersistedSession(service: AccessibilityService) {
+        val prefs = service.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val persistedPkg = prefs.getString(KEY_ACTIVE_PKG, null)?.takeIf { it.isNotBlank() } ?: return
+        val startMs = prefs.getLong(KEY_ACTIVE_START_ELAPSED_MS, 0L)
+        val deadlineMs = prefs.getLong(KEY_ACTIVE_DEADLINE_ELAPSED_MS, 0L)
+        val nowMs = SystemClock.elapsedRealtime()
+        if (startMs <= 0L || nowMs < startMs) {
+            // Device rebooted (elapsedRealtime reset) — discard stale monotonic session cleanly.
+            clearPersistedSession(prefs)
+            return
+        }
+        val elapsedSec = ((minOf(nowMs, if (deadlineMs > startMs) deadlineMs else nowMs) - startMs) / 1000L)
+            .coerceIn(0L, 4L * 3600L)
+        if (elapsedSec > 0L) {
+            addDailyUsageSeconds(service.applicationContext, elapsedSec)
+        }
+        clearPersistedSession(prefs)
+        if (isScreenInteractive(service) && deadlineMs > startMs && nowMs >= deadlineMs) {
+            cancelNotifications(service)
+            ZenithNotificationListenerService.syncSuppressedPackages(
+                getSuppressedNotificationPackages(service),
+            )
+            service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+        } else {
+            onForegroundPackageChanged(service, persistedPkg)
+        }
     }
 
     fun refreshDailyUsage(context: Context) {
@@ -135,8 +197,12 @@ object SocialMediaTimerCoordinator {
         val explicitlyEmpty = prefs.getBoolean(KEY_EXPLICITLY_EMPTY, false)
         val customPackages = prefs.getStringSet(KEY_PACKAGES, emptySet()).orEmpty()
 
-        // Leaving a social app commits elapsed session seconds to today's total & resets session countdown
-        if (pkg == service.packageName || !SocialMediaTimerEngine.isMonitoredApp(pkg, customPackages, explicitlyEmpty)) {
+        // Leaving a social app or opening a critical app commits elapsed session seconds & resets countdown
+        val protectedPkgs = resolveProtectedPackages(service)
+        if (pkg == service.packageName ||
+            SocialMediaTimerEngine.isCriticalPackage(pkg, protectedPkgs) ||
+            !SocialMediaTimerEngine.isMonitoredApp(pkg, customPackages, explicitlyEmpty)
+        ) {
             clearActiveSession(service)
             return
         }
@@ -170,7 +236,8 @@ object SocialMediaTimerCoordinator {
         }
 
         activePackage = pkg
-        activeSessionStartedElapsedMs = SystemClock.elapsedRealtime()
+        val startedMs = SystemClock.elapsedRealtime()
+        activeSessionStartedElapsedMs = startedMs
 
         val sessionLimitMs = limitMinutes * 60_000L
         val remainingDailyMs = if (dailyCapMinutes > 0) {
@@ -180,6 +247,12 @@ object SocialMediaTimerCoordinator {
         }
         val effectiveLimitMs = minOf(sessionLimitMs, remainingDailyMs).coerceAtLeast(1000L)
         val hitDailyCap = dailyCapMinutes > 0 && remainingDailyMs <= sessionLimitMs
+        prefs.edit()
+            .putString(KEY_ACTIVE_PKG, pkg)
+            .putLong(KEY_ACTIVE_START_ELAPSED_MS, startedMs)
+            .putLong(KEY_ACTIVE_DEADLINE_ELAPSED_MS, startedMs + effectiveLimitMs)
+            .putBoolean(KEY_ACTIVE_HIT_DAILY_CAP, hitDailyCap)
+            .apply()
 
         if (effectiveLimitMs >= 180_000L) {
             val warningRunnable = Runnable {
@@ -251,6 +324,7 @@ object SocialMediaTimerCoordinator {
         }
         if (context != null) {
             cancelNotifications(context)
+            clearPersistedSession(context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE))
         }
         activeWarningRunnable?.let { mainHandler.removeCallbacks(it) }
         activeExpireRunnable?.let { mainHandler.removeCallbacks(it) }
@@ -258,6 +332,15 @@ object SocialMediaTimerCoordinator {
         activeExpireRunnable = null
         activePackage = null
         activeSessionStartedElapsedMs = 0L
+    }
+
+    private fun clearPersistedSession(prefs: android.content.SharedPreferences) {
+        prefs.edit()
+            .remove(KEY_ACTIVE_PKG)
+            .remove(KEY_ACTIVE_START_ELAPSED_MS)
+            .remove(KEY_ACTIVE_DEADLINE_ELAPSED_MS)
+            .remove(KEY_ACTIVE_HIT_DAILY_CAP)
+            .apply()
     }
 
     private fun isScreenInteractive(context: Context): Boolean {

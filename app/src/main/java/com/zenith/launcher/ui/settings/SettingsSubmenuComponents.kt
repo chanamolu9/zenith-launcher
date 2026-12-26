@@ -2085,7 +2085,7 @@ internal fun SystemRebootBackupSubmenu(
         }
     }
 
-    // BACKUP & RESTORE (.JSON)
+    // BACKUP & RESTORE (.JSON) + REPLAY SETUP WALKTHROUGH
     SettingsGlassCard {
         SettingsMicroHeader("Backup & Restore (.json)")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -2102,6 +2102,12 @@ internal fun SystemRebootBackupSubmenu(
                 modifier = Modifier.weight(1f),
             )
         }
+        SettingsPillChip(
+            label = "Replay Setup Walkthrough",
+            selected = false,
+            onClick = viewModel::openSetupWalkthroughReplay,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 
     // Footer + Privacy Policy link

@@ -87,6 +87,7 @@ fun AppActionsBottomSheet(
     folders: List<ResolvedFolder> = emptyList(),
     notificationPreview: NotificationPreview? = null,
     isAppLocked: Boolean = false,
+    isProtectedCritical: Boolean = false,
     onToggleAppLock: (() -> Unit)? = null,
     loadAppIcon: suspend (AppInfo) -> com.zenith.launcher.util.LoadedAppIcon?,
     loadAppShortcuts: suspend (AppInfo) -> List<AppRepository.AppShortcutItem> = { emptyList() },
@@ -278,18 +279,20 @@ fun AppActionsBottomSheet(
                     },
                     modifier = Modifier.weight(1f),
                 )
-                CompactActionTile(
-                    icon = Icons.Rounded.VisibilityOff,
-                    label = "Hide",
-                    active = false,
-                    destructive = false,
-                    dark = sheetDark,
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onHide()
-                    },
-                    modifier = Modifier.weight(1f),
-                )
+                if (!isProtectedCritical) {
+                    CompactActionTile(
+                        icon = Icons.Rounded.VisibilityOff,
+                        label = "Hide",
+                        active = false,
+                        destructive = false,
+                        dark = sheetDark,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onHide()
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 CompactActionTile(
                     icon = Icons.Rounded.Info,
                     label = "Info",

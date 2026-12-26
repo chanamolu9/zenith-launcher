@@ -411,10 +411,17 @@ fun SettingsScreen(
             }
         }
         var selectedPackages by remember { mutableStateOf(initialSelected) }
-        val distinctApps = remember(uiState.visibleApps, appSearch, initialSelected) {
+        val pickerContext = androidx.compose.ui.platform.LocalContext.current
+        val protectedPkgs = remember(pickerContext) {
+            com.zenith.launcher.service.SocialMediaTimerCoordinator.resolveProtectedPackages(pickerContext)
+        }
+        val distinctApps = remember(uiState.visibleApps, appSearch, initialSelected, protectedPkgs) {
             val q = appSearch.trim().lowercase()
             uiState.visibleApps
                 .distinctBy { it.packageName }
+                .filterNot {
+                    com.zenith.launcher.util.SocialMediaTimerEngine.isCriticalPackage(it.packageName, protectedPkgs)
+                }
                 .filter { q.isEmpty() || it.displayLabel.lowercase().contains(q) || it.packageName.lowercase().contains(q) }
                 .sortedWith(
                     compareByDescending<AppInfo> { it.packageName in initialSelected }

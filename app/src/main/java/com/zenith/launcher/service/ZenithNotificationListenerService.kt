@@ -144,7 +144,9 @@ class ZenithNotificationListenerService : NotificationListenerService() {
 
     private fun refreshNotifications() {
         val blocked = activeSuppressedPackages()
+        // Sort newest-first before selecting previews so package summaries are never stale.
         val active = runCatching { activeNotifications }.getOrNull().orEmpty()
+            .sortedByDescending { it.postTime }
         val counts = linkedMapOf<String, Int>()
         val previews = linkedMapOf<String, NotificationPreview>()
         val items = mutableListOf<ActiveNotificationItem>()
@@ -163,40 +165,40 @@ class ZenithNotificationListenerService : NotificationListenerService() {
             val isGroupSummary = (notif.flags and Notification.FLAG_GROUP_SUMMARY) != 0
             if (isOngoing || isGroupSummary) continue
 
+            val extras = notif.extras
+            val title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+            val text = extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+            // Validate content BEFORE incrementing unreadCounts so badges always match the inbox list.
+            if (title.isEmpty() && text.isEmpty()) continue
+
             val pkg = sbn.packageName
             val nextCount = (counts[pkg] ?: 0) + 1
             counts[pkg] = nextCount
 
-            val extras = notif.extras
-            val title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
-            val text = extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
-            if (title.isNotEmpty() || text.isNotEmpty()) {
-                val existing = previews[pkg]
-                if (existing == null) {
-                    previews[pkg] = NotificationPreview(
-                        packageName = pkg,
-                        title = title,
-                        text = text,
-                        count = nextCount,
-                    )
-                } else {
-                    previews[pkg] = existing.copy(count = nextCount)
-                }
-                items += ActiveNotificationItem(
-                    key = sbn.key,
+            val existing = previews[pkg]
+            if (existing == null) {
+                previews[pkg] = NotificationPreview(
                     packageName = pkg,
                     title = title,
                     text = text,
-                    postTimeMs = sbn.postTime,
+                    count = nextCount,
                 )
-                notif.contentIntent?.let { pi ->
-                    pendingIntents[sbn.key] = pi
-                    pendingIntentPackages[sbn.key] = pkg
-                }
+            } else {
+                previews[pkg] = existing.copy(count = nextCount)
+            }
+            items += ActiveNotificationItem(
+                key = sbn.key,
+                packageName = pkg,
+                title = title,
+                text = text,
+                postTimeMs = sbn.postTime,
+            )
+            notif.contentIntent?.let { pi ->
+                pendingIntents[sbn.key] = pi
+                pendingIntentPackages[sbn.key] = pkg
             }
         }
 
-        items.sortByDescending { it.postTimeMs }
         _unreadCounts.value = counts
         _latestPreviews.value = previews
         _activeNotificationsList.value = items
@@ -338,6 +340,27 @@ class ZenithNotificationListenerService : NotificationListenerService() {
             val svc = instance ?: return
             svc.cancelActiveSuppressedNotifications()
             svc.refreshNotifications()
+        }
+
+        /**
+         * Best-effort rebind when notification listener permission is granted but the OS
+         * disconnected the service (e.g., after deep Doze or process restart).
+         */
+        fun requestRebindIfDisconnected(context: Context) {
+            if (_isConnected.value || instance != null) return
+            val appCtx = context.applicationContext
+            val component = ComponentName(appCtx, ZenithNotificationListenerService::class.java)
+            val enabledListeners = runCatching {
+                android.provider.Settings.Secure.getString(
+                    appCtx.contentResolver,
+                    "enabled_notification_listeners",
+                )
+            }.getOrNull().orEmpty()
+            if (enabledListeners.contains(component.flattenToString()) ||
+                enabledListeners.contains(appCtx.packageName)
+            ) {
+                runCatching { requestRebind(component) }
+            }
         }
 
         private val _isConnected = MutableStateFlow(false)

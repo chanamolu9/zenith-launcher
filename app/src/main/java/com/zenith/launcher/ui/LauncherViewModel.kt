@@ -420,6 +420,7 @@ class LauncherViewModel(
             explicitlyEmpty = settings.socialTimerExplicitlyEmpty,
             knownAppPackages = projected.visibleApps.mapTo(mutableSetOf()) { it.packageName },
             socialTimerEnabled = settings.socialTimerEnabled,
+            protectedPackages = protectedCriticalPackages(),
         )
         val filteredUnreadCounts = if (settings.showNotificationDots) {
             env.signals.unreadCounts.filterKeys { it !in suppressedPackages }
@@ -681,6 +682,9 @@ class LauncherViewModel(
         }
     }
 
+    private fun protectedCriticalPackages(): Set<String> =
+        SocialMediaTimerCoordinator.resolveProtectedPackages(appContext)
+
     private fun currentSuppressedPackages(): Set<String> {
         val state = uiState.value
         val s = state.settings
@@ -692,6 +696,7 @@ class LauncherViewModel(
             explicitlyEmpty = s.socialTimerExplicitlyEmpty,
             knownAppPackages = state.visibleApps.mapTo(mutableSetOf()) { it.packageName },
             socialTimerEnabled = s.socialTimerEnabled,
+            protectedPackages = protectedCriticalPackages(),
         )
     }
 
@@ -704,6 +709,7 @@ class LauncherViewModel(
             dailyCapMinutes = s.socialTimerDailyCapMinutes,
             customPackages = s.socialTimerPackages,
             explicitlyEmpty = s.socialTimerExplicitlyEmpty,
+            protectedPackages = protectedCriticalPackages(),
         )
     }
 
@@ -995,8 +1001,13 @@ class LauncherViewModel(
 
     fun hideApp(app: AppInfo) {
         selectedAppForSheet.value = null
+        val protectedPkgs = protectedCriticalPackages()
+        if (SocialMediaTimerEngine.isCriticalPackage(app.packageName, protectedPkgs)) {
+            _effects.tryEmit(LauncherEffect.ShowMessage("${app.displayLabel} is protected and can't be hidden"))
+            return
+        }
         viewModelScope.launch {
-            settingsRepository.hideApp(app.componentKey)
+            settingsRepository.hideApp(app.componentKey, protectedPkgs)
             _effects.tryEmit(LauncherEffect.ShowMessage("Hidden ${app.displayLabel}"))
         }
     }
@@ -1077,6 +1088,25 @@ class LauncherViewModel(
         _effects.tryEmit(LauncherEffect.ShowMessage("Focus Mode: ${next.label}"))
     }
 
+    private val _showSetupWalkthroughReplay = MutableStateFlow(false)
+    val showSetupWalkthroughReplay: StateFlow<Boolean> = _showSetupWalkthroughReplay
+
+    fun openSetupWalkthroughReplay() {
+        _showSetupWalkthroughReplay.value = true
+    }
+
+    fun saveSetupProfileDraft(name: String, month: Int, day: Int, birthYear: Int) {
+        viewModelScope.launch {
+            if (name.isNotBlank()) settingsRepository.setOwnerName(name)
+            if (month in 1..12 && day in 1..31) {
+                settingsRepository.setOwnerBirthday(month, day)
+                settingsRepository.setLastOwnerBirthdayCelebratedYear(0)
+                hydrationRepository.seedDobFromOwnerBirthday(month, day, birthYear)
+                hydrationTickFlow.value += 1
+            }
+        }
+    }
+
     // First-Install Welcome Onboarding (Name & Birthday + optional Birth Year for Hydration)
     fun completeOnboarding(name: String, month: Int, day: Int, birthYear: Int) {
         viewModelScope.launch {
@@ -1088,6 +1118,8 @@ class LauncherViewModel(
                 hydrationTickFlow.value += 1
             }
             settingsRepository.setOnboardingCompleted(true)
+            settingsRepository.setSetupWalkthroughVersion(CURRENT_SETUP_WALKTHROUGH_VERSION)
+            _showSetupWalkthroughReplay.value = false
             _effects.tryEmit(
                 LauncherEffect.ShowMessage(
                     if (name.isNotBlank()) "Welcome to Zenith, $name!" else "Welcome to Zenith Launcher!"
@@ -1099,7 +1131,21 @@ class LauncherViewModel(
     fun skipOnboarding() {
         viewModelScope.launch {
             settingsRepository.setOnboardingCompleted(true)
+            settingsRepository.setSetupWalkthroughVersion(CURRENT_SETUP_WALKTHROUGH_VERSION)
+            _showSetupWalkthroughReplay.value = false
         }
+    }
+
+    fun completeSetupWalkthrough() {
+        viewModelScope.launch {
+            settingsRepository.setOnboardingCompleted(true)
+            settingsRepository.setSetupWalkthroughVersion(CURRENT_SETUP_WALKTHROUGH_VERSION)
+            _showSetupWalkthroughReplay.value = false
+        }
+    }
+
+    companion object {
+        const val CURRENT_SETUP_WALKTHROUGH_VERSION = 1
     }
 
     // Quick Notes 2.0 (timestamps, inline edit, pin-to-top, undo)
@@ -1498,7 +1544,11 @@ class LauncherViewModel(
         settingsRepository.setSocialTimerBreathPauseEnabled(enabled)
     }
     fun setSocialTimerPackages(packages: Set<String>) = viewModelScope.launch {
-        settingsRepository.setSocialTimerPackages(packages, explicitlyEmpty = packages.isEmpty())
+        settingsRepository.setSocialTimerPackages(
+            packages = packages,
+            explicitlyEmpty = packages.isEmpty(),
+            protectedPackages = protectedCriticalPackages(),
+        )
     }
 
     // Birthdays: Contact Wishes, Automatic SMS & Owner First-Unlock Celebration

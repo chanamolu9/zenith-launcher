@@ -85,6 +85,34 @@ object SocialMediaTimerEngine {
         return dailyUsedSeconds >= dailyCapMinutes * 60L
     }
 
+    /**
+     * Static fallback set of critical dialer, telephony, emergency, SMS, and clock packages
+     * that must never be hidden or locked out by screen-time limits.
+     */
+    val criticalSystemPackages: Set<String> = setOf(
+        "com.android.phone",
+        "com.android.server.telecom",
+        "com.android.emergency",
+        "com.android.dialer",
+        "com.google.android.dialer",
+        "com.samsung.android.dialer",
+        "com.android.mms",
+        "com.google.android.apps.messaging",
+        "com.samsung.android.messaging",
+        "com.android.deskclock",
+        "com.google.android.deskclock",
+        "com.sec.android.app.clockpackage",
+    )
+
+    fun isCriticalPackage(
+        packageName: String,
+        dynamicProtectedPackages: Set<String> = emptySet(),
+    ): Boolean {
+        val pkg = packageName.trim()
+        if (pkg.isEmpty()) return false
+        return pkg in criticalSystemPackages || pkg in dynamicProtectedPackages
+    }
+
     /** Extracts the Android package name from either `"pkg/cls"` or `"work:10/pkg/cls"`. */
     fun extractPackageName(componentKey: String): String {
         val trimmed = componentKey.trim()
@@ -105,7 +133,9 @@ object SocialMediaTimerEngine {
         customPackages: Set<String>,
         explicitlyEmpty: Boolean = false,
         installedPackages: Set<String> = emptySet(),
+        protectedPackages: Set<String> = emptySet(),
     ): Boolean {
+        if (isCriticalPackage(packageName, protectedPackages)) return false
         if (!isDailyCapReached(dailyUsedSeconds, dailyCapMinutes)) return false
         if (installedPackages.isNotEmpty() && packageName !in installedPackages) return false
         return isMonitoredApp(packageName, customPackages, explicitlyEmpty)
@@ -115,6 +145,7 @@ object SocialMediaTimerEngine {
      * Single source of truth for packages whose notifications must be blocked & hidden:
      * - All hidden apps (from `hiddenKeys`)
      * - All monitored limited apps once the daily cap is reached
+     * Never suppresses critical dialer, SMS, alarm, telephony, or emergency packages.
      */
     fun resolveSuppressedNotificationPackages(
         hiddenKeys: Set<String>,
@@ -124,19 +155,25 @@ object SocialMediaTimerEngine {
         explicitlyEmpty: Boolean = false,
         knownAppPackages: Set<String> = emptySet(),
         socialTimerEnabled: Boolean = true,
+        protectedPackages: Set<String> = emptySet(),
     ): Set<String> {
         val suppressed = mutableSetOf<String>()
         for (key in hiddenKeys) {
             val pkg = extractPackageName(key)
-            if (pkg.isNotEmpty()) suppressed += pkg
+            if (pkg.isNotEmpty() && !isCriticalPackage(pkg, protectedPackages)) suppressed += pkg
         }
         if (socialTimerEnabled && isDailyCapReached(dailyUsedSeconds, dailyCapMinutes)) {
             if (monitoredPackages.isNotEmpty()) {
-                suppressed.addAll(monitoredPackages.map { it.trim() }.filter { it.isNotEmpty() })
+                for (raw in monitoredPackages) {
+                    val pkg = raw.trim()
+                    if (pkg.isNotEmpty() && !isCriticalPackage(pkg, protectedPackages)) suppressed += pkg
+                }
             } else if (!explicitlyEmpty) {
-                suppressed.addAll(defaultSocialPackages)
+                for (pkg in defaultSocialPackages) {
+                    if (!isCriticalPackage(pkg, protectedPackages)) suppressed += pkg
+                }
                 for (pkg in knownAppPackages) {
-                    if (isDefaultSocialMediaApp(pkg)) suppressed += pkg
+                    if (isDefaultSocialMediaApp(pkg) && !isCriticalPackage(pkg, protectedPackages)) suppressed += pkg
                 }
             }
         }

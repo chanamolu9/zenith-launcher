@@ -1,6 +1,10 @@
 package com.zenith.launcher.service
 
 import android.accessibilityservice.AccessibilityService
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Build
 import android.view.accessibility.AccessibilityEvent
 import java.lang.ref.WeakReference
@@ -11,9 +15,25 @@ import java.lang.ref.WeakReference
  */
 class ZenithAccessibilityService : AccessibilityService() {
 
+    private var screenOffRegistered = false
+    private val screenOffReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_SCREEN_OFF) {
+                SocialMediaTimerCoordinator.clearActiveSession(this@ZenithAccessibilityService)
+            }
+        }
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         instanceRef = WeakReference(this)
+        if (!screenOffRegistered) {
+            runCatching {
+                registerReceiver(screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
+                screenOffRegistered = true
+            }
+        }
+        SocialMediaTimerCoordinator.reconcilePersistedSession(this)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -36,6 +56,10 @@ class ZenithAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        if (screenOffRegistered) {
+            runCatching { unregisterReceiver(screenOffReceiver) }
+            screenOffRegistered = false
+        }
         SocialMediaTimerCoordinator.clearActiveSession(this)
         com.zenith.launcher.assistant.ConversationAssistantCoordinator.clearSession()
         if (instanceRef?.get() === this) {

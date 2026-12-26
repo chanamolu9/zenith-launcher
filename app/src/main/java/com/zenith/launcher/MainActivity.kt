@@ -95,6 +95,10 @@ import com.zenith.launcher.ui.home.LiquidGlassWeatherSheet
 import com.zenith.launcher.ui.home.SocialBreathPauseDialog
 import com.zenith.launcher.ui.home.TimeLimitReachedDialog
 import com.zenith.launcher.ui.home.WelcomeOnboardingDialog
+import com.zenith.launcher.ui.setup.FeatureSetupDialog
+import com.zenith.launcher.ui.setup.SetupAccent
+import com.zenith.launcher.ui.setup.SetupStepSpec
+import com.zenith.launcher.ui.setup.SetupWalkthroughOverlay
 import com.zenith.launcher.ui.notes.QuickNotesScreen
 import com.zenith.launcher.ui.settings.SettingsScreen
 import com.zenith.launcher.ui.theme.ZenithTheme
@@ -618,6 +622,7 @@ class MainActivity : ComponentActivity() {
         viewModel.refreshBirthdays()
         viewModel.refreshSmartCardsAndStatus()
         com.zenith.launcher.service.SocialMediaTimerCoordinator.cancelNotifications(this)
+        com.zenith.launcher.service.ZenithNotificationListenerService.requestRebindIfDisconnected(this)
         checkOwnerBirthdayIfUnlocked()
     }
 
@@ -1219,16 +1224,117 @@ private fun ZenithLauncherRoot(
         }
     }
 
-    // First-Install / Post-Upgrade Welcome Onboarding (captures First Name, Last Name & Date of Birth once)
-    if (!uiState.settings.onboardingCompleted && !uiState.isLoadingApps) {
-        WelcomeOnboardingDialog(
-            liquidGlassEnabled = glassEnabled,
-            onComplete = viewModel::completeOnboarding,
-            onSkip = viewModel::skipOnboarding,
+    // Isometric AMOLED Setup Walkthrough (runs on fresh install AND once for upgrading users,
+    // preserving all existing preferences and showing live Already Enabled status per step).
+    val showSetupReplay by viewModel.showSetupWalkthroughReplay.collectAsStateWithLifecycle()
+    val shouldShowSetupWalkthrough = (
+        uiState.settings.setupWalkthroughVersion < com.zenith.launcher.ui.LauncherViewModel.CURRENT_SETUP_WALKTHROUGH_VERSION ||
+            showSetupReplay
+        ) && !uiState.isLoadingApps
+    if (shouldShowSetupWalkthrough) {
+        val accRunning = remember(isWindowFocused) {
+            com.zenith.launcher.service.ZenithAccessibilityService.isRunning
+        }
+        val setupSteps = remember(
+            uiState.isDefaultLauncher,
+            uiState.settings.socialTimerEnabled,
+            uiState.settings.socialTimerBreathPauseEnabled,
+            uiState.isNotificationAccessGranted,
+            accRunning,
+            uiState.weatherState.hasLocationPermission,
+            uiState.hydrationSnapshot.profile.enabled,
+            uiState.settings.contactBirthdaysEnabled,
+            uiState.assistantSettings.enabled,
+        ) {
+            listOf(
+                SetupStepSpec(
+                    id = "home",
+                    title = "Home,\nPerfected",
+                    description = "Make Zenith your default home screen and personalize your name and date of birth without spoiling surprises.",
+                    accent = SetupAccent.CYAN_BLUE,
+                    heroResId = R.drawable.setup_hero_home,
+                    isEnabled = uiState.isDefaultLauncher,
+                    actionLabel = "Set Default Launcher",
+                    onAction = viewModel::openDefaultLauncherSettings,
+                    isProfileStep = true,
+                ),
+                SetupStepSpec(
+                    id = "time",
+                    title = "Time",
+                    description = "Set calm daily app caps, a 5-second breathing pause, and automatic notification lockdown at your limit.",
+                    accent = SetupAccent.LAVENDER_BLUE,
+                    heroResId = R.drawable.setup_hero_time,
+                    isEnabled = uiState.settings.socialTimerEnabled || uiState.settings.socialTimerBreathPauseEnabled,
+                    actionLabel = "Enable Mindful Limits",
+                    onAction = {
+                        viewModel.setSocialTimerBreathPauseEnabled(true)
+                        viewModel.openSocialTimerSettings()
+                    },
+                ),
+                SetupStepSpec(
+                    id = "notifications",
+                    title = "Live\nNotifications",
+                    description = "Show unread dots, 999+ badges, and live Now Playing while hiding alerts from hidden or capped apps.",
+                    accent = SetupAccent.ELECTRIC_BLUE,
+                    heroResId = R.drawable.setup_hero_notifications,
+                    isEnabled = uiState.isNotificationAccessGranted,
+                    actionLabel = "Allow Notification Access",
+                    onAction = viewModel::openNotificationListenerSettings,
+                ),
+                SetupStepSpec(
+                    id = "privacy",
+                    title = "Privacy &\nGestures",
+                    description = "Turn on optional Accessibility for lock/Recents gestures, app-limit closing, and on-device reply polish.",
+                    accent = SetupAccent.CYAN_BLUE,
+                    heroResId = R.drawable.setup_hero_privacy,
+                    isEnabled = accRunning,
+                    actionLabel = "Open Accessibility",
+                    onAction = { showAccessibilityDialog = true },
+                ),
+                SetupStepSpec(
+                    id = "weather",
+                    title = "Live\nWeather Sky",
+                    description = "Enable coarse location for the animated weather backdrop and hourly forecast behind your glass surfaces.",
+                    accent = SetupAccent.LAVENDER_BLUE,
+                    heroResId = R.drawable.setup_hero_weather,
+                    isEnabled = uiState.weatherState.hasLocationPermission,
+                    actionLabel = "Allow Location",
+                    onAction = onRequestLocationPermission,
+                ),
+                SetupStepSpec(
+                    id = "assistants",
+                    title = "Smart\nAssistants",
+                    description = buildString {
+                        val ready = listOfNotNull(
+                            "Hydration".takeIf { uiState.hydrationSnapshot.profile.enabled },
+                            "Birthdays".takeIf { uiState.settings.contactBirthdaysEnabled },
+                            "Reply Polish".takeIf { uiState.assistantSettings.enabled },
+                        )
+                        if (ready.isEmpty()) {
+                            append("Optional on-device hydration reminders, birthday wishes, and grammar polish are ready inside Settings.")
+                        } else {
+                            append("Active: ${ready.joinToString(", ")}. Everything stays on-device with zero analytics.")
+                        }
+                    },
+                    accent = SetupAccent.ELECTRIC_BLUE,
+                    heroResId = null,
+                    isEnabled = uiState.hydrationSnapshot.profile.enabled ||
+                        uiState.settings.contactBirthdaysEnabled ||
+                        uiState.assistantSettings.enabled,
+                    primaryLabel = "Explore Zenith",
+                ),
+            )
+        }
+        SetupWalkthroughOverlay(
+            steps = setupSteps,
             initialName = uiState.settings.ownerName,
             initialMonth = uiState.settings.ownerBirthdayMonth.takeIf { it in 1..12 } ?: 1,
             initialDay = uiState.settings.ownerBirthdayDay.takeIf { it in 1..31 } ?: 1,
             initialBirthYear = uiState.hydrationSnapshot.profile.dobYear,
+            isUpgradeWalkthrough = uiState.settings.onboardingCompleted && !showSetupReplay,
+            onSaveProfile = viewModel::saveSetupProfileDraft,
+            onComplete = viewModel::completeSetupWalkthrough,
+            onSkip = viewModel::skipOnboarding,
         )
     }
 
@@ -1312,6 +1418,13 @@ private fun ZenithLauncherRoot(
             .firstOrNull { f -> f.apps.any { it.componentKey == selectedApp.componentKey } }
         val preview = uiState.notificationPreviews[selectedApp.packageName]
         val isLocked = viewModel.isAppBiometricallyLocked(selectedApp)
+        val sheetContext = androidx.compose.ui.platform.LocalContext.current
+        val isCriticalApp = remember(selectedApp.packageName, sheetContext) {
+            com.zenith.launcher.util.SocialMediaTimerEngine.isCriticalPackage(
+                selectedApp.packageName,
+                com.zenith.launcher.service.SocialMediaTimerCoordinator.resolveProtectedPackages(sheetContext),
+            )
+        }
         AppActionsBottomSheet(
             app = selectedApp,
             favoriteCount = uiState.favoriteApps.size,
@@ -1320,6 +1433,7 @@ private fun ZenithLauncherRoot(
             folders = uiState.folders,
             notificationPreview = preview,
             isAppLocked = isLocked,
+            isProtectedCritical = isCriticalApp,
             onToggleAppLock = {
                 if (isLocked) {
                     onAuthenticateBiometrics(
@@ -1525,35 +1639,20 @@ private fun ZenithLauncherRoot(
 
     // Google Play compliant Prominent Disclosure for optional AccessibilityService
     if (showAccessibilityDialog) {
-        com.zenith.launcher.ui.components.LiquidGlassDialog(
-            title = "Accessibility Service",
-            subtitle = "Optional permission for system actions, app timer & opt-in reply polish",
-            liquidGlassEnabled = glassEnabled,
-            onDismissRequest = { showAccessibilityDialog = false },
-            actions = {
-                com.zenith.launcher.ui.components.LiquidGlassDialogButton(
-                    label = "Not Now",
-                    onClick = { showAccessibilityDialog = false },
-                )
-                com.zenith.launcher.ui.components.LiquidGlassDialogButton(
-                    label = "Agree & Open Settings",
-                    primary = true,
-                    onClick = {
-                        showAccessibilityDialog = false
-                        viewModel.openAccessibilitySettings()
-                    },
-                )
+        FeatureSetupDialog(
+            spec = SetupStepSpec(
+                id = "accessibility_disclosure",
+                title = "Accessibility Service",
+                description = "Optional permission solely for gestures (lock, shade, Recents), closing timed apps at your limit, and opt-in reply polish inside allow-listed chat apps. Banking, password, and auth screens are always blocked.",
+                accent = SetupAccent.CYAN_BLUE,
+                heroResId = R.drawable.setup_hero_privacy,
+                actionLabel = "Agree & Open Settings",
+            ),
+            onConfirm = {
+                showAccessibilityDialog = false
+                viewModel.openAccessibilitySettings()
             },
-        ) {
-            Text(
-                text = "Zenith Launcher uses Android's optional AccessibilityService solely for features you turn on:\n\n" +
-                    "• Lock your screen, expand notifications, or open Recents / Restart menu\n" +
-                    "• Close timed Social Media apps when your session or daily limit expires\n" +
-                    "• Opt-in Reply & Grammar Assistant: only when enabled by you and only inside your allow-listed messaging apps, reads visible chat lines & draft box in memory to check grammar and replace text on tap\n\n" +
-                    "Zenith strictly blocks password fields, banking apps, and auth screens, and never saves or logs your conversations.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.92f),
-            )
-        }
+            onDismiss = { showAccessibilityDialog = false },
+        )
     }
 }
