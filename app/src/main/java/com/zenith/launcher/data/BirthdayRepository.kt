@@ -68,9 +68,9 @@ class BirthdayRepository(
         val found = linkedMapOf<String, BirthdayMessagingApp>()
         found[BirthdayEngine.CHANNEL_SMS_AUTO] = BirthdayMessagingApp(
             id = BirthdayEngine.CHANNEL_SMS_AUTO,
-            label = "SMS (Auto)",
+            label = "Messages (SMS)",
             packageName = null,
-            supportsAutoSend = true,
+            supportsAutoSend = false,
         )
 
         val curatedApps = listOf(

@@ -312,7 +312,6 @@ class MainActivity : ComponentActivity() {
 
             LaunchedEffect(
                 uiState.settings.contactBirthdaysEnabled,
-                uiState.settings.birthdayAutoSendSms,
                 uiState.settings.birthdayWishHour,
                 uiState.settings.birthdayWishMinute,
                 uiState.settings.contactBirthdayWishTimes,
@@ -321,13 +320,11 @@ class MainActivity : ComponentActivity() {
                 uiState.settings.contactBirthdayChannels,
                 uiState.settings.contactBirthdayAutoSendIds,
                 uiState.settings.birthdayWishSentYears,
-                uiState.hasSmsPermission,
                 uiState.contactBirthdays,
             ) {
                 com.zenith.launcher.service.BirthdayReminderManager.syncSchedule(
                     context = applicationContext,
                     enabled = uiState.settings.contactBirthdaysEnabled,
-                    autoSendSms = uiState.settings.birthdayAutoSendSms,
                     defaultHour = uiState.settings.birthdayWishHour,
                     defaultMinute = uiState.settings.birthdayWishMinute,
                     customWishTimes = uiState.settings.contactBirthdayWishTimes,
@@ -338,14 +335,15 @@ class MainActivity : ComponentActivity() {
                     sentYearsFromSettings = uiState.settings.birthdayWishSentYears,
                     contacts = uiState.contactBirthdays,
                 )
-                com.zenith.launcher.service.BirthdayReminderManager.dispatchDueAutoSendBirthdays(
+                com.zenith.launcher.service.BirthdayReminderManager.dispatchDueBirthdayNotifications(
                     context = applicationContext,
                     contacts = uiState.contactBirthdays,
                     enabled = uiState.settings.contactBirthdaysEnabled,
-                    autoSendSms = uiState.settings.birthdayAutoSendSms,
                     defaultHour = uiState.settings.birthdayWishHour,
                     defaultMinute = uiState.settings.birthdayWishMinute,
                     customWishMessages = uiState.settings.contactBirthdayMessages,
+                    defaultChannel = uiState.settings.birthdayDefaultChannel,
+                    customWishChannels = uiState.settings.contactBirthdayChannels,
                     enabledContactIds = uiState.settings.contactBirthdayAutoSendIds,
                     sentYearsFromSettings = uiState.settings.birthdayWishSentYears,
                 )
@@ -450,9 +448,18 @@ class MainActivity : ComponentActivity() {
             val fallbackName = intent.getStringExtra(
                 com.zenith.launcher.service.BirthdayReminderManager.EXTRA_CONTACT_NAME
             ).orEmpty()
+            val directOpenApp = intent.getBooleanExtra(
+                com.zenith.launcher.service.BirthdayReminderManager.EXTRA_DIRECT_OPEN_APP,
+                false,
+            )
             intent.removeExtra(com.zenith.launcher.service.BirthdayReminderManager.EXTRA_CONTACT_ID)
             intent.removeExtra(com.zenith.launcher.service.BirthdayReminderManager.EXTRA_CONTACT_NAME)
-            viewModel.openBirthdayWishById(birthdayContactId, fallbackName)
+            intent.removeExtra(com.zenith.launcher.service.BirthdayReminderManager.EXTRA_DIRECT_OPEN_APP)
+            viewModel.openBirthdayWishById(
+                contactId = birthdayContactId,
+                fallbackName = fallbackName,
+                directOpenApp = directOpenApp,
+            )
             return true
         }
         if (intent.action == Intent.ACTION_SEND) {

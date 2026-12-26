@@ -2,6 +2,15 @@
 
 All notable changes to **Zenith Launcher** are documented in this file.
 
+## [3.0.8] - 2026-12-25
+### Added & Changed
+- **1-Tap Birthday Wish Notifications → Selected Messaging App**:
+  - On a toggled-ON contact's birthday at their scheduled time, Zenith fires a crisp Birthday notification previewing this year's drafted wish.
+  - Tapping the notification (or its **Open `<App>`** button) directly launches your chosen messaging app (**WhatsApp**, **Google Messages**, **Telegram**, **Instagram**, **Signal**, **Messenger**, **Teams**, **Gmail**, etc.) pre-filled with the contact and drafted message so you just tap **Send** (with an **Edit Draft** action if you want to tweak it first).
+  - Restored the **Default Messaging App** selector chips in **Settings → Birthdays & Wishes** alongside the **Upcoming Birthdays This Week** list and per-contact **ON / OFF** toggles (with zero Home screen birthday banner and no `SEND_SMS` restricted-setting headaches).
+- **Fresh Yearly Rotating Birthday Drafts**:
+  - Added 12 distinct, warm Birthday wish templates that automatically rotate every calendar year per contact so you never send the exact same message two years in a row, plus a **Fresh Draft ↻** shuffle chip inside the wish dialog.
+
 ## [3.0.7] - 2026-12-25
 ### Changed & Fixed
 - **Upcoming Birthdays This Week Only**: **Settings → Birthdays & Wishes** now shows only contacts with birthdays coming up in the next 7 days (`Today` through `+7 days`), removing distant year-away birthdays from the list.

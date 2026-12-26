@@ -1432,27 +1432,44 @@ internal fun BirthdaysSubmenu(
         BirthdayEngine.filterUpcomingThisWeek(uiState.contactBirthdays, windowDays = 7)
     }
     @Suppress("UNUSED_EXPRESSION")
-    onRequestNotificationPermission
+    onRequestSmsPermission
 
     SettingsGlassCard {
         SettingsMicroHeader("Contact Birthday Wishes")
         SettingsInlineSwitchRow(
-            title = "Silent Auto-Send Birthday Wishes",
-            subtitle = if (uiState.hasSmsPermission) {
-                "Automatically sends a silent SMS at the selected time for contacts toggled on below — no banners or popups"
-            } else {
-                "Grant SMS permission below so toggled-on contacts receive silent automatic birthday SMS"
-            },
-            checked = settings.contactBirthdaysEnabled && settings.birthdayAutoSendSms,
+            title = "Birthday Wish Notifications",
+            subtitle = "Notify you on toggled contacts' birthdays — tap the notification to open your selected app with a fresh yearly draft ready to send",
+            checked = settings.contactBirthdaysEnabled,
             onCheckedChange = { enabled ->
                 viewModel.setContactBirthdaysEnabled(enabled)
-                viewModel.setBirthdayAutoSendSms(enabled)
                 if (enabled) {
                     if (!uiState.hasContactsPermission) onRequestContactsPermission()
-                    if (!uiState.hasSmsPermission) onRequestSmsPermission()
+                    onRequestNotificationPermission()
                 }
             },
         )
+
+        if (uiState.birthdayMessagingApps.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(2.dp))
+            SettingsMicroHeader("Default Messaging App")
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                uiState.birthdayMessagingApps.forEach { app ->
+                    SettingsPillChip(
+                        label = app.label,
+                        selected = settings.birthdayDefaultChannel == app.id,
+                        onClick = { viewModel.setBirthdayDefaultChannel(app.id) },
+                    )
+                }
+            }
+            Text(
+                text = "Tapping a Birthday notification opens this app with a new message drafted every year (you can also customize the app per contact).",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
 
         if (!uiState.hasContactsPermission) {
             SettingsPillChip(
@@ -1462,17 +1479,9 @@ internal fun BirthdaysSubmenu(
                 modifier = Modifier.fillMaxWidth(),
             )
         } else {
-            if (!uiState.hasSmsPermission) {
+            if (!uiState.canScheduleExactAlarms) {
                 SettingsPillChip(
-                    label = "Grant SMS Permission for Silent Auto-Send",
-                    selected = true,
-                    onClick = onRequestSmsPermission,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            if (uiState.hasSmsPermission && !uiState.canScheduleExactAlarms) {
-                SettingsPillChip(
-                    label = "Allow Exact-Time Alarms (On-Time Send)",
+                    label = "Allow Exact-Time Alarms (On-Time Notification)",
                     selected = false,
                     onClick = viewModel::openExactAlarmSettings,
                     modifier = Modifier.fillMaxWidth(),
@@ -1496,7 +1505,7 @@ internal fun BirthdaysSubmenu(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Default Auto-Send Time",
+                        text = "Default Notification Time",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -1518,7 +1527,7 @@ internal fun BirthdaysSubmenu(
             Spacer(modifier = Modifier.height(4.dp))
             SettingsMicroHeader("Upcoming Birthdays This Week")
             Text(
-                text = "Turn on the toggle for anyone you want to wish automatically at their selected time. Tap a contact to edit their time or message.",
+                text = "Turn on the toggle for anyone you want to wish. Tap a contact to preview this year's draft, pick a different app, or set a custom time.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1528,7 +1537,7 @@ internal fun BirthdaysSubmenu(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .background(if (dark) Color.White.copy(alpha = 0.04f) else Color.Black.copy(alpha = 0.03f))
+                        .background(MaterialTheme.colorScheme.onBackground.copy(alpha = if (dark) 0.04f else 0.03f))
                         .padding(horizontal = 14.dp, vertical = 14.dp),
                 ) {
                     Text(
@@ -1545,7 +1554,13 @@ internal fun BirthdaysSubmenu(
                         use24Hour = settings.use24HourClock,
                     )
                     val sentThisYear = contact.isSentInYear()
-                    val isAutoSendOn = contact.contactId in settings.contactBirthdayAutoSendIds
+                    val isNotifyOn = contact.contactId in settings.contactBirthdayAutoSendIds
+                    val effectiveChannel = (contact.preferredChannel ?: settings.birthdayDefaultChannel)
+                        .ifBlank { BirthdayEngine.CHANNEL_SMS_AUTO }
+                    val channelLabel = uiState.birthdayMessagingApps
+                        .firstOrNull { it.id == effectiveChannel }?.label
+                        ?: if (effectiveChannel == BirthdayEngine.CHANNEL_SMS_AUTO) "Messages" else "App"
+
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
@@ -1555,7 +1570,7 @@ internal fun BirthdaysSubmenu(
                                 when {
                                     sentThisYear ->
                                         if (dark) ZenithEmeraldFill.copy(alpha = 0.45f) else ZenithEmeraldBorder.copy(alpha = 0.14f)
-                                    contact.isToday && isAutoSendOn ->
+                                    contact.isToday && isNotifyOn ->
                                         if (dark) ZenithBlueFill.copy(alpha = 0.50f) else ZenithBlueBorder.copy(alpha = 0.14f)
                                     else -> MaterialTheme.colorScheme.onBackground.copy(alpha = if (dark) 0.05f else 0.04f)
                                 }
@@ -1568,8 +1583,8 @@ internal fun BirthdaysSubmenu(
                             contentDescription = null,
                             tint = when {
                                 sentThisYear -> ZenithEmeraldText
-                                isAutoSendOn && contact.isToday -> ZenithAmber
-                                isAutoSendOn -> ZenithBlueBright
+                                isNotifyOn && contact.isToday -> ZenithAmber
+                                isNotifyOn -> ZenithBlueBright
                                 else -> MaterialTheme.colorScheme.onSurfaceVariant
                             },
                             modifier = Modifier.size(18.dp),
@@ -1590,9 +1605,8 @@ internal fun BirthdaysSubmenu(
                             }
                             val statusText = when {
                                 sentThisYear -> "Sent ✓"
-                                !isAutoSendOn -> "Off · won't send"
-                                contact.phoneNumber.isNullOrBlank() -> "No phone number"
-                                else -> "Auto-SMS at $wishTime"
+                                !isNotifyOn -> "Off · no notification"
+                                else -> "$channelLabel at $wishTime"
                             }
                             Text(
                                 text = "${BirthdayEngine.formatMonthDay(contact.month, contact.day)} · $dayText · $statusText",
@@ -1602,12 +1616,11 @@ internal fun BirthdaysSubmenu(
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                         Switch(
-                            checked = isAutoSendOn,
+                            checked = isNotifyOn,
                             onCheckedChange = { checked ->
                                 if (checked) {
                                     if (!settings.contactBirthdaysEnabled) viewModel.setContactBirthdaysEnabled(true)
-                                    if (!settings.birthdayAutoSendSms) viewModel.setBirthdayAutoSendSms(true)
-                                    if (!uiState.hasSmsPermission) onRequestSmsPermission()
+                                    onRequestNotificationPermission()
                                 }
                                 viewModel.setContactBirthdayAutoSendEnabled(contact.contactId, checked)
                             },
@@ -1615,7 +1628,7 @@ internal fun BirthdaysSubmenu(
                                 checkedThumbColor = Color.White,
                                 checkedTrackColor = ZenithBlueBorder,
                                 uncheckedThumbColor = Color.White.copy(alpha = 0.9f),
-                                uncheckedTrackColor = if (dark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.16f),
+                                uncheckedTrackColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.16f),
                             ),
                         )
                     }

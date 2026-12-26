@@ -1598,7 +1598,11 @@ class LauncherViewModel(
         selectedBirthdayForWishFlow.value = contact
     }
 
-    fun openBirthdayWishById(contactId: String, fallbackName: String) {
+    fun openBirthdayWishById(
+        contactId: String,
+        fallbackName: String,
+        directOpenApp: Boolean = false,
+    ) {
         viewModelScope.launch {
             refreshBirthdayPermissions()
             if (birthdayMessagingAppsFlow.value.isEmpty()) {
@@ -1621,8 +1625,28 @@ class LauncherViewModel(
                     day = 1,
                     daysUntil = 0,
                 )
-            openHome()
-            selectedBirthdayForWishFlow.value = match
+            if (directOpenApp) {
+                val settings = uiState.value.settings
+                val channelId = (match.preferredChannel ?: settings.birthdayDefaultChannel)
+                    .ifBlank { com.zenith.launcher.util.BirthdayEngine.CHANNEL_SMS_AUTO }
+                val draft = com.zenith.launcher.util.BirthdayEngine.resolveWishMessage(
+                    contactName = match.displayName,
+                    customMessage = match.customWishMessage,
+                    contactKey = match.contactId,
+                )
+                val opened = birthdayRepository.sendWishViaApp(
+                    contact = match,
+                    message = draft,
+                    channelId = channelId,
+                )
+                if (!opened) {
+                    openHome()
+                    selectedBirthdayForWishFlow.value = match
+                }
+            } else {
+                openHome()
+                selectedBirthdayForWishFlow.value = match
+            }
         }
     }
 
@@ -1739,7 +1763,9 @@ class LauncherViewModel(
 
     fun setContactBirthdayAutoSendEnabled(contactId: String, enabled: Boolean) = viewModelScope.launch {
         settingsRepository.setContactBirthdayAutoSendEnabled(contactId, enabled)
-        if (!enabled) {
+        if (enabled) {
+            com.zenith.launcher.service.BirthdayReminderManager.clearSentYearForContact(appContext, contactId)
+        } else {
             com.zenith.launcher.service.BirthdayReminderManager.cancelContactWishAlarm(appContext, contactId)
         }
     }
@@ -1760,17 +1786,12 @@ class LauncherViewModel(
             minute = minute,
             use24Hour = uiState.value.settings.use24HourClock,
         )
-        val mode = if (uiState.value.settings.birthdayAutoSendSms && birthdayRepository.hasSmsPermission()) {
-            "auto-send"
-        } else {
-            "reminder"
-        }
-        _effects.tryEmit(LauncherEffect.ShowMessage("Default Birthday $mode time set for $formatted"))
+        _effects.tryEmit(LauncherEffect.ShowMessage("Default Birthday notification time set for $formatted"))
     }
 
     fun setContactCustomWishTime(contactId: String, hour: Int, minute: Int) = viewModelScope.launch {
         settingsRepository.setContactCustomWishTime(contactId, hour, minute)
-        // Re-arm today's wish whenever the user schedules a new time!
+        // Re-arm today's notification whenever the user schedules a new time!
         settingsRepository.clearBirthdayWishSentYear(contactId)
         com.zenith.launcher.service.BirthdayReminderManager.clearSentYearForContact(appContext, contactId)
         dismissedBirthdayBannerDayKeyFlow.value = ""
@@ -1779,13 +1800,11 @@ class LauncherViewModel(
             minute = minute,
             use24Hour = uiState.value.settings.use24HourClock,
         )
-        val isAutoSendOn = contactId in uiState.value.settings.contactBirthdayAutoSendIds
-        val msg = if (isAutoSendOn && birthdayRepository.hasSmsPermission()) {
-            "Scheduled silent Birthday SMS for $formatted"
-        } else if (isAutoSendOn) {
-            "Saved time ($formatted) — grant SMS permission for silent auto-send"
+        val isEnabled = contactId in uiState.value.settings.contactBirthdayAutoSendIds
+        val msg = if (isEnabled) {
+            "Scheduled Birthday notification for $formatted"
         } else {
-            "Saved Birthday time ($formatted) — turn on the contact's toggle to auto-send"
+            "Saved Birthday time ($formatted) — turn on the contact's toggle to get notified"
         }
         _effects.tryEmit(LauncherEffect.ShowMessage(msg))
     }

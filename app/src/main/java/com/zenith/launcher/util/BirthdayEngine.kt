@@ -228,13 +228,44 @@ object BirthdayEngine {
         }
     }
 
-    fun defaultBirthdayWishMessage(contactName: String): String {
+    val YEARLY_WISH_TEMPLATES: List<String> = listOf(
+        "Happy Birthday, {name}! \uD83C\uDF82\uD83C\uDF89 Wishing you an amazing year ahead filled with happiness, good health, and great memories!",
+        "Wishing you the happiest of birthdays, {name}! \uD83C\uDF88✨ Hope today brings lots of laughter, love, and everything that makes you smile.",
+        "Happy Birthday, {name}! \uD83E\uDD73 May this new chapter bring exciting adventures, peaceful days, and big wins your way.",
+        "Cheers to another wonderful trip around the sun, {name}! \uD83C\uDF89\uD83C\uDF1F Wishing you joy, success, and a fantastic celebration today.",
+        "Happy Birthday, {name}! \uD83C\uDF82\uD83D\uDC9B Hope your day is as bright and thoughtful as you are — enjoy every moment!",
+        "Sending you warm birthday wishes, {name}! \uD83C\uDF81\uD83C\uDF8A May the year ahead be full of good surprises and unforgettable moments.",
+        "Happy Birthday, {name}! \uD83C\uDF1F\uD83C\uDF89 Wishing you endless reasons to celebrate today and all year long.",
+        "Have a truly wonderful birthday, {name}! \uD83C\uDF82✨ Here's to great health, new milestones, and plenty of happy memories ahead.",
+        "Happy Birthday, {name}! \uD83C\uDF88\uD83C\uDF89 Hope you get spoiled today and kick off your best year yet!",
+        "Wishing you a joyful birthday, {name}! \uD83E\uDD73\uD83D\uDCAB May every month ahead bring fresh energy, laughter, and fulfillment.",
+        "Happy Birthday, {name}! \uD83C\uDF82\uD83C\uDF08 So grateful to celebrate another year of you — hope your day is extraordinary!",
+        "Warmest birthday wishes to you, {name}! \uD83C\uDF89✨ May this year bring everything you've been hoping for and more.",
+    )
+
+    /**
+     * Generates a fresh Birthday wish draft that automatically changes every calendar year
+     * for each contact (cycling through 12 distinct templates so consecutive years never repeat).
+     */
+    fun defaultBirthdayWishMessage(
+        contactName: String,
+        year: Int = currentYear(),
+        contactKey: String = contactName,
+        variantOffset: Int = 0,
+    ): String {
         val firstName = contactName.trim().substringBefore(" ").ifEmpty { "friend" }
-        return "Happy Birthday, $firstName! \uD83C\uDF82\uD83C\uDF89 Wishing you an amazing year ahead filled with happiness and great moments!"
+        val stableSeed = (contactKey.trim().lowercase(Locale.US).hashCode() and 0x7FFFFFFF)
+        val index = Math.floorMod(stableSeed + year + variantOffset, YEARLY_WISH_TEMPLATES.size)
+        return YEARLY_WISH_TEMPLATES[index].replace("{name}", firstName)
     }
 
-    fun resolveWishMessage(contactName: String, customMessage: String?): String =
-        customMessage?.trim()?.takeIf { it.isNotEmpty() } ?: defaultBirthdayWishMessage(contactName)
+    fun resolveWishMessage(
+        contactName: String,
+        customMessage: String?,
+        year: Int = currentYear(),
+        contactKey: String = contactName,
+    ): String = customMessage?.trim()?.takeIf { it.isNotEmpty() }
+        ?: defaultBirthdayWishMessage(contactName = contactName, year = year, contactKey = contactKey)
 
     /**
      * Pure-Kotlin evaluation of whether a contact's birthday wish should be auto-sent right now:

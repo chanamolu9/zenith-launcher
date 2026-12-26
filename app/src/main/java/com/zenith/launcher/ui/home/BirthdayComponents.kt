@@ -644,8 +644,13 @@ fun SendBirthdayWishDialog(
 ) {
     val firstName = contact.displayName.trim().substringBefore(" ").ifEmpty { "friend" }
     val initialMessage = remember(contact.contactId, contact.customWishMessage) {
-        BirthdayEngine.resolveWishMessage(contact.displayName, contact.customWishMessage)
+        BirthdayEngine.resolveWishMessage(
+            contactName = contact.displayName,
+            customMessage = contact.customWishMessage,
+            contactKey = contact.contactId,
+        )
     }
+    var draftVariantOffset by remember(contact.contactId) { mutableIntStateOf(0) }
     var message by remember(contact.contactId, contact.customWishMessage) {
         mutableStateOf(initialMessage)
     }
@@ -658,9 +663,9 @@ fun SendBirthdayWishDialog(
             listOf(
                 com.zenith.launcher.data.BirthdayMessagingApp(
                     id = BirthdayEngine.CHANNEL_SMS_AUTO,
-                    label = "SMS (Auto)",
+                    label = "Messages (SMS)",
                     packageName = null,
-                    supportsAutoSend = true,
+                    supportsAutoSend = false,
                 ),
                 com.zenith.launcher.data.BirthdayMessagingApp(
                     id = "com.whatsapp",
@@ -798,15 +803,22 @@ fun SendBirthdayWishDialog(
                 singleLine = false,
             )
 
-            // Quick Tone Presets
+            // Quick Tone Presets & Fresh Yearly Draft Shuffle
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 FilterChip(
                     selected = false,
-                    onClick = { message = BirthdayEngine.defaultBirthdayWishMessage(contact.displayName) },
-                    label = { Text("Warm") },
+                    onClick = {
+                        draftVariantOffset += 1
+                        message = BirthdayEngine.defaultBirthdayWishMessage(
+                            contactName = contact.displayName,
+                            contactKey = contact.contactId,
+                            variantOffset = draftVariantOffset,
+                        )
+                    },
+                    label = { Text("Fresh Draft ↻") },
                 )
                 FilterChip(
                     selected = false,

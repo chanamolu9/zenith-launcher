@@ -1,13 +1,14 @@
 {
-  "versionCode": 36,
-  "versionName": "3.0.7",
-  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v3.0.7/ZenithLauncher-v3.0.7.apk",
-  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.7",
-  "sha256": "1fc6ba8886263bc808fb13158c5ee28a34458b4876543ad723261bf42df95b89",
-  "fileSizeBytes": 18707098,
-  "publishedAt": "2026-12-26T02:54:33Z",
+  "versionCode": 37,
+  "versionName": "3.0.8",
+  "apkUrl": "https://drive.google.com/uc?export=download&id=1bTl_hi2KIB0uQUTKYFGqYEg6vNYS9ALv",
+  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.8",
+  "sha256": "b7d1b2d907ddd8a839c1f28794b8229d420714199444e6b2df8a45e72b171909",
+  "fileSizeBytes": 18723486,
+  "publishedAt": "2026-12-26T03:06:10Z",
   "changelog": [
-    "Release v3.0.6: weekly upcoming birthdays list, per-contact silent auto-send toggle, and zero birthday banners/notifications",
-    "Release v3.0.6: app-limit & hidden-app lockdown, standalone breather, swipe perf & UI polish"
+    "1-Tap Birthday Wish Notifications: on a toggled-ON contact's birthday at their scheduled time, Zenith sends a notification previewing this year's drafted wish \u2014 tapping it directly opens your selected messaging app (WhatsApp, Google Messages, Telegram, Instagram, etc.) pre-filled with the contact and message so you just tap Send",
+    "Fresh Yearly Rotating Birthday Drafts: 12 distinct, warm birthday wish templates automatically rotate every year per contact so you never send the same message two years in a row (plus a Fresh Draft shuffle button)",
+    "Restored Default Messaging App selector in Settings -> Birthdays & Wishes alongside the Upcoming Birthdays This Week list and per-contact ON/OFF toggles (with no Home birthday banner and no restricted SMS permission needed)"
   ]
 }

@@ -300,4 +300,26 @@ class BirthdayEngineTest {
             ),
         )
     }
+
+    @Test
+    fun `defaultBirthdayWishMessage rotates to a different draft every year for 12 consecutive years`() {
+        val draftsByYear = (2026..2037).map { year ->
+            BirthdayEngine.defaultBirthdayWishMessage(
+                contactName = "Rashmita Chanamolu",
+                year = year,
+                contactKey = "contact_42",
+            )
+        }
+        // Every single year in the 12-year cycle must be unique and address Rashmita by first name
+        assertEquals(12, draftsByYear.distinct().size)
+        assertTrue(draftsByYear.all { it.contains("Rashmita") })
+        // Variant offset also rotates cleanly on demand
+        val shuffled = BirthdayEngine.defaultBirthdayWishMessage(
+            contactName = "Rashmita Chanamolu",
+            year = 2026,
+            contactKey = "contact_42",
+            variantOffset = 1,
+        )
+        assertEquals(draftsByYear[1], shuffled)
+    }
 }
