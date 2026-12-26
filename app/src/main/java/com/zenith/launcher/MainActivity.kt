@@ -287,6 +287,7 @@ class MainActivity : ComponentActivity() {
                 uiState.settings.socialTimerDailyCapMinutes,
                 uiState.settings.socialTimerPackages,
                 uiState.settings.socialTimerExplicitlyEmpty,
+                uiState.settings.socialTimerBreathPauseEnabled,
                 uiState.settings.hiddenKeys,
             ) {
                 com.zenith.launcher.service.SocialMediaTimerCoordinator.syncSettings(
@@ -297,6 +298,7 @@ class MainActivity : ComponentActivity() {
                     dailyCapMinutes = uiState.settings.socialTimerDailyCapMinutes,
                     explicitlyEmpty = uiState.settings.socialTimerExplicitlyEmpty,
                     hiddenKeys = uiState.settings.hiddenKeys,
+                    breathPauseEnabled = uiState.settings.socialTimerBreathPauseEnabled,
                 )
             }
 
@@ -442,6 +444,22 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(HydrationReminderManager.EXTRA_OPEN_HYDRATION_CHECKIN, false)) {
             intent.removeExtra(HydrationReminderManager.EXTRA_OPEN_HYDRATION_CHECKIN)
             viewModel.openHydrationCheckIn()
+            return true
+        }
+        val blockedLimitPkg = intent.getStringExtra(
+            com.zenith.launcher.service.SocialMediaTimerCoordinator.EXTRA_BLOCKED_LIMIT_PKG,
+        )
+        if (!blockedLimitPkg.isNullOrBlank()) {
+            intent.removeExtra(com.zenith.launcher.service.SocialMediaTimerCoordinator.EXTRA_BLOCKED_LIMIT_PKG)
+            viewModel.handleExternalBlockedLimit(blockedLimitPkg)
+            return true
+        }
+        val breathPausePkg = intent.getStringExtra(
+            com.zenith.launcher.service.SocialMediaTimerCoordinator.EXTRA_BREATH_PAUSE_PKG,
+        )
+        if (!breathPausePkg.isNullOrBlank()) {
+            intent.removeExtra(com.zenith.launcher.service.SocialMediaTimerCoordinator.EXTRA_BREATH_PAUSE_PKG)
+            viewModel.handleExternalBreathPause(breathPausePkg)
             return true
         }
         val birthdayContactId = intent.getStringExtra(

@@ -32,8 +32,12 @@ import java.util.Calendar
  */
 object SocialMediaTimerCoordinator {
 
+    const val EXTRA_BREATH_PAUSE_PKG = "com.zenith.launcher.extra.BREATH_PAUSE_PKG"
+    const val EXTRA_BLOCKED_LIMIT_PKG = "com.zenith.launcher.extra.BLOCKED_LIMIT_PKG"
+
     private const val PREFS_NAME = "zenith_social_timer_mirror"
     private const val KEY_ENABLED = "enabled"
+    private const val KEY_BREATH_PAUSE_ENABLED = "breath_pause_enabled"
     private const val KEY_LIMIT_MINUTES = "limit_minutes"
     private const val KEY_DAILY_CAP_MINUTES = "daily_cap_minutes"
     private const val KEY_EXPLICITLY_EMPTY = "explicitly_empty"
@@ -54,6 +58,44 @@ object SocialMediaTimerCoordinator {
     private var activeSessionStartedElapsedMs: Long = 0L
     private var activeWarningRunnable: Runnable? = null
     private var activeExpireRunnable: Runnable? = null
+    @Volatile private var approvedBreathPausePackage: String? = null
+    @Volatile private var approvedBreathPauseAtElapsedMs: Long = 0L
+    @Volatile private var lastInterceptNoticeElapsedMs: Long = 0L
+
+    fun markBreathPauseApproved(packageName: String) {
+        approvedBreathPausePackage = packageName.trim()
+        approvedBreathPauseAtElapsedMs = SystemClock.elapsedRealtime()
+    }
+
+    private fun consumeBreathPauseApproval(packageName: String): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        val valid = SocialMediaTimerEngine.isBreathPauseApprovalValid(
+            approvedPackage = approvedBreathPausePackage,
+            approvedAtElapsedMs = approvedBreathPauseAtElapsedMs,
+            targetPackage = packageName,
+            nowElapsedMs = now,
+        )
+        if (valid) {
+            approvedBreathPausePackage = null
+            approvedBreathPauseAtElapsedMs = 0L
+        }
+        return valid
+    }
+
+    private fun openZenithWithExtra(service: AccessibilityService, extraKey: String, packageName: String) {
+        service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+        runCatching {
+            val intent = android.content.Intent(service, com.zenith.launcher.MainActivity::class.java).apply {
+                addFlags(
+                    android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
+                        android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                        android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP,
+                )
+                putExtra(extraKey, packageName)
+            }
+            service.startActivity(intent)
+        }
+    }
 
     private val _closedEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val closedEvents: SharedFlow<String> = _closedEvents.asSharedFlow()
@@ -69,6 +111,7 @@ object SocialMediaTimerCoordinator {
         dailyCapMinutes: Int = 0,
         explicitlyEmpty: Boolean = false,
         hiddenKeys: Set<String> = emptySet(),
+        breathPauseEnabled: Boolean = false,
     ) {
         val appCtx = context.applicationContext
         val safeMinutes = limitMinutes.coerceIn(1, 240)
@@ -76,6 +119,7 @@ object SocialMediaTimerCoordinator {
         val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit()
             .putBoolean(KEY_ENABLED, enabled)
+            .putBoolean(KEY_BREATH_PAUSE_ENABLED, breathPauseEnabled)
             .putInt(KEY_LIMIT_MINUTES, safeMinutes)
             .putInt(KEY_DAILY_CAP_MINUTES, safeDailyCap)
             .putBoolean(KEY_EXPLICITLY_EMPTY, explicitlyEmpty)
@@ -208,7 +252,8 @@ object SocialMediaTimerCoordinator {
 
         val prefs = service.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val enabled = prefs.getBoolean(KEY_ENABLED, false)
-        if (!enabled) {
+        val breathPauseEnabled = prefs.getBoolean(KEY_BREATH_PAUSE_ENABLED, false)
+        if (!enabled && !breathPauseEnabled) {
             clearActiveSession(service)
             return
         }
@@ -243,16 +288,33 @@ object SocialMediaTimerCoordinator {
             return
         }
 
-        // If daily cumulative cap is already reached, immediately send user home gently
-        if (SocialMediaTimerEngine.isDailyCapReached(usedTodaySec, dailyCapMinutes)) {
+        // If daily cumulative cap is already reached, immediately send user home & show limit dialog
+        if (enabled && SocialMediaTimerEngine.isDailyCapReached(usedTodaySec, dailyCapMinutes)) {
             cancelNotifications(service)
             ZenithNotificationListenerService.syncSuppressedPackages(
                 getSuppressedNotificationPackages(service),
             )
-            service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+            openZenithWithExtra(service, EXTRA_BLOCKED_LIMIT_PKG, pkg)
             val capText = SocialMediaTimerEngine.formatLimitLabel(dailyCapMinutes)
             val msg = "Daily limit reached ($capText) — $appLabel and its notifications are locked until midnight"
             _closedEvents.tryEmit(msg)
+            return
+        }
+
+        // Enforce Quick Breather even when a monitored app is opened via a system-shade notification
+        // or external shortcut (outside Zenith's launcher grid).
+        if (breathPauseEnabled && !consumeBreathPauseApproval(pkg)) {
+            val nowMs = SystemClock.elapsedRealtime()
+            if (SocialMediaTimerEngine.shouldSendLockoutNotice(nowMs, lastInterceptNoticeElapsedMs, cooldownMs = 1_500L)) {
+                lastInterceptNoticeElapsedMs = nowMs
+                openZenithWithExtra(service, EXTRA_BREATH_PAUSE_PKG, pkg)
+            } else {
+                service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+            }
+            return
+        }
+
+        if (!enabled) {
             return
         }
 

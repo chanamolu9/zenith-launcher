@@ -220,6 +220,7 @@ class LauncherViewModel(
     private var contactsSearchJob: Job? = null
     private var pendingBreathPauseBounds: android.graphics.Rect? = null
     private var pendingBreathPauseHostViewRef: java.lang.ref.WeakReference<android.view.View>? = null
+    private var pendingBreathPauseNotificationKey: String? = null
 
     val updateStatus: StateFlow<com.zenith.launcher.data.AppUpdateStatus> = appUpdateRepository.status
     private val _showUpdateDialog = MutableStateFlow(false)
@@ -761,6 +762,8 @@ class LauncherViewModel(
     }
 
     fun openNotification(item: ActiveNotificationItem) {
+        // Refresh daily usage first so stale cap state can never let a notification slip through.
+        SocialMediaTimerCoordinator.refreshDailyUsage(appContext)
         if (isPackageBlockedByCap(item.packageName)) {
             ZenithNotificationListenerService.dismissNotification(item.key)
             _blockedLimitApp.value = blockedAppPlaceholder(item.packageName)
@@ -768,6 +771,16 @@ class LauncherViewModel(
         }
         if (item.packageName in currentSuppressedPackages()) {
             ZenithNotificationListenerService.dismissNotification(item.key)
+            return
+        }
+        val s = uiState.value.settings
+        if (s.socialTimerBreathPauseEnabled &&
+            SocialMediaTimerEngine.isMonitoredApp(item.packageName, s.socialTimerPackages, s.socialTimerExplicitlyEmpty)
+        ) {
+            pendingBreathPauseBounds = null
+            pendingBreathPauseHostViewRef = null
+            pendingBreathPauseNotificationKey = item.key
+            pendingBreathPauseAppFlow.value = blockedAppPlaceholder(item.packageName)
             return
         }
         val opened = ZenithNotificationListenerService.openNotification(item.key)
@@ -779,6 +792,7 @@ class LauncherViewModel(
     }
 
     fun launchPackage(packageName: String) {
+        SocialMediaTimerCoordinator.refreshDailyUsage(appContext)
         if (isPackageBlockedByCap(packageName)) {
             _blockedLimitApp.value = blockedAppPlaceholder(packageName)
             return
@@ -787,9 +801,36 @@ class LauncherViewModel(
             _effects.tryEmit(LauncherEffect.ShowMessage("App is hidden"))
             return
         }
+        val s = uiState.value.settings
+        if (s.socialTimerBreathPauseEnabled &&
+            SocialMediaTimerEngine.isMonitoredApp(packageName, s.socialTimerPackages, s.socialTimerExplicitlyEmpty)
+        ) {
+            pendingBreathPauseBounds = null
+            pendingBreathPauseHostViewRef = null
+            pendingBreathPauseNotificationKey = null
+            pendingBreathPauseAppFlow.value = blockedAppPlaceholder(packageName)
+            return
+        }
         if (appRepository.launchPackage(packageName)) {
             openHome()
         }
+    }
+
+    fun handleExternalBreathPause(packageName: String) {
+        SocialMediaTimerCoordinator.refreshDailyUsage(appContext)
+        if (isPackageBlockedByCap(packageName)) {
+            _blockedLimitApp.value = blockedAppPlaceholder(packageName)
+            return
+        }
+        pendingBreathPauseBounds = null
+        pendingBreathPauseHostViewRef = null
+        pendingBreathPauseNotificationKey = null
+        pendingBreathPauseAppFlow.value = blockedAppPlaceholder(packageName)
+    }
+
+    fun handleExternalBlockedLimit(packageName: String) {
+        SocialMediaTimerCoordinator.refreshDailyUsage(appContext)
+        _blockedLimitApp.value = blockedAppPlaceholder(packageName)
     }
 
     fun dismissNotification(key: String) = ZenithNotificationListenerService.dismissNotification(key)
@@ -947,11 +988,20 @@ class LauncherViewModel(
         val app = pendingBreathPauseAppFlow.value ?: return
         val bounds = pendingBreathPauseBounds
         val host = pendingBreathPauseHostViewRef?.get()
+        val notifKey = pendingBreathPauseNotificationKey
         dismissBreathPause()
+        SocialMediaTimerCoordinator.refreshDailyUsage(appContext)
         if (isPackageBlockedByCap(app.packageName)) {
             ZenithNotificationListenerService.syncSuppressedPackages(currentSuppressedPackages())
             _blockedLimitApp.value = app
             return
+        }
+        SocialMediaTimerCoordinator.markBreathPauseApproved(app.packageName)
+        if (notifKey != null) {
+            if (ZenithNotificationListenerService.openNotification(notifKey)) {
+                openHome()
+                return
+            }
         }
         launchAppImmediate(app, bounds, host)
     }
@@ -960,6 +1010,7 @@ class LauncherViewModel(
         pendingBreathPauseAppFlow.value = null
         pendingBreathPauseBounds = null
         pendingBreathPauseHostViewRef = null
+        pendingBreathPauseNotificationKey = null
     }
 
     private fun launchAppImmediate(

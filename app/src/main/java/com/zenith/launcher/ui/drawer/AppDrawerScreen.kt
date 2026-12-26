@@ -157,9 +157,7 @@ fun AppDrawerScreen(
     onOpenQuickNotes: () -> Unit = {},
     onOpenSettingsSubmenu: (String) -> Unit = {},
     onOpenReplyAssistant: () -> Unit = {},
-    onOpenNotification: (ActiveNotificationItem) -> Unit = { item ->
-        ZenithNotificationListenerService.openNotification(item.key)
-    },
+    onOpenNotification: (ActiveNotificationItem) -> Unit = {},
     onClearFocusMode: () -> Unit,
     onGeminiClick: () -> Unit = {},
     onVoiceSearchClick: () -> Unit,

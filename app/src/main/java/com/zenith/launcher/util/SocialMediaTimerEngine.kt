@@ -192,6 +192,24 @@ object SocialMediaTimerEngine {
         return lastNoticeMs <= 0L || (nowMs - lastNoticeMs) >= cooldownMs
     }
 
+    /**
+     * Pure helper verifying a one-shot Quick Breather approval token so launching a
+     * monitored app immediately after completing the breather is allowed without re-prompting,
+     * while tapping a notification from the system shade still triggers the breather.
+     */
+    fun isBreathPauseApprovalValid(
+        approvedPackage: String?,
+        approvedAtElapsedMs: Long,
+        targetPackage: String,
+        nowElapsedMs: Long,
+        windowMs: Long = 15_000L,
+    ): Boolean {
+        if (approvedPackage.isNullOrBlank() || approvedAtElapsedMs <= 0L) return false
+        if (approvedPackage != targetPackage) return false
+        val age = nowElapsedMs - approvedAtElapsedMs
+        return age in 0L..windowMs
+    }
+
     fun remainingDailySeconds(dailyUsedSeconds: Long, dailyCapMinutes: Int): Long {
         if (dailyCapMinutes <= 0) return Long.MAX_VALUE
         return (dailyCapMinutes * 60L - dailyUsedSeconds).coerceAtLeast(0L)
