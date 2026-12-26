@@ -1,12 +1,12 @@
 {
-  "versionCode": 34,
-  "versionName": "3.0.5",
-  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v3.0.5/ZenithLauncher-v3.0.5.apk",
-  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.5",
-  "sha256": "c9224d1c21fe903e5024465df4aeba3cd1e7662e2e3cece95ff2a447dd363357",
+  "versionCode": 35,
+  "versionName": "3.0.6",
+  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v3.0.6/ZenithLauncher-v3.0.6.apk",
+  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.6",
+  "sha256": "db23c63b4fb1b28c12b314361a1c1a783b3ac4349eff0cea838ef732cf41f1ed",
   "fileSizeBytes": 18707102,
-  "publishedAt": "2026-12-26T02:25:21Z",
+  "publishedAt": "2026-12-26T02:46:11Z",
   "changelog": [
-    "Release v3.0.5: First/Last Name & DOB onboarding, remove Birthday Celebration card, auto-clear Social Wellbeing icon, and fix in-app Reply & Grammar Assistant overlay"
+    "Release v3.0.6: app-limit & hidden-app lockdown, standalone breather, swipe perf & UI polish"
   ]
 }
