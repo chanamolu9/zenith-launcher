@@ -1,15 +1,13 @@
 {
   "versionCode": 36,
   "versionName": "3.0.7",
-  "apkUrl": "https://drive.google.com/uc?export=download&id=17JvrpVfuahDwoZuT6jXIXAWsTDQb5QK4",
+  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v3.0.7/ZenithLauncher-v3.0.7.apk",
   "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.7",
-  "sha256": "9b780560f3cfdf27b35ee213346a605b6f7434d01401ea183206d02db5c8ae09",
+  "sha256": "1fc6ba8886263bc808fb13158c5ee28a34458b4876543ad723261bf42df95b89",
   "fileSizeBytes": 18707098,
-  "publishedAt": "2026-12-26T02:49:32Z",
+  "publishedAt": "2026-12-26T02:54:33Z",
   "changelog": [
-    "Birthdays & Wishes now shows only upcoming contact birthdays in this week (next 7 days) instead of all year-round birthdays",
-    "Added a per-contact ON/OFF toggle on every upcoming birthday row: toggled-ON contacts silently and automatically receive a Birthday SMS at their selected time; toggled-OFF contacts receive nothing",
-    "Removed the Home screen Birthday banner and all Birthday status-bar notifications so automatic Birthday wishes happen 100% silently in the background",
-    "Includes all v3.0.6 improvements (App Limit lockdown & notification blocking, standalone breather pause, and swipe performance polish)"
+    "Release v3.0.6: weekly upcoming birthdays list, per-contact silent auto-send toggle, and zero birthday banners/notifications",
+    "Release v3.0.6: app-limit & hidden-app lockdown, standalone breather, swipe perf & UI polish"
   ]
 }
