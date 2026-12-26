@@ -1,12 +1,12 @@
 {
-  "versionCode": 39,
-  "versionName": "3.0.10",
-  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v3.0.10/ZenithLauncher-v3.0.10.apk",
-  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.10",
-  "sha256": "c9b1d0d4f817ed53013da77f1afc5497f39aeabcd8bed4f8adc64c3e3288192d",
-  "fileSizeBytes": 18724415,
-  "publishedAt": "2026-12-26T03:35:07Z",
+  "versionCode": 40,
+  "versionName": "3.0.11",
+  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v3.0.11/ZenithLauncher-v3.0.11.apk",
+  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.11",
+  "sha256": "d6386b609fa7b17298b43541a7565b1b05eea92900f693e132303d2363f6b938",
+  "fileSizeBytes": 18838242,
+  "publishedAt": "2026-12-26T04:52:39Z",
   "changelog": [
-    "Release v3.0.10: Birthday notification Quick Snooze (10, 20, 30, 45, 60 min)"
+    "Release v3.0.11: isometric AMOLED setup walkthrough, critical-app guard, Doze-safe timer & SharedTransition Now Playing"
   ]
 }
