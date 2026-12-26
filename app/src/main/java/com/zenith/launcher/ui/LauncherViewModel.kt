@@ -1145,7 +1145,7 @@ class LauncherViewModel(
     }
 
     companion object {
-        const val CURRENT_SETUP_WALKTHROUGH_VERSION = 1
+        const val CURRENT_SETUP_WALKTHROUGH_VERSION = 2
     }
 
     // Quick Notes 2.0 (timestamps, inline edit, pin-to-top, undo)

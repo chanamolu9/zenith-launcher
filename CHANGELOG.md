@@ -2,6 +2,10 @@
 
 All notable changes to **Zenith Launcher** are documented in this file.
 
+## [3.0.13] - 2026-12-25
+### Changed
+- **Setup Walkthrough Rollout (Version 2)**: Bumped `CURRENT_SETUP_WALKTHROUGH_VERSION` to `2` so both fresh installs and existing users updating from `v3.0.11`/`v3.0.12` walk through the polished, keyboard-safe, Light-Theme-readable setup menu once while keeping all saved preferences and showing `Already Enabled` badges on configured steps.
+
 ## [3.0.12] - 2026-12-25
 ### Fixed
 - **Setup Keyboard Overlap & Global Focus Scroll**: Switched `MainActivity` from `adjustNothing` to `adjustResize`, added `.imePadding()`, hero/footer collapse while typing, pager swipe lock, and a `Done` button to `SetupWalkthroughOverlay`, plus `BringIntoViewRequester` focus scrolling on `LiquidGlassTextField` across the app.
