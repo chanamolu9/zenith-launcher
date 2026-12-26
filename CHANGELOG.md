@@ -2,6 +2,10 @@
 
 All notable changes to **Zenith Launcher** are documented in this file.
 
+## [3.0.9] - 2026-12-25
+### Polished
+- **Birthday Cake Status-Bar Icon**: Replaced the Zenith logo icon on Birthday reminder notifications with a crisp monochrome **birthday cake with lit candle** vector icon (`ic_notif_birthday_cake`) so birthday notifications are immediately recognizable in the top status bar.
+
 ## [3.0.8] - 2026-12-25
 ### Added & Changed
 - **1-Tap Birthday Wish Notifications → Selected Messaging App**:

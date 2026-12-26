@@ -555,7 +555,7 @@ object BirthdayReminderManager {
         val expandedBody = "Tap to open $viaAppLabel with this year's draft:\n\"$draftMessage\""
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notif_birthday_cake)
             .setContentTitle("\uD83C\uDF82 Today is $contactName's Birthday!")
             .setContentText(shortBody)
             .setStyle(NotificationCompat.BigTextStyle().bigText(expandedBody))
