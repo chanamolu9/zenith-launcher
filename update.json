@@ -1,14 +1,12 @@
 {
-  "versionCode": 45,
-  "versionName": "3.0.16",
-  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v3.0.16/ZenithLauncher-v3.0.16.apk",
-  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.16",
-  "sha256": "2164e7c07ce6a251c6348cbe94abf5a8cb1c6a6bd0d75193524712c708fa2a31",
-  "fileSizeBytes": 19002082,
-  "publishedAt": "2026-12-26T21:15:51Z",
+  "versionCode": 46,
+  "versionName": "3.0.17",
+  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v3.0.17/ZenithLauncher-v3.0.17.apk",
+  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.17",
+  "sha256": "30599c450b639fef74b83b6638995a9debd0c8e7c117d1d3acc24cf3cc966dca",
+  "fileSizeBytes": 19018470,
+  "publishedAt": "2026-12-26T22:28:29Z",
   "changelog": [
-    "Release v3.0.16: OnePlus folders, keyboard focus fixes, Indian-English grammar engine & notification gating",
-    "fix(social-timer): close notification bypass for daily cap and quick breather",
-    "feat: customizable OnePlus folders, wizard, keyboard focus fixes, Indian-English grammar engine & Stitch polish"
+    "Release v3.0.17: fix search/keyboard typing, focus guards & add interactive Compose test suite"
   ]
 }
