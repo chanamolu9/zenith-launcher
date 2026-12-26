@@ -137,27 +137,34 @@ fun AppIconView(
                                 ),
                             )
                         }
-                        val meniscusTopLeft = Offset(this.size.width * 0.08f, -this.size.height * 0.10f)
-                        val meniscusSize = Size(this.size.width * 0.84f, this.size.height * 0.52f)
-                        val cachedMeniscusBrush = Brush.verticalGradient(
+                        val domeRadius = this.size.maxDimension * 0.58f
+                        val domeBaseX = this.size.width * 0.50f
+                        val domeBaseY = this.size.height * 0.18f
+                        val cachedMeniscusBrush = Brush.radialGradient(
                             colors = listOf(
-                                Color.White.copy(alpha = if (isFrosted) 0.54f else 0.44f),
-                                Color.White.copy(alpha = if (isFrosted) 0.14f else 0.08f),
+                                Color.White.copy(alpha = if (isFrosted) 0.52f else 0.42f),
+                                Color.White.copy(alpha = if (isFrosted) 0.16f else 0.10f),
                                 Color.Transparent,
                             ),
-                            startY = meniscusTopLeft.y,
-                            endY = meniscusTopLeft.y + meniscusSize.height,
+                            center = Offset.Zero,
+                            radius = domeRadius,
                         )
-                        val staticRimBrush = Brush.linearGradient(
-                            colorStops = arrayOf(
-                                0.0f to Color.White.copy(alpha = 0.88f),
-                                0.32f to Color.White.copy(alpha = 0.34f),
-                                0.66f to Color.Black.copy(alpha = 0.16f),
-                                1.0f to Color.White.copy(alpha = 0.50f),
+                        val rimShader = android.graphics.LinearGradient(
+                            0f,
+                            0f,
+                            this.size.width.coerceAtLeast(1f),
+                            this.size.height.coerceAtLeast(1f),
+                            intArrayOf(
+                                android.graphics.Color.argb((0.88f * 255f).toInt(), 255, 255, 255),
+                                android.graphics.Color.argb((0.34f * 255f).toInt(), 255, 255, 255),
+                                android.graphics.Color.argb((0.16f * 255f).toInt(), 0, 0, 0),
+                                android.graphics.Color.argb((0.50f * 255f).toInt(), 255, 255, 255),
                             ),
-                            start = Offset.Zero,
-                            end = Offset(this.size.width, this.size.height),
+                            floatArrayOf(0.0f, 0.32f, 0.66f, 1.0f),
+                            android.graphics.Shader.TileMode.CLAMP,
                         )
+                        val rimMatrix = android.graphics.Matrix()
+                        val dynamicRimBrush = androidx.compose.ui.graphics.ShaderBrush(rimShader)
 
                         onDrawWithContent {
                             drawOutline(outline = outline, brush = backWash)
@@ -165,25 +172,26 @@ fun AppIconView(
                             drawOutline(outline = outline, brush = overlayWash)
 
                             val tilt = tiltState.value
-                            val meniscusShiftX = tilt.x * this.size.width * 0.14f
-                            val meniscusShiftY = tilt.y * this.size.height * 0.08f
-                            if (meniscusShiftX == 0f && meniscusShiftY == 0f) {
-                                drawOval(
+                            val domeShiftX = domeBaseX + tilt.x * this.size.width * 0.24f
+                            val domeShiftY = domeBaseY + tilt.y * this.size.height * 0.18f
+                            translate(left = domeShiftX, top = domeShiftY) {
+                                drawCircle(
                                     brush = cachedMeniscusBrush,
-                                    topLeft = meniscusTopLeft,
-                                    size = meniscusSize,
+                                    radius = domeRadius,
+                                    center = Offset.Zero,
                                 )
-                            } else {
-                                translate(left = meniscusShiftX, top = meniscusShiftY) {
-                                    drawOval(
-                                        brush = cachedMeniscusBrush,
-                                        topLeft = meniscusTopLeft,
-                                        size = meniscusSize,
-                                    )
-                                }
                             }
 
-                            drawOutline(outline = outline, brush = staticRimBrush, style = strokeWidth)
+                            rimMatrix.reset()
+                            if (tilt.x != 0f || tilt.y != 0f) {
+                                rimMatrix.setRotate(
+                                    tilt.x * 36f + tilt.y * 14f,
+                                    this.size.width * 0.5f,
+                                    this.size.height * 0.5f,
+                                )
+                            }
+                            rimShader.setLocalMatrix(rimMatrix)
+                            drawOutline(outline = outline, brush = dynamicRimBrush, style = strokeWidth)
                         }
                     }
             } else if (contour != IconContour.FREEFORM) {

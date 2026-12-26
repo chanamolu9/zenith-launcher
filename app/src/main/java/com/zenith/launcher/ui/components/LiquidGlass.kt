@@ -272,25 +272,50 @@ fun Modifier.liquidGlass(
                 radius = (size.maxDimension * 0.72f).coerceAtLeast(1f),
             )
 
+            val tiltSheenRadius = (size.maxDimension * 0.68f).coerceAtLeast(1f)
+            val tiltBaseX = size.width * 0.5f
+            val tiltBaseY = size.height * 0.28f
             val cachedTiltSheenBrush = Brush.radialGradient(
                 colors = listOf(
-                    (skyAccent ?: baseHighlight).copy(alpha = if (isDark) 0.14f else 0.22f),
+                    (skyAccent ?: baseHighlight).copy(alpha = if (isDark) 0.16f else 0.24f),
+                    (skyAccent ?: baseHighlight).copy(alpha = if (isDark) 0.05f else 0.08f),
                     Color.Transparent,
                 ),
-                center = Offset(size.width * 0.5f, size.height * 0.25f),
-                radius = (size.maxDimension * 0.58f).coerceAtLeast(1f),
+                center = Offset.Zero,
+                radius = tiltSheenRadius,
             )
 
-            val staticRimGradient = Brush.linearGradient(
-                colorStops = arrayOf(
-                    0.0f to baseHighlight.copy(alpha = rimTopAlpha.coerceAtMost(1f)),
-                    0.38f to baseHighlight.copy(alpha = rimTopAlpha * 0.28f),
-                    0.72f to baseShadow.copy(alpha = if (isDark) 0.12f else 0.08f),
-                    1.0f to baseHighlight.copy(alpha = rimBottomAlpha),
+            // Zero-allocation rotating specular rim reflection powered by Shader localMatrix
+            val rimShader = android.graphics.LinearGradient(
+                0f,
+                0f,
+                size.width.coerceAtLeast(1f),
+                size.height.coerceAtLeast(1f),
+                intArrayOf(
+                    android.graphics.Color.argb(
+                        ((rimTopAlpha.coerceAtMost(1f)) * 255f).toInt(),
+                        255, 255, 255,
+                    ),
+                    android.graphics.Color.argb(
+                        ((rimTopAlpha * 0.28f).coerceIn(0f, 1f) * 255f).toInt(),
+                        255, 255, 255,
+                    ),
+                    android.graphics.Color.argb(
+                        ((if (isDark) 0.12f else 0.08f) * 255f).toInt(),
+                        if (isDark) 0 else 16,
+                        if (isDark) 0 else 19,
+                        if (isDark) 0 else 26,
+                    ),
+                    android.graphics.Color.argb(
+                        ((rimBottomAlpha.coerceIn(0f, 1f)) * 255f).toInt(),
+                        255, 255, 255,
+                    ),
                 ),
-                start = Offset.Zero,
-                end = Offset(size.width, size.height),
+                floatArrayOf(0.0f, 0.38f, 0.72f, 1.0f),
+                android.graphics.Shader.TileMode.CLAMP,
             )
+            val rimMatrix = android.graphics.Matrix()
+            val dynamicRimBrush = androidx.compose.ui.graphics.ShaderBrush(rimShader)
 
             val frostBrush = Brush.verticalGradient(
                 colorStops = arrayOf(
@@ -318,19 +343,39 @@ fun Modifier.liquidGlass(
                 drawOutline(outline = outline, brush = bodyGradient)
                 // 2. Subtle Material You / Dynamic Sky accent tint refraction
                 drawOutline(outline = outline, brush = tintGradient)
-                // 3. Upper surface light sheen + tilt-reactive translated highlight (0 shader allocs!)
+                // 3. Upper surface light sheen + seamless tilt-reactive circular highlight (zero rect cutoff!)
                 drawOutline(outline = outline, brush = topSheen)
                 if (tilt.x != 0f || tilt.y != 0f) {
-                    translate(left = tilt.x * size.width * 0.24f, top = tilt.y * size.height * 0.18f) {
-                        drawRect(brush = cachedTiltSheenBrush)
+                    translate(
+                        left = tiltBaseX + tilt.x * size.width * 0.30f,
+                        top = tiltBaseY + tilt.y * size.height * 0.22f,
+                    ) {
+                        drawCircle(
+                            brush = cachedTiltSheenBrush,
+                            radius = tiltSheenRadius,
+                            center = Offset.Zero,
+                        )
                     }
                 }
                 // 4. Interactive radial touch glow when pressed (cached brush + alpha)
                 if (glow > 0.01f) {
                     drawOutline(outline = outline, brush = cachedPressGlowBrush, alpha = glow)
                 }
-                // 5. Crisp directional specular rim border (cached brush -> 0 allocations!)
-                drawOutline(outline = outline, brush = staticRimGradient, style = rimStroke)
+                // 5. Crisp directional tilt-reactive specular rim border (zero per-frame allocations!)
+                rimMatrix.reset()
+                if (tilt.x != 0f || tilt.y != 0f) {
+                    rimMatrix.setTranslate(
+                        tilt.x * size.width * 0.26f,
+                        tilt.y * size.height * 0.20f,
+                    )
+                    rimMatrix.postRotate(
+                        tilt.x * 28f,
+                        size.width * 0.5f,
+                        size.height * 0.5f,
+                    )
+                }
+                rimShader.setLocalMatrix(rimMatrix)
+                drawOutline(outline = outline, brush = dynamicRimBrush, style = rimStroke)
                 // 6. Weather-reactive micro-glints along upper glass edge
                 if (showRainGlints && size.width > 90f) {
                     val beadY = 2.5.dp.toPx()

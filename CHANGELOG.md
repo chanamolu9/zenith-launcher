@@ -2,6 +2,11 @@
 
 All notable changes to **Zenith Launcher** are documented in this file.
 
+## [3.0.14] - 2026-12-26
+### Fixed
+- **Tilt-Reactive Liquid Glass Reflections**: Fixed the hard rectangular cutoff seam in `LiquidGlass.kt` (`translate { drawRect(...) }` → seamless circular radial `drawCircle`), restored zero-allocation rotating specular rim reflections via `Shader.setLocalMatrix` across `LiquidGlass.kt`, `AppIconView.kt`, and `FolderComponents.kt`, and upgraded icon/folder meniscus glints to smooth radial glass domes.
+- **Tilted Reflection Verification**: Added `LiquidGlassReflectionTest` rendering `0.0 / 0.0`, `+0.95 / -0.60`, and `-0.95 / +0.70` tilt states (`19_liquid_glass_tilted_audit.png`) to visually verify zero seams before release.
+
 ## [3.0.13] - 2026-12-25
 ### Changed
 - **Setup Walkthrough Rollout (Version 2)**: Bumped `CURRENT_SETUP_WALKTHROUGH_VERSION` to `2` so both fresh installs and existing users updating from `v3.0.11`/`v3.0.12` walk through the polished, keyboard-safe, Light-Theme-readable setup menu once while keeping all saved preferences and showing `Already Enabled` badges on configured steps.

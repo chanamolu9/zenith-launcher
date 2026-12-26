@@ -137,6 +137,7 @@ fun HomeGridFolderItem(
             )
             .padding(horizontal = 1.dp, vertical = 1.dp),
     ) {
+        val tiltState = com.zenith.launcher.ui.components.LocalGlassTiltState.current
         LiquidGlassSurface(
             shape = shape,
             prominence = LiquidGlassProminence.REGULAR,
@@ -146,35 +147,56 @@ fun HomeGridFolderItem(
                 .size(iconSize)
                 .drawWithCache {
                     val outline = shape.createOutline(size, layoutDirection, this)
-                    val meniscusBrush = Brush.verticalGradient(
+                    val domeRadius = size.maxDimension * 0.56f
+                    val domeBaseX = size.width * 0.50f
+                    val domeBaseY = size.height * 0.18f
+                    val meniscusBrush = Brush.radialGradient(
                         colors = listOf(
                             Color.White.copy(alpha = 0.34f),
+                            Color.White.copy(alpha = 0.10f),
                             Color.Transparent,
                         ),
-                        startY = 0f,
-                        endY = size.height * 0.48f,
+                        center = Offset.Zero,
+                        radius = domeRadius,
                     )
-                    val rimBrush = Brush.linearGradient(
-                        colorStops = arrayOf(
-                            0.0f to Color.White.copy(alpha = 0.78f),
-                            0.40f to Color.White.copy(alpha = 0.24f),
-                            1.0f to Color.White.copy(alpha = 0.42f),
+                    val rimShader = android.graphics.LinearGradient(
+                        0f,
+                        0f,
+                        size.width.coerceAtLeast(1f),
+                        size.height.coerceAtLeast(1f),
+                        intArrayOf(
+                            android.graphics.Color.argb((0.78f * 255f).toInt(), 255, 255, 255),
+                            android.graphics.Color.argb((0.24f * 255f).toInt(), 255, 255, 255),
+                            android.graphics.Color.argb((0.42f * 255f).toInt(), 255, 255, 255),
                         ),
-                        start = Offset.Zero,
-                        end = Offset(size.width, size.height),
+                        floatArrayOf(0.0f, 0.45f, 1.0f),
+                        android.graphics.Shader.TileMode.CLAMP,
                     )
+                    val rimMatrix = android.graphics.Matrix()
+                    val rimBrush = androidx.compose.ui.graphics.ShaderBrush(rimShader)
                     val rimStroke = Stroke(width = 1.4.dp.toPx())
-                    val meniscusTopLeft = Offset(size.width * 0.06f, -size.height * 0.08f)
-                    val meniscusSize = Size(size.width * 0.88f, size.height * 0.46f)
 
                     onDrawWithContent {
                         drawContent()
                         if (liquidGlassEnabled) {
-                            drawOval(
+                            val tilt = tiltState.value
+                            drawCircle(
                                 brush = meniscusBrush,
-                                topLeft = meniscusTopLeft,
-                                size = meniscusSize,
+                                radius = domeRadius,
+                                center = Offset(
+                                    domeBaseX + tilt.x * size.width * 0.22f,
+                                    domeBaseY + tilt.y * size.height * 0.16f,
+                                ),
                             )
+                            rimMatrix.reset()
+                            if (tilt.x != 0f || tilt.y != 0f) {
+                                rimMatrix.setRotate(
+                                    tilt.x * 32f + tilt.y * 12f,
+                                    size.width * 0.5f,
+                                    size.height * 0.5f,
+                                )
+                            }
+                            rimShader.setLocalMatrix(rimMatrix)
                             drawOutline(
                                 outline = outline,
                                 brush = rimBrush,
