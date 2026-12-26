@@ -61,6 +61,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -611,6 +612,7 @@ fun UnreadGlassDot(
         Box(
             contentAlignment = Alignment.Center,
             modifier = modifier
+                .testTag("unread_badge")
                 .clip(RoundedCornerShape(999.dp))
                 .background(MaterialTheme.colorScheme.primary)
                 .border(1.2.dp, Color.White.copy(alpha = 0.88f), RoundedCornerShape(999.dp))
@@ -631,6 +633,7 @@ fun UnreadGlassDot(
     } else {
         Box(
             modifier = modifier
+                .testTag("unread_badge")
                 .size(10.dp)
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.primary)
@@ -664,7 +667,6 @@ private fun DraggableGridAppCell(
         modifier = modifier
             .fillMaxWidth()
             .onGloballyPositioned { coords -> latestCoords[0] = coords }
-            .clip(RoundedCornerShape(14.dp))
             .springPressScale(
                 interactionSource = interactionSource,
                 pressedScale = 0.92f,
