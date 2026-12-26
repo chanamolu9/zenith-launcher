@@ -2,6 +2,18 @@
 
 All notable changes to **Zenith Launcher** are documented in this file.
 
+## [3.0.5] - 2026-12-25
+### Changed & Fixed
+- **Welcome Onboarding (First Name, Last Name & Date of Birth) & Surprise Birthday Privacy**:
+  - Removed the **"Your Birthday Celebration"** section (and owner birthday subtitle) from **Settings → Birthdays & Wishes** so your animated birthday greeting remains a genuine surprise.
+  - Upgraded the Welcome onboarding dialog with dedicated **First Name**, **Last Name**, and **Date of Birth** (Month, Day, Year) inputs without spoiling the birthday celebration, and fixed the trigger so it appears on **both fresh installs and app upgrades** whenever onboarding has not yet been completed.
+- **Social Wellbeing — Instant Notification Auto-Clear**:
+  - The 1-minute Social Media Timer warning notification now auto-clears immediately whenever you close or leave the social media app, lock the screen, return to Zenith Home, or when Zenith closes the app at time limit (plus a 60-second safety timeout).
+  - Removed the lingering post-close status-bar notification so no Zenith icon remains at the top of the screen once a social media app is closed (the brief in-app Home Snackbar remains).
+- **Reply & Grammar Assistant — Reliable In-App Overlay, Smarter Polishing & Direct App Selection**:
+  - Fixed why the floating `✦` bubble was not appearing inside WhatsApp, Google Messages, Instagram, Telegram, and other chat apps: `ConversationAssistantCoordinator` now renders directly via `TYPE_ACCESSIBILITY_OVERLAY` (with `TYPE_APPLICATION_OVERLAY` fallback), works immediately without needing a separate overlay permission, scans up to 650 nodes to locate deep chat composers and chronological conversation history, positions both the floating bubble and expanded card cleanly above the keyboard, and refreshes live text & chat context on every tap.
+  - Added Instagram, Snapchat, Viber, Telegram variants, AOSP/OEM Messages, LinkedIn, X, Threads, and Reddit to the default messaging/social apps list, added a top Live Readiness banner and direct 1-tap installed app chips inside **Settings → Reply & Grammar Assistant**, and upgraded the on-device grammar/spelling & context-aware sentence polishing engine.
+
 ## [3.0.4] - 2026-12-25
 ### Fixed
 - **Birthday Wishes Honest Delivery Status & Dual-SIM SMS Fix**:

@@ -190,4 +190,38 @@ class ConversationAssistantTest {
         assertTrue(tokens.any { it.kind == DiffKind.REMOVED && it.text == "tommorow" })
         assertTrue(tokens.any { it.kind == DiffKind.ADDED && it.text == "tomorrow" })
     }
+
+    @Test
+    fun `default allow list includes WhatsApp Messages Instagram Telegram and social chat apps`() {
+        val defaults = AssistantSettings.DEFAULT_MESSAGING_PACKAGES
+        assertTrue(AssistantPrivacyGuard.shouldAllowPackage("com.whatsapp", defaults, assistantEnabled = true))
+        assertTrue(AssistantPrivacyGuard.shouldAllowPackage("com.google.android.apps.messaging", defaults, assistantEnabled = true))
+        assertTrue(AssistantPrivacyGuard.shouldAllowPackage("com.instagram.android", defaults, assistantEnabled = true))
+        assertTrue(AssistantPrivacyGuard.shouldAllowPackage("org.telegram.messenger", defaults, assistantEnabled = true))
+        assertTrue(AssistantPrivacyGuard.shouldAllowPackage("com.snapchat.android", defaults, assistantEnabled = true))
+        // Banking remains blocked even if mistakenly passed
+        assertFalse(AssistantPrivacyGuard.shouldAllowPackage("com.chase.sig.android", defaults + "com.chase.sig.android", assistantEnabled = true))
+    }
+
+    @Test
+    fun `mock engine fixes phrase grammar errors and polishes scheduling replies contextually`() = runBlocking {
+        val engine = MockMessageAssistantEngine()
+        val ctx = listOf(
+            ChatMessage(MessageSender.OTHER, "Hey! Can we meet tomorrow afternoon?"),
+        )
+        val res = engine.analyzeDraft(
+            conversationContext = ctx,
+            draftText = "sry we was busy and i cant make it tmrw bcuz of a email i should of sent",
+            tone = ReplyTone.MATCH_CHAT,
+        )
+        assertTrue(res.hasGrammarIssues)
+        assertTrue(res.grammarFixed.contains("Sorry", ignoreCase = true))
+        assertTrue(res.grammarFixed.contains("we were", ignoreCase = true))
+        assertTrue(res.grammarFixed.contains("can't"))
+        assertTrue(res.grammarFixed.contains("tomorrow"))
+        assertTrue(res.grammarFixed.contains("because"))
+        assertTrue(res.grammarFixed.contains("an email"))
+        assertTrue(res.grammarFixed.contains("should have"))
+        assertTrue(res.polishedSuggestions.any { it.contains("another time", ignoreCase = true) || it.contains("delay", ignoreCase = true) })
+    }
 }

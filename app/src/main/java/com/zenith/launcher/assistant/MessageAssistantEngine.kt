@@ -298,6 +298,31 @@ class MockMessageAssistantEngine : MessageAssistantEngine {
 
     private val typoMap = mapOf(
         "teh" to "the",
+        "hte" to "the",
+        "adn" to "and",
+        "taht" to "that",
+        "waht" to "what",
+        "jsut" to "just",
+        "knwo" to "know",
+        "tiem" to "time",
+        "wich" to "which",
+        "thier" to "their",
+        "peice" to "piece",
+        "wierd" to "weird",
+        "suprise" to "surprise",
+        "neccessary" to "necessary",
+        "accomodate" to "accommodate",
+        "recomend" to "recommend",
+        "enviroment" to "environment",
+        "goverment" to "government",
+        "calender" to "calendar",
+        "availble" to "available",
+        "writting" to "writing",
+        "runing" to "running",
+        "comming" to "coming",
+        "adress" to "address",
+        "freind" to "friend",
+        "beleive" to "believe",
         "recieve" to "receive",
         "recieved" to "received",
         "definately" to "definitely",
@@ -306,8 +331,12 @@ class MockMessageAssistantEngine : MessageAssistantEngine {
         "untill" to "until",
         "tommorow" to "tomorrow",
         "tomorow" to "tomorrow",
+        "tmrw" to "tomorrow",
         "becuase" to "because",
         "bcuz" to "because",
+        "bcz" to "because",
+        "coz" to "because",
+        "cuz" to "because",
         "alot" to "a lot",
         "im" to "I'm",
         "i'm" to "I'm",
@@ -321,6 +350,9 @@ class MockMessageAssistantEngine : MessageAssistantEngine {
         "isnt" to "isn't",
         "arent" to "aren't",
         "wasnt" to "wasn't",
+        "werent" to "weren't",
+        "hasnt" to "hasn't",
+        "havent" to "haven't",
         "couldnt" to "couldn't",
         "wouldnt" to "wouldn't",
         "shouldnt" to "shouldn't",
@@ -328,17 +360,58 @@ class MockMessageAssistantEngine : MessageAssistantEngine {
         "whats" to "what's",
         "youre" to "you're",
         "theyre" to "they're",
+        "hes" to "he's",
+        "shes" to "she's",
+        "lets" to "let's",
         "u" to "you",
         "ur" to "your",
+        "wat" to "what",
+        "wht" to "what",
+        "hav" to "have",
+        "hve" to "have",
+        "cld" to "could",
+        "shld" to "should",
+        "wld" to "would",
+        "msg" to "message",
+        "abt" to "about",
+        "sry" to "sorry",
         "pls" to "please",
         "plz" to "please",
         "thx" to "thanks",
+        "thnx" to "thanks",
+        "thanx" to "thanks",
         "ty" to "thank you",
+        "tysm" to "thank you so much",
         "rn" to "right now",
         "btw" to "by the way",
+        "idk" to "I don't know",
+        "lmk" to "let me know",
+        "omw" to "on my way",
+        "nvm" to "never mind",
+        "tbh" to "to be honest",
+        "asap" to "as soon as possible",
         "gonna" to "going to",
         "wanna" to "want to",
         "kinda" to "kind of",
+        "lemme" to "let me",
+        "gimme" to "give me",
+    )
+
+    private val phraseGrammarFixes: List<Pair<Regex, String>> = listOf(
+        Regex("\\bcould of\\b", RegexOption.IGNORE_CASE) to "could have",
+        Regex("\\bshould of\\b", RegexOption.IGNORE_CASE) to "should have",
+        Regex("\\bwould of\\b", RegexOption.IGNORE_CASE) to "would have",
+        Regex("\\bmust of\\b", RegexOption.IGNORE_CASE) to "must have",
+        Regex("\\bu r\\b", RegexOption.IGNORE_CASE) to "you are",
+        Regex("\\br u\\b", RegexOption.IGNORE_CASE) to "are you",
+        Regex("\\bhe dont\\b", RegexOption.IGNORE_CASE) to "he doesn't",
+        Regex("\\bshe dont\\b", RegexOption.IGNORE_CASE) to "she doesn't",
+        Regex("\\bit dont\\b", RegexOption.IGNORE_CASE) to "it doesn't",
+        Regex("\\bwe was\\b", RegexOption.IGNORE_CASE) to "we were",
+        Regex("\\bthey was\\b", RegexOption.IGNORE_CASE) to "they were",
+        Regex("\\byou was\\b", RegexOption.IGNORE_CASE) to "you were",
+        Regex("\\ba (apple|email|update|hour|issue|option|idea|event|office|answer)\\b", RegexOption.IGNORE_CASE) to "an $1",
+        Regex("\\b(\\w+)\\s+\\1\\b", RegexOption.IGNORE_CASE) to "$1",
     )
 
     override suspend fun analyzeDraft(
@@ -394,6 +467,26 @@ class MockMessageAssistantEngine : MessageAssistantEngine {
                 "Could we push it by 30 minutes? Otherwise I'm free.",
                 "Sounds good! Send over the invite when you're ready.",
             )
+            lower.contains("where") || lower.contains("eta") || lower.contains("on your way") || lower.contains("here yet") -> listOf(
+                "On my way now — should be there in about 10 minutes!",
+                "Just heading out now, I'll let you know once I'm close.",
+                "Running a few minutes behind, almost there!",
+            )
+            lower.contains("lunch") || lower.contains("dinner") || lower.contains("coffee") || lower.contains("free") || lower.contains("weekend") || lower.contains("tonight") -> listOf(
+                "I'd love to! What time works best for you?",
+                "Count me in — just let me know the place and time.",
+                "Let me check my schedule and confirm shortly.",
+            )
+            lower.contains("how are") || lower.contains("how's it") || lower.contains("what's up") || lower.contains("whats up") || lower.contains("doing") -> listOf(
+                "Doing great, thanks for asking! How have you been?",
+                "All good on my end! What's new with you?",
+                "Pretty busy today, but hanging in there — how about you?",
+            )
+            lower.contains("update") || lower.contains("status") || lower.contains("ready") || lower.contains("send") || lower.contains("check") -> listOf(
+                "I'm working on it now and will send an update shortly.",
+                "Just wrapped it up — sending it over to you now.",
+                "Let me review the details and get right back to you.",
+            )
             lower.contains("thank") || lower.contains("appreciate") -> listOf(
                 "You're very welcome! Happy to help anytime.",
                 "Anytime — let me know if you need anything else.",
@@ -425,10 +518,15 @@ class MockMessageAssistantEngine : MessageAssistantEngine {
     }
 
     internal fun fixGrammarAndSpelling(input: String): String {
-        val collapsedSpaces = input.trim().replace(Regex("\\s+"), " ")
-        if (collapsedSpaces.isEmpty()) return ""
+        var working = input.trim().replace(Regex("\\s+"), " ")
+        if (working.isEmpty()) return ""
 
-        val tokens = collapsedSpaces.split(" ")
+        // Apply multi-word phrase grammar fixes before word-level correction
+        phraseGrammarFixes.forEach { (pattern, replacement) ->
+            working = working.replace(pattern, replacement)
+        }
+
+        val tokens = working.split(" ")
         val corrected = tokens.mapIndexed { idx, rawToken ->
             val leadingPunct = rawToken.takeWhile { !it.isLetterOrDigit() && it != '\'' }
             val trailingPunct = rawToken.takeLastWhile { !it.isLetterOrDigit() && it != '\'' }
@@ -456,6 +554,7 @@ class MockMessageAssistantEngine : MessageAssistantEngine {
             }
             "$leadingPunct$withSentenceCase$trailingPunct"
         }.joinToString(" ")
+            .replace(Regex("\\s+([,.!?])"), "$1")
 
         // Ensure sensible terminal punctuation for multi-word sentences
         val lastChar = corrected.last()
@@ -477,20 +576,39 @@ class MockMessageAssistantEngine : MessageAssistantEngine {
         context: List<ChatMessage>,
         tone: ReplyTone,
     ): List<String> {
-        val lastOther = context.lastOrNull { it.sender == MessageSender.OTHER }?.text.orEmpty()
+        val lastOther = context.lastOrNull { it.sender == MessageSender.OTHER }?.text
+            ?: context.lastOrNull { it.text.isNotBlank() }?.text.orEmpty()
+        val otherLower = lastOther.lowercase()
+        val draftLower = fixed.lowercase()
+        val bodyNoEnd = fixed.trimEnd('.', '!')
+        val lowerLead = fixed.replaceFirstChar { it.lowercase() }
+
         val primary = applyToneStyling(fixed, tone)
-        val secondary = when (tone) {
-            ReplyTone.PROFESSIONAL -> "Thanks for the message. ${fixed.trimEnd('.', '!')}. Please let me know if that works for you."
-            ReplyTone.FRIENDLY_CASUAL -> "${fixed.trimEnd('.')}! Let me know what you think."
-            ReplyTone.CONCISE -> shortenText(fixed)
-            ReplyTone.POLITE_FIRM -> "I appreciate you checking in, however ${fixed.replaceFirstChar { it.lowercase() }}"
-            ReplyTone.MATCH_CHAT -> if (lastOther.contains("?")) {
-                "Sure — ${fixed.replaceFirstChar { it.lowercase() }}"
-            } else {
-                "Sounds good! $fixed"
+        val contextAware = when {
+            (otherLower.contains("time") || otherLower.contains("meet") || otherLower.contains("call") || otherLower.contains("schedule")) &&
+                (draftLower.contains("can't") || draftLower.contains("busy") || draftLower.contains("not free") || draftLower.contains("reschedule")) ->
+                "Thanks for checking in — $lowerLead Could we find another time that works?"
+            (otherLower.contains("time") || otherLower.contains("meet") || otherLower.contains("call")) &&
+                (draftLower.contains("yes") || draftLower.contains("sure") || draftLower.contains("works") || draftLower.contains("ok") || draftLower.contains("good")) ->
+                "Sounds great — $lowerLead Looking forward to it!"
+            draftLower.contains("sorry") || draftLower.contains("late") || draftLower.contains("delay") ->
+                "Apologies for the delay — $lowerLead Thanks for your patience!"
+            otherLower.contains("?") -> when (tone) {
+                ReplyTone.PROFESSIONAL -> "Thank you for asking. $bodyNoEnd. Please let me know if you need any further details."
+                ReplyTone.FRIENDLY_CASUAL -> "Sure thing! $bodyNoEnd — let me know what you think."
+                ReplyTone.CONCISE -> shortenText(fixed)
+                ReplyTone.POLITE_FIRM -> "Thanks for reaching out — $lowerLead"
+                ReplyTone.MATCH_CHAT -> "Sure — $lowerLead"
+            }
+            else -> when (tone) {
+                ReplyTone.PROFESSIONAL -> "Thanks for the message. $bodyNoEnd. Please let me know if that works for you."
+                ReplyTone.FRIENDLY_CASUAL -> "$bodyNoEnd! Let me know what you think."
+                ReplyTone.CONCISE -> shortenText(fixed)
+                ReplyTone.POLITE_FIRM -> "I appreciate you checking in, however $lowerLead"
+                ReplyTone.MATCH_CHAT -> "Sounds good! $fixed"
             }
         }
-        return listOf(primary, secondary)
+        return listOf(primary, applyToneStyling(contextAware, tone))
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .distinct()

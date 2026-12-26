@@ -1,16 +1,15 @@
 {
-  "versionCode": 33,
-  "versionName": "3.0.4",
-  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v3.0.4/ZenithLauncher-v3.0.4.apk",
-  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.4",
-  "sha256": "966b00d4b61f595de64a4c6386f5057e1832d1f9ed63adc6a25fa4cc5b6686f2",
-  "fileSizeBytes": 18690718,
-  "publishedAt": "2026-12-25T23:37:06Z",
+  "versionCode": 34,
+  "versionName": "3.0.5",
+  "apkUrl": "https://drive.google.com/uc?export=download&id=12D6IWnAoOho8SxwkJ-N9ys4WJ72zmOdP",
+  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.5",
+  "sha256": "c63a719c1fc61d5d96efbc722b755d40e71de9244fa3cf5bdcb515f8a3fbeba8",
+  "fileSizeBytes": 18707102,
+  "publishedAt": "2026-12-26T02:21:19Z",
   "changelog": [
-    "wip: birthday honest delivery, reply assistant overlay fixes, and hydration first-checkin & skip recalculation",
-    "Release v3.0.3: upgrade CI to Node 24 actions and add smooth transition animations",
-    "Release v3.0.2: enlarge touch targets, remove dead field, add Devin audit & screenshot suite",
-    "docs: update README, CHANGELOG, and UPDATES for v3.0.1+ changes and test suite",
-    "chore(v3.0.1): remove custom overlays, unify glass theme, fix OTA/wave/leaks & add test suite"
+    "Removed \"Your Birthday Celebration\" section from Settings -> Birthdays & Wishes so your birthday greeting remains a genuine surprise",
+    "Upgraded Welcome onboarding with First Name, Last Name, and Date of Birth (Month, Day, Year) and fixed it so both fresh installs and app upgrades see the prompt once",
+    "Social Wellbeing 1-minute warning notification now auto-clears immediately when the social media app closes, when returning Home, or on screen lock, with no lingering status-bar icon after closing",
+    "Fixed Reply & Grammar Assistant overlay inside WhatsApp, Google Messages, Instagram, Telegram & other selected messaging/social apps: renders directly via TYPE_ACCESSIBILITY_OVERLAY above the keyboard, scans full chat trees for composer & chronological messages, refreshes live on tap, adds 1-tap installed app selection chips in Settings, and upgrades grammar & context-aware polishing"
   ]
 }

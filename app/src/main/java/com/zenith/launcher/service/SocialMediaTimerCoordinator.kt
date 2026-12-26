@@ -124,16 +124,11 @@ object SocialMediaTimerCoordinator {
 
         // If daily cumulative cap is already reached, immediately send user home gently
         if (SocialMediaTimerEngine.isDailyCapReached(usedTodaySec, dailyCapMinutes)) {
+            cancelNotifications(service)
             service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
             val capText = SocialMediaTimerEngine.formatLimitLabel(dailyCapMinutes)
             val msg = "Daily social cap reached ($capText) — closed $appLabel"
             _closedEvents.tryEmit(msg)
-            postNotification(
-                context = service,
-                notificationId = CLOSED_NOTIFICATION_ID,
-                title = "Daily Social Cap Reached",
-                body = "You've reached your $capText daily social limit. Enjoy a break!",
-            )
             return
         }
 
@@ -162,6 +157,7 @@ object SocialMediaTimerCoordinator {
                         notificationId = WARNING_NOTIFICATION_ID,
                         title = "1 minute left in $appLabel",
                         body = "Zenith will close $appLabel in 1 minute ($label).",
+                        timeoutAfterMs = 60_000L,
                     )
                 }
             }
@@ -172,8 +168,8 @@ object SocialMediaTimerCoordinator {
         val expireRunnable = Runnable {
             if (activePackage == pkg) {
                 if (!isScreenInteractive(service)) {
-                    // Screen was locked while in the app — clear session without counting idle lock time
-                    clearActiveSession(context = null)
+                    // Screen was locked while in the app — clear session & notification without counting idle lock time
+                    clearActiveSession(context = service, commitUsage = false)
                     return@Runnable
                 }
                 clearActiveSession(service)
@@ -185,25 +181,30 @@ object SocialMediaTimerCoordinator {
                 }
                 val message = "Time's up — closed $appLabel ($limitText)"
                 _closedEvents.tryEmit(message)
-                postNotification(
-                    context = service,
-                    notificationId = CLOSED_NOTIFICATION_ID,
-                    title = if (hitDailyCap) "Daily Social Cap Reached" else "Social Media Limit Reached",
-                    body = "Closed $appLabel ($limitText). Take a quick break!",
-                )
             }
         }
         activeExpireRunnable = expireRunnable
         mainHandler.postDelayed(expireRunnable, effectiveLimitMs)
     }
 
-    internal fun clearActiveSession(context: Context? = null) {
-        if (context != null && activePackage != null && activeSessionStartedElapsedMs > 0L) {
+    fun cancelNotifications(context: Context) {
+        val nm = NotificationManagerCompat.from(context.applicationContext)
+        runCatching {
+            nm.cancel(WARNING_NOTIFICATION_ID)
+            nm.cancel(CLOSED_NOTIFICATION_ID)
+        }
+    }
+
+    internal fun clearActiveSession(context: Context? = null, commitUsage: Boolean = true) {
+        if (commitUsage && context != null && activePackage != null && activeSessionStartedElapsedMs > 0L) {
             val elapsedSec = ((SystemClock.elapsedRealtime() - activeSessionStartedElapsedMs) / 1000L)
                 .coerceIn(0L, 4L * 3600L)
             if (elapsedSec > 0L) {
                 addDailyUsageSeconds(context.applicationContext, elapsedSec)
             }
+        }
+        if (context != null) {
+            cancelNotifications(context)
         }
         activeWarningRunnable?.let { mainHandler.removeCallbacks(it) }
         activeExpireRunnable?.let { mainHandler.removeCallbacks(it) }
@@ -254,6 +255,7 @@ object SocialMediaTimerCoordinator {
         notificationId: Int,
         title: String,
         body: String,
+        timeoutAfterMs: Long = 0L,
     ) {
         ensureChannel(context)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -262,13 +264,16 @@ object SocialMediaTimerCoordinator {
         ) {
             return
         }
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(title)
             .setContentText(body)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
-            .build()
+        if (timeoutAfterMs > 0L) {
+            builder.setTimeoutAfter(timeoutAfterMs)
+        }
+        val notification = builder.build()
         runCatching {
             NotificationManagerCompat.from(context).notify(notificationId, notification)
         }

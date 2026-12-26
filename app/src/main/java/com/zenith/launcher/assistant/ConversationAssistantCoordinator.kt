@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Handler
@@ -18,6 +19,7 @@ import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -32,8 +34,13 @@ import java.lang.ref.WeakReference
 import kotlin.math.abs
 
 /**
- * Coordinates the opt-in Live Chat Accessibility reader + draggable SYSTEM_ALERT_WINDOW
- * floating bubble & compact Assistant Bottom Card.
+ * Coordinates the opt-in Live Chat Accessibility reader + draggable floating
+ * bubble & compact Assistant Card inside user-selected messaging and social apps.
+ *
+ * Uses [WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY] directly from the
+ * AccessibilityService (falling back to [WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY]
+ * if needed), so the floating assistant bubble appears reliably over WhatsApp, Google Messages,
+ * Instagram, Telegram, Slack, Teams, and other allow-listed apps even above the soft keyboard.
  *
  * Privacy guarantees:
  * - Processes visible chat context purely in volatile RAM for the active request.
@@ -42,9 +49,21 @@ import kotlin.math.abs
  */
 object ConversationAssistantCoordinator {
 
+    private const val MAX_TRAVERSAL_NODES = 650
+
+    private val SEARCH_BAR_TOKENS = listOf(
+        "search_src_text",
+        "search_bar",
+        "search_box",
+        "search_plate",
+        "search_edit_text",
+        "search_input",
+        "action_bar_search",
+    )
+
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val debouncer = AssistantDebounceController(scope = scope, debounceMillis = 950L)
+    private val debouncer = AssistantDebounceController(scope = scope, debounceMillis = 750L)
 
     @Volatile
     private var storeRef: SecureAssistantStore? = null
@@ -90,7 +109,7 @@ object ConversationAssistantCoordinator {
         val pkg = ev.packageName?.toString()
 
         // Ignore transient IME keyboard & SystemUI events so opening Gboard/keyboard in
-        // WhatsApp or Google Messages never kills the floating Reply Assistant bubble!
+        // WhatsApp, Messages, Instagram, or Telegram never kills the floating Reply Assistant bubble!
         if (isTransientOverlayOrImePackage(pkg, service.packageName)) {
             return
         }
@@ -105,9 +124,8 @@ object ConversationAssistantCoordinator {
         activeServiceRef = WeakReference(service)
         currentPackage = pkg
 
-        val appRoot = findActiveAppRoot(service, pkg) ?: return
-        val sourceEditable = ev.source?.takeIf { it.isEditable && (it.isFocused || it.isVisibleToUser) }
-        val focusedInput = sourceEditable ?: findFocusedEditableNode(appRoot)
+        val appRoot = findActiveAppRoot(service, pkg)
+        val focusedInput = resolveActiveComposerNode(service, appRoot, ev)
         if (focusedInput == null) {
             if (ev.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
                 hideCard()
@@ -130,15 +148,16 @@ object ConversationAssistantCoordinator {
         }
 
         activeInputNode = focusedInput
-        val draft = focusedInput.text?.toString().orEmpty()
-        val effectiveDraft = if (draft == hintText) "" else draft
+        val effectiveDraft = readCleanDraftText(focusedInput)
         currentDraftText = effectiveDraft
-        currentContextMessages = extractRecentMessages(appRoot, focusedInput, settings.contextDepth)
+        if (appRoot != null) {
+            currentContextMessages = extractRecentMessages(service, appRoot, focusedInput, settings.contextDepth)
+        }
         if (lastResult == null) {
             currentTone = settings.defaultTone
         }
 
-        if (settings.floatingBubbleEnabled && canDrawOverlays(service)) {
+        if (settings.floatingBubbleEnabled) {
             mainHandler.post { showOrUpdateBubble(service, hasIssues = lastResult?.hasGrammarIssues == true) }
         }
 
@@ -159,6 +178,48 @@ object ConversationAssistantCoordinator {
                 }
             }
         }
+    }
+
+    private fun readCleanDraftText(node: AccessibilityNodeInfo): String {
+        val raw = node.text?.toString().orEmpty()
+        val hint = node.hintText?.toString()
+        return if (raw == hint) "" else raw
+    }
+
+    private fun resolveActiveComposerNode(
+        service: AccessibilityService,
+        appRoot: AccessibilityNodeInfo?,
+        event: AccessibilityEvent?,
+    ): AccessibilityNodeInfo? {
+        val sourceCandidate = event?.source?.takeIf { isEligibleChatComposer(it) }
+        if (sourceCandidate != null) return sourceCandidate
+
+        val globalFocused = runCatching { service.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }
+            .getOrNull()
+            ?.takeIf { isEligibleChatComposer(it) }
+        if (globalFocused != null) return globalFocused
+
+        if (appRoot != null) {
+            return findFocusedEditableNode(appRoot)
+        }
+        return null
+    }
+
+    private fun isEligibleChatComposer(node: AccessibilityNodeInfo): Boolean {
+        if (node.isPassword) return false
+        val className = node.className?.toString().orEmpty()
+        val supportsSetText = node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_SET_TEXT }
+        val editableLike = node.isEditable ||
+            className.contains("EditText", ignoreCase = true) ||
+            supportsSetText
+        if (!editableLike) return false
+        if (!node.isFocused && !node.isVisibleToUser) return false
+
+        val viewId = node.viewIdResourceName?.lowercase().orEmpty()
+        val hint = node.hintText?.toString()?.lowercase().orEmpty()
+        if (SEARCH_BAR_TOKENS.any { viewId.contains(it) }) return false
+        if (hint.startsWith("search") || hint == "ask meta ai or search") return false
+        return true
     }
 
     private fun isTransientOverlayOrImePackage(pkg: String?, selfPkg: String): Boolean {
@@ -183,7 +244,7 @@ object ConversationAssistantCoordinator {
         }
         val windows = runCatching { service.windows }.getOrNull().orEmpty()
         for (win in windows) {
-            if (win.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION) {
+            if (win.type == AccessibilityWindowInfo.TYPE_APPLICATION) {
                 val winRoot = runCatching { win.root }.getOrNull() ?: continue
                 if (targetPkg == null || winRoot.packageName?.toString() == targetPkg) {
                     return winRoot
@@ -211,72 +272,136 @@ object ConversationAssistantCoordinator {
 
     private fun findFocusedEditableNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         val focused = runCatching { root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }.getOrNull()
-        if (focused != null && focused.isEditable) return focused
-        // Fallback DFS for first focused editable node, or visible composer field
-        val stack = ArrayDeque<AccessibilityNodeInfo>()
-        stack.add(root)
+        if (focused != null && isEligibleChatComposer(focused)) return focused
+
+        // BFS up to MAX_TRAVERSAL_NODES; prefer focused composer, else lowest (bottom-most)
+        // visible chat composer on screen so deep chat histories never hide the reply box.
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
         var visited = 0
-        var firstVisibleEditable: AccessibilityNodeInfo? = null
-        while (stack.isNotEmpty() && visited < 150) {
-            val node = stack.removeLast()
+        var bestCandidate: AccessibilityNodeInfo? = null
+        var bestBottomY = -1
+        val rect = Rect()
+
+        while (queue.isNotEmpty() && visited < MAX_TRAVERSAL_NODES) {
+            val node = queue.removeFirst()
             visited++
-            if (node.isEditable) {
+            if (isEligibleChatComposer(node)) {
                 if (node.isFocused) return node
-                if (firstVisibleEditable == null && node.isVisibleToUser && !node.isPassword) {
-                    firstVisibleEditable = node
+                node.getBoundsInScreen(rect)
+                if (rect.bottom > bestBottomY) {
+                    bestBottomY = rect.bottom
+                    bestCandidate = node
                 }
             }
-            val count = node.childCount.coerceAtMost(24)
+            val count = node.childCount.coerceAtMost(32)
             for (i in 0 until count) {
-                node.getChild(i)?.let { stack.add(it) }
+                node.getChild(i)?.let { queue.add(it) }
             }
         }
-        return firstVisibleEditable
+        return bestCandidate
     }
 
     private fun extractRecentMessages(
+        service: AccessibilityService,
         root: AccessibilityNodeInfo,
         inputNode: AccessibilityNodeInfo,
         maxCount: Int,
     ): List<ChatMessage> {
-        val collected = mutableListOf<ChatMessage>()
-        val screenWidth = runCatching {
-            activeServiceRef?.get()?.resources?.displayMetrics?.widthPixels ?: 1080
-        }.getOrDefault(1080)
-        val rect = android.graphics.Rect()
-        val stack = ArrayDeque<AccessibilityNodeInfo>()
-        stack.add(root)
+        val dm = service.resources.displayMetrics
+        val screenWidth = dm.widthPixels.coerceAtLeast(1)
+        val screenHeight = dm.heightPixels.coerceAtLeast(1)
+        val headerCutoffY = (screenHeight * 0.11f).toInt()
+
+        val inputRect = Rect()
+        inputNode.getBoundsInScreen(inputRect)
+        val composerCutoffY = if (inputRect.top > headerCutoffY) inputRect.top else screenHeight
+
+        data class PositionedMessage(val topY: Int, val msg: ChatMessage)
+
+        val collected = mutableListOf<PositionedMessage>()
+        val rect = Rect()
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
         var visited = 0
-        while (stack.isNotEmpty() && visited < 180) {
-            val node = stack.removeFirst()
+
+        while (queue.isNotEmpty() && visited < MAX_TRAVERSAL_NODES) {
+            val node = queue.removeFirst()
             visited++
             if (node == inputNode || node.isPassword || node.isEditable) continue
+
             val text = node.text?.toString()?.trim().orEmpty()
             if (text.length in 2..400 && !isChromeNoise(text)) {
                 node.getBoundsInScreen(rect)
-                val centerX = (rect.left + rect.right) / 2
-                val sender = when {
-                    rect.width() <= 0 -> MessageSender.UNKNOWN
-                    centerX > (screenWidth * 0.56f) -> MessageSender.SELF
-                    centerX < (screenWidth * 0.44f) -> MessageSender.OTHER
-                    else -> MessageSender.UNKNOWN
-                }
-                if (collected.lastOrNull()?.text != text) {
-                    collected += ChatMessage(sender = sender, text = text)
+                val inChatBody = rect.width() > 0 &&
+                    rect.height() > 0 &&
+                    rect.bottom > headerCutoffY &&
+                    rect.top < composerCutoffY
+                if (inChatBody) {
+                    val centerX = (rect.left + rect.right) / 2
+                    val sender = when {
+                        centerX > (screenWidth * 0.55f) -> MessageSender.SELF
+                        centerX < (screenWidth * 0.45f) -> MessageSender.OTHER
+                        else -> MessageSender.UNKNOWN
+                    }
+                    collected += PositionedMessage(
+                        topY = rect.top,
+                        msg = ChatMessage(sender = sender, text = text),
+                    )
                 }
             }
-            val childCount = node.childCount.coerceAtMost(24)
+
+            val childCount = node.childCount.coerceAtMost(32)
             for (i in 0 until childCount) {
-                node.getChild(i)?.let { stack.add(it) }
+                node.getChild(i)?.let { queue.add(it) }
             }
         }
-        return collected.takeLast(maxCount.coerceIn(1, 10))
+
+        // Order top-to-bottom (oldest to newest), deduplicate consecutive identical lines
+        val ordered = mutableListOf<ChatMessage>()
+        collected.sortedBy { it.topY }.forEach { entry ->
+            if (ordered.lastOrNull()?.text != entry.msg.text) {
+                ordered += entry.msg
+            }
+        }
+        return ordered.takeLast(maxCount.coerceIn(1, 10))
     }
 
     private fun isChromeNoise(text: String): Boolean {
         val lower = text.lowercase()
-        return lower in setOf("send", "type a message", "message", "reply", "search", "delivered", "read", "today", "yesterday") ||
+        return lower in setOf(
+            "send", "type a message", "message", "message...", "reply", "search",
+            "delivered", "read", "seen", "sent", "today", "yesterday", "online",
+            "typing...", "typing…", "last seen", "active now", "like", "comment",
+            "share", "emoji", "attach", "camera", "voice message", "gif",
+        ) ||
             text.matches(Regex("^\\d{1,2}:\\d{2}(\\s?[ap]m)?$", RegexOption.IGNORE_CASE))
+    }
+
+    private fun addOverlayViewWithFallback(
+        wm: WindowManager,
+        view: View,
+        params: WindowManager.LayoutParams,
+        service: AccessibilityService,
+    ): Boolean {
+        // Primary: TYPE_ACCESSIBILITY_OVERLAY works natively from AccessibilityService
+        // without requiring SYSTEM_ALERT_WINDOW and stays cleanly above the soft keyboard.
+        params.type = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+        val addedPrimary = runCatching {
+            wm.addView(view, params)
+            true
+        }.getOrDefault(false)
+        if (addedPrimary) return true
+
+        // Fallback: TYPE_APPLICATION_OVERLAY if user granted Display Over Other Apps.
+        if (canDrawOverlays(service)) {
+            params.type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            return runCatching {
+                wm.addView(view, params)
+                true
+            }.getOrDefault(false)
+        }
+        return false
     }
 
     private fun showOrUpdateBubble(service: AccessibilityService, hasIssues: Boolean) {
@@ -286,20 +411,21 @@ object ConversationAssistantCoordinator {
         }
         val wm = service.getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: return
         windowManagerRef = WeakReference(wm)
-        val sizePx = dp(service, 46)
-        val overlayType = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        val sizePx = dp(service, 48)
+        val screenHeight = service.resources.displayMetrics.heightPixels.coerceAtLeast(800)
 
         val params = WindowManager.LayoutParams(
             sizePx,
             sizePx,
-            overlayType,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT,
         ).apply {
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            x = dp(service, 10)
-            y = dp(service, 40)
+            // Positioned on upper-middle right edge so it is ALWAYS visible above the keyboard
+            gravity = Gravity.END or Gravity.TOP
+            x = dp(service, 8)
+            y = (screenHeight * 0.34f).toInt()
         }
 
         val bubble = object : TextView(service) {
@@ -310,12 +436,12 @@ object ConversationAssistantCoordinator {
             }
         }.apply {
             text = "✦"
-            textSize = 18f
+            textSize = 19f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
             background = createBubbleDrawable(hasIssues)
-            elevation = dp(service, 8).toFloat()
-            contentDescription = "Zenith Writing Assistant"
+            elevation = dp(service, 10).toFloat()
+            contentDescription = "Zenith Reply & Grammar Assistant"
         }
 
         var startX = 0
@@ -339,7 +465,7 @@ object ConversationAssistantCoordinator {
                     val dy = (event.rawY - downRawY).toInt()
                     if (abs(dx) > 10 || abs(dy) > 10) moved = true
                     params.x = (startX + dx).coerceAtLeast(0)
-                    params.y = startY + dy
+                    params.y = (startY + dy).coerceIn(dp(service, 36), screenHeight - sizePx - dp(service, 36))
                     runCatching { wm.updateViewLayout(v, params) }
                     true
                 }
@@ -353,8 +479,7 @@ object ConversationAssistantCoordinator {
             }
         }
 
-        runCatching {
-            wm.addView(bubble, params)
+        if (addOverlayViewWithFallback(wm, bubble, params, service)) {
             bubbleViewRef = WeakReference(bubble)
             bubbleParams = params
         }
@@ -367,8 +492,27 @@ object ConversationAssistantCoordinator {
     private fun createBubbleDrawable(hasIssues: Boolean): GradientDrawable {
         return GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(if (hasIssues) Color.parseColor("#E6D97706") else Color.parseColor("#E61D4ED8"))
+            setColor(if (hasIssues) Color.parseColor("#F0D97706") else Color.parseColor("#F02563EB"))
             setStroke(3, if (hasIssues) Color.parseColor("#FDE68A") else Color.parseColor("#93C5FD"))
+        }
+    }
+
+    private fun refreshLiveSnapshotFromScreen(service: AccessibilityService) {
+        val store = ensureInitialized(service)
+        val appRoot = findActiveAppRoot(service, currentPackage)
+        val refreshedNode = activeInputNode?.takeIf { runCatching { it.refresh() }.getOrDefault(false) }
+            ?: resolveActiveComposerNode(service, appRoot, null)
+        if (refreshedNode != null && !refreshedNode.isPassword) {
+            activeInputNode = refreshedNode
+            currentDraftText = readCleanDraftText(refreshedNode)
+            if (appRoot != null) {
+                currentContextMessages = extractRecentMessages(
+                    service = service,
+                    root = appRoot,
+                    inputNode = refreshedNode,
+                    maxCount = store.currentSettings.contextDepth,
+                )
+            }
         }
     }
 
@@ -377,14 +521,18 @@ object ConversationAssistantCoordinator {
             hideCard()
             return
         }
-        val existing = lastResult
-        if (existing != null) {
-            showCard(service, existing)
-        } else {
-            scope.launch {
-                val res = getEngine(service).analyzeDraft(currentContextMessages, currentDraftText, currentTone)
-                lastResult = res
-                withContext(Dispatchers.Main) { showCard(service, res) }
+        // Always re-read live draft & latest conversation messages when the user taps ✦
+        refreshLiveSnapshotFromScreen(service)
+        val capturedContext = currentContextMessages
+        val capturedDraft = currentDraftText
+        val capturedTone = currentTone
+
+        scope.launch {
+            val res = getEngine(service).analyzeDraft(capturedContext, capturedDraft, capturedTone)
+            lastResult = res
+            withContext(Dispatchers.Main) {
+                updateBubbleIndicator(res.hasGrammarIssues)
+                showCard(service, res)
             }
         }
     }
@@ -394,18 +542,17 @@ object ConversationAssistantCoordinator {
         windowManagerRef = WeakReference(wm)
         hideCard()
 
-        val overlayType = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
-            overlayType,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT,
         ).apply {
-            gravity = Gravity.BOTTOM
-            y = dp(service, 16)
+            // Top-anchored so the card NEVER hides behind the soft keyboard
+            gravity = Gravity.TOP
+            y = dp(service, 56)
         }
 
         val container = LinearLayout(service).apply {
@@ -413,26 +560,30 @@ object ConversationAssistantCoordinator {
             setPadding(dp(service, 16), dp(service, 14), dp(service, 16), dp(service, 14))
             background = GradientDrawable().apply {
                 cornerRadius = dp(service, 24).toFloat()
-                setColor(Color.parseColor("#F00C1528"))
-                setStroke(2, Color.parseColor("#5593C5FD"))
+                setColor(Color.parseColor("#F50C1528"))
+                setStroke(2, Color.parseColor("#6693C5FD"))
             }
         }
 
         val outer = LinearLayout(service).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(service, 14), 0, dp(service, 14), 0)
+            setPadding(dp(service, 12), 0, dp(service, 12), 0)
             addView(container)
         }
 
         cardViewRef = WeakReference(outer)
         renderCardContent(service, result)
-        runCatching { wm.addView(outer, params) }
+        if (!addOverlayViewWithFallback(wm, outer, params, service)) {
+            cardViewRef = null
+        }
     }
 
     private fun renderCardContent(service: AccessibilityService, result: AssistantResult) {
         val outer = cardViewRef?.get() as? LinearLayout ?: return
         val container = outer.getChildAt(0) as? LinearLayout ?: return
         container.removeAllViews()
+
+        val screenHeight = service.resources.displayMetrics.heightPixels.coerceAtLeast(800)
 
         // Header row
         val header = LinearLayout(service).apply {
@@ -445,21 +596,67 @@ object ConversationAssistantCoordinator {
             textSize = 14f
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
+        val refreshBtn = TextView(service).apply {
+            text = "↻"
+            setTextColor(Color.parseColor("#93C5FD"))
+            textSize = 17f
+            setPadding(dp(service, 10), dp(service, 4), dp(service, 8), dp(service, 4))
+            setOnClickListener {
+                refreshLiveSnapshotFromScreen(service)
+                val ctx = currentContextMessages
+                val draft = currentDraftText
+                val tone = currentTone
+                scope.launch {
+                    val updated = getEngine(service).analyzeDraft(ctx, draft, tone)
+                    lastResult = updated
+                    withContext(Dispatchers.Main) {
+                        updateBubbleIndicator(updated.hasGrammarIssues)
+                        renderCardContent(service, updated)
+                    }
+                }
+            }
+        }
         val closeBtn = TextView(service).apply {
             text = "✕"
             setTextColor(Color.parseColor("#CBD5E1"))
             textSize = 16f
-            setPadding(dp(service, 10), dp(service, 4), dp(service, 4), dp(service, 4))
+            setPadding(dp(service, 8), dp(service, 4), dp(service, 4), dp(service, 4))
             setOnClickListener { hideCard() }
         }
         header.addView(title)
+        header.addView(refreshBtn)
         header.addView(closeBtn)
         container.addView(header)
+
+        // Context summary strip so the user sees Zenith is reading the conversation
+        val lastOtherMsg = currentContextMessages
+            .lastOrNull { it.sender == MessageSender.OTHER }?.text
+            ?: currentContextMessages.lastOrNull()?.text
+        val contextInfoText = buildString {
+            if (currentContextMessages.isNotEmpty()) {
+                append("Read ${currentContextMessages.size} chat message")
+                if (currentContextMessages.size != 1) append("s")
+                if (!lastOtherMsg.isNullOrBlank()) {
+                    val preview = if (lastOtherMsg.length > 44) "${lastOtherMsg.take(44)}…" else lastOtherMsg
+                    append(" · \"$preview\"")
+                }
+            } else {
+                append("Ready to polish your draft or suggest a quick reply")
+            }
+        }
+        container.addView(
+            TextView(service).apply {
+                text = contextInfoText
+                textSize = 11f
+                setTextColor(Color.parseColor("#94A3B8"))
+                setPadding(0, dp(service, 4), 0, dp(service, 2))
+            },
+        )
 
         // Tone selector chips
         val toneScroll = HorizontalScrollView(service).apply {
             isHorizontalScrollBarEnabled = false
-            setPadding(0, dp(service, 8), 0, dp(service, 8))
+            setPadding(0, dp(service, 6), 0, dp(service, 8))
         }
         val toneRow = LinearLayout(service).apply { orientation = LinearLayout.HORIZONTAL }
         ReplyTone.entries.forEach { tone ->
@@ -479,8 +676,11 @@ object ConversationAssistantCoordinator {
                 ).apply { marginEnd = dp(service, 6) }
                 setOnClickListener {
                     currentTone = tone
+                    refreshLiveSnapshotFromScreen(service)
+                    val ctx = currentContextMessages
+                    val draft = currentDraftText
                     scope.launch {
-                        val updated = getEngine(service).analyzeDraft(currentContextMessages, currentDraftText, tone)
+                        val updated = getEngine(service).analyzeDraft(ctx, draft, tone)
                         lastResult = updated
                         withContext(Dispatchers.Main) { renderCardContent(service, updated) }
                     }
@@ -491,12 +691,14 @@ object ConversationAssistantCoordinator {
         toneScroll.addView(toneRow)
         container.addView(toneScroll)
 
-        // Scrollable suggestions list
+        // Scrollable suggestions list (height-capped so it stays cleanly above the keyboard)
+        val maxListHeight = (screenHeight * 0.36f).toInt().coerceAtLeast(dp(service, 180))
         val scroll = ScrollView(service).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
             )
+            isVerticalScrollBarEnabled = true
         }
         val list = LinearLayout(service).apply { orientation = LinearLayout.VERTICAL }
 
@@ -505,6 +707,7 @@ object ConversationAssistantCoordinator {
                 buildSuggestionBlock(
                     service = service,
                     heading = "GRAMMAR & SPELLING FIX",
+                    subtitle = "Original: \"${result.originalText}\"",
                     body = result.grammarFixed,
                     accent = Color.parseColor("#F59E0B"),
                 ),
@@ -527,6 +730,7 @@ object ConversationAssistantCoordinator {
                 buildSuggestionBlock(
                     service = service,
                     heading = heading,
+                    subtitle = null,
                     body = suggestion,
                     accent = Color.parseColor("#60A5FA"),
                 ),
@@ -534,12 +738,22 @@ object ConversationAssistantCoordinator {
         }
 
         scroll.addView(list)
+        // Enforce upper bound on ScrollView height so card never overlaps the keyboard
+        scroll.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            if (v.height > maxListHeight) {
+                v.layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    maxListHeight,
+                )
+            }
+        }
         container.addView(scroll)
     }
 
     private fun buildSuggestionBlock(
         service: AccessibilityService,
         heading: String,
+        subtitle: String?,
         body: String,
         accent: Int,
     ): View {
@@ -564,6 +778,16 @@ object ConversationAssistantCoordinator {
                 setTextColor(accent)
             },
         )
+        if (!subtitle.isNullOrBlank()) {
+            block.addView(
+                TextView(service).apply {
+                    text = subtitle
+                    textSize = 11f
+                    setTextColor(Color.parseColor("#94A3B8"))
+                    setPadding(0, dp(service, 2), 0, 0)
+                },
+            )
+        }
         block.addView(
             TextView(service).apply {
                 text = body
@@ -621,7 +845,7 @@ object ConversationAssistantCoordinator {
     private fun replaceActiveInputText(newText: String): Boolean {
         val candidate = activeInputNode?.takeIf { runCatching { it.refresh() }.getOrDefault(false) }
             ?: activeServiceRef?.get()?.let { svc ->
-                findActiveAppRoot(svc, currentPackage)?.let { findFocusedEditableNode(it) }
+                resolveActiveComposerNode(svc, findActiveAppRoot(svc, currentPackage), null)
             }
             ?: return false
         activeInputNode = candidate

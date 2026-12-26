@@ -36,7 +36,7 @@ class ZenithAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
-        SocialMediaTimerCoordinator.clearActiveSession()
+        SocialMediaTimerCoordinator.clearActiveSession(this)
         com.zenith.launcher.assistant.ConversationAssistantCoordinator.clearSession()
         if (instanceRef?.get() === this) {
             instanceRef = null

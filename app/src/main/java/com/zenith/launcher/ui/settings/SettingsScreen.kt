@@ -91,7 +91,6 @@ import com.zenith.launcher.ui.LauncherViewModel
 import com.zenith.launcher.ui.components.LiquidGlassDialog
 import com.zenith.launcher.ui.components.LiquidGlassDialogButton
 import com.zenith.launcher.ui.components.LiquidGlassTextField
-import com.zenith.launcher.util.BirthdayEngine
 import com.zenith.launcher.util.SocialMediaTimerEngine
 
 private data class GesturePickerTarget(
@@ -142,7 +141,6 @@ fun SettingsScreen(
     var showAssistantAppsPicker by remember { mutableStateOf(false) }
     var hydrationTimeTarget by remember { mutableStateOf<HydrationTimeTarget?>(null) }
     var showBirthdayWishTimePicker by remember { mutableStateOf(false) }
-    var showOwnerBirthdayPicker by remember { mutableStateOf(false) }
 
     // Support direct deep-linking into any submenu (from Spotlight Search or Smart Glass Cards)
     LaunchedEffect(uiState.requestedSettingsSubmenu) {
@@ -269,7 +267,6 @@ fun SettingsScreen(
                                         onRequestNotificationPermission = onRequestNotificationPermission,
                                         onRequestSmsPermission = onRequestSmsPermission,
                                         onPickDefaultWishTime = { showBirthdayWishTimePicker = true },
-                                        onPickOwnerBirthday = { showOwnerBirthdayPicker = true },
                                     )
                                     SettingsSubmenu.REPLY_ASSISTANT -> ReplyAssistantSubmenu(
                                         uiState = uiState,
@@ -697,88 +694,6 @@ fun SettingsScreen(
             )
         }
     }
-
-    // Owner Birthday Date & Name Picker
-    if (showOwnerBirthdayPicker) {
-        val months = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-        var selectedMonth by remember {
-            mutableIntStateOf(if (settings.ownerBirthdayMonth in 1..12) settings.ownerBirthdayMonth else 1)
-        }
-        var selectedDay by remember {
-            mutableIntStateOf(if (settings.ownerBirthdayDay in 1..31) settings.ownerBirthdayDay else 1)
-        }
-        var nameInput by remember { mutableStateOf(settings.ownerName) }
-        val maxDay = when (selectedMonth) {
-            2 -> 29
-            4, 6, 9, 11 -> 30
-            else -> 31
-        }
-        if (selectedDay > maxDay) selectedDay = maxDay
-
-        LiquidGlassDialog(
-            title = "Your Birthday",
-            subtitle = "Plays a celebration on your first unlock on/after 12:00 AM",
-            liquidGlassEnabled = settings.liquidGlassEnabled,
-            onDismissRequest = { showOwnerBirthdayPicker = false },
-            actions = {
-                if (settings.ownerBirthdayMonth in 1..12) {
-                    LiquidGlassDialogButton(
-                        label = "Clear",
-                        onClick = {
-                            viewModel.setOwnerBirthday(0, 0)
-                            showOwnerBirthdayPicker = false
-                        },
-                    )
-                }
-                LiquidGlassDialogButton(label = "Cancel", onClick = { showOwnerBirthdayPicker = false })
-                LiquidGlassDialogButton(
-                    label = "Save",
-                    primary = true,
-                    onClick = {
-                        viewModel.setOwnerName(nameInput)
-                        viewModel.setOwnerBirthday(selectedMonth, selectedDay)
-                        showOwnerBirthdayPicker = false
-                    },
-                )
-            },
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                LiquidGlassTextField(
-                    value = nameInput,
-                    onValueChange = { nameInput = it },
-                    label = "Your first name (optional)",
-                    placeholder = "e.g., Alex",
-                )
-                SettingsMicroHeader("Month")
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    months.forEachIndexed { idx, label ->
-                        val monthNum = idx + 1
-                        SettingsPillChip(
-                            label = label,
-                            selected = selectedMonth == monthNum,
-                            onClick = { selectedMonth = monthNum },
-                        )
-                    }
-                }
-                SettingsMicroHeader("Day (${BirthdayEngine.formatMonthDay(selectedMonth, selectedDay)})")
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    (1..maxDay).forEach { day ->
-                        SettingsPillChip(
-                            label = "$day",
-                            selected = selectedDay == day,
-                            onClick = { selectedDay = day },
-                        )
-                    }
-                }
-            }
-        }
-    }
 }
 
 // =========================================================================
@@ -1073,12 +988,11 @@ private fun submenuSummary(
         }
         SettingsSubmenu.BIRTHDAYS -> {
             val count = uiState.contactBirthdays.size
-            val owner = if (s.ownerBirthdayMonth in 1..12) {
-                BirthdayEngine.formatMonthDay(s.ownerBirthdayMonth, s.ownerBirthdayDay)
+            if (uiState.hasContactsPermission) {
+                "$count contacts with saved birthdays"
             } else {
-                "Owner not set"
+                "Connect contacts to schedule wishes"
             }
-            if (uiState.hasContactsPermission) "$count contacts · $owner" else "Connect contacts · $owner"
         }
         SettingsSubmenu.REPLY_ASSISTANT -> {
             val a = uiState.assistantSettings

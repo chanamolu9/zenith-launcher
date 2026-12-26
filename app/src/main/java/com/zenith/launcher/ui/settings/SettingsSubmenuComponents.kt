@@ -1412,7 +1412,6 @@ internal fun BirthdaysSubmenu(
     onRequestNotificationPermission: () -> Unit,
     onRequestSmsPermission: () -> Unit = {},
     onPickDefaultWishTime: () -> Unit,
-    onPickOwnerBirthday: () -> Unit,
 ) {
     val settings = uiState.settings
     val dark = isSettingsDark()
@@ -1617,35 +1616,6 @@ internal fun BirthdaysSubmenu(
                     )
                 }
             }
-        }
-    }
-
-    // Phone Owner First-Unlock Birthday Celebration
-    SettingsEmeraldCard {
-        SettingsMicroHeader("Your Birthday Celebration", accent = ZenithEmeraldText)
-        val ownerDateLabel = if (settings.ownerBirthdayMonth in 1..12 && settings.ownerBirthdayDay in 1..31) {
-            BirthdayEngine.formatMonthDay(settings.ownerBirthdayMonth, settings.ownerBirthdayDay)
-        } else {
-            "Not set"
-        }
-        Text(
-            text = "Plays a full-screen animated Liquid Glass Birthday Celebration on your very first phone unlock at or after 12:00 AM on your birthday.",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            SettingsPillChip(
-                label = "Your Date: $ownerDateLabel",
-                selected = settings.ownerBirthdayMonth in 1..12,
-                onClick = onPickOwnerBirthday,
-                modifier = Modifier.weight(1f),
-            )
-            SettingsPillChip(
-                label = "Preview Animation",
-                selected = false,
-                onClick = viewModel::previewOwnerBirthdayCelebration,
-                modifier = Modifier.weight(1f),
-            )
         }
     }
 }

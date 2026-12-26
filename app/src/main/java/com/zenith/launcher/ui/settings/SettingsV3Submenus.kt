@@ -84,33 +84,71 @@ internal fun ReplyAssistantSubmenu(
     val accActive = remember(resumeTick) { ZenithAccessibilityService.isRunning }
     val overlayGranted = remember(resumeTick) { viewModel.canDrawOverlays() }
 
+    // Installed messaging & social apps detected directly from the device
+    val installedChatApps = remember(uiState.visibleApps) {
+        uiState.visibleApps
+            .distinctBy { it.packageName }
+            .filter {
+                it.packageName in com.zenith.launcher.assistant.AssistantSettings.DEFAULT_MESSAGING_PACKAGES &&
+                    !com.zenith.launcher.assistant.AssistantPrivacyGuard.isBankingOrAuthPackage(it.packageName)
+            }
+            .sortedBy { it.displayLabel.lowercase() }
+    }
+    val activeInstalledCount = remember(installedChatApps, aSettings.allowedPackages) {
+        uiState.visibleApps
+            .distinctBy { it.packageName }
+            .count { it.packageName in aSettings.allowedPackages }
+    }
+
     var apiKeyInput by remember { mutableStateOf("") }
     var modelInput by remember(aSettings.modelName) { mutableStateOf(aSettings.modelName) }
+
+    // Top Live Readiness Status Card
+    SettingsServiceStatusCard(
+        title = when {
+            !accActive -> "Action Needed: Enable Accessibility Service"
+            !aSettings.enabled -> "Accessibility Active · Turn On Below"
+            else -> "Ready · Active in $activeInstalledCount Selected App${if (activeInstalledCount == 1) "" else "s"}"
+        },
+        subtitle = when {
+            !accActive -> "Tap to enable Zenith Accessibility so the floating ✦ bubble appears inside your selected messaging & social apps."
+            !aSettings.enabled -> "Switch Enable Context-Aware Assistant ON and pick your apps below."
+            else -> "Open any selected chat app and tap the text box — the floating ✦ bubble appears above your keyboard."
+        },
+        active = accActive && aSettings.enabled,
+        onClick = {
+            if (!accActive) {
+                viewModel.requestAccessibilityDisclosure()
+            } else if (!aSettings.enabled) {
+                viewModel.updateAssistantSettings { it.copy(enabled = true) }
+            }
+        },
+    )
 
     // Master & Sub-Toggles
     SettingsGlassCard {
         SettingsMicroHeader("Smart Reply & Grammar Assistant")
         SettingsInlineSwitchRow(
             title = "Enable Context-Aware Assistant",
-            subtitle = "Checks draft grammar & suggests context-aligned replies",
+            subtitle = "Reads recent chat messages to polish grammar, spelling & replies",
             checked = aSettings.enabled,
             onCheckedChange = { on -> viewModel.updateAssistantSettings { it.copy(enabled = on) } },
         )
         SettingsInlineSwitchRow(
             title = "Auto-Detect Grammar & Spelling",
-            subtitle = "Highlight spelling/grammar issues with a subtle bubble badge",
+            subtitle = "Highlight spelling/grammar issues with an amber ✦ badge",
             checked = aSettings.autoDetectGrammar,
             onCheckedChange = { on -> viewModel.updateAssistantSettings { it.copy(autoDetectGrammar = on) } },
         )
         SettingsInlineSwitchRow(
             title = "Context-Aligned Polishing",
-            subtitle = "Match formality & address questions in recent chat messages",
+            subtitle = "Understand conversation flow & polish your draft sentences",
             checked = aSettings.contextAlignedPolish,
             onCheckedChange = { on -> viewModel.updateAssistantSettings { it.copy(contextAlignedPolish = on) } },
         )
         SettingsInlineSwitchRow(
             title = "Floating Bubble Overlay",
-            subtitle = "Draggable trigger bubble in allow-listed messaging apps",
+            subtitle = "Draggable ✦ trigger bubble inside selected messaging & social apps",
             checked = aSettings.floatingBubbleEnabled,
             onCheckedChange = { on -> viewModel.updateAssistantSettings { it.copy(floatingBubbleEnabled = on) } },
         )
@@ -122,7 +160,55 @@ internal fun ReplyAssistantSubmenu(
         )
     }
 
-    // Tone, Depth & Managed Apps
+    // Direct Selection of Messaging & Social Apps
+    SettingsGlassCard {
+        SettingsMicroHeader("Selected Messaging & Social Apps")
+        Text(
+            text = "Tap any installed messaging or social app below to show the floating ✦ Reply & Grammar Assistant inside it:",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (installedChatApps.isNotEmpty()) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                installedChatApps.forEach { app ->
+                    val isSelected = app.packageName in aSettings.allowedPackages
+                    SettingsPillChip(
+                        label = app.displayLabel,
+                        selected = isSelected,
+                        onClick = {
+                            viewModel.updateAssistantSettings { cur ->
+                                val nextSet = if (isSelected) {
+                                    cur.allowedPackages - app.packageName
+                                } else {
+                                    cur.allowedPackages + app.packageName
+                                }
+                                cur.copy(
+                                    enabled = if (!isSelected) true else cur.enabled,
+                                    allowedPackages = nextSet,
+                                )
+                            }
+                        },
+                    )
+                }
+            }
+        }
+        SettingsPillChip(
+            label = "Choose From All Installed Apps (${aSettings.allowedPackages.size} selected)",
+            selected = false,
+            onClick = onOpenManagedAppsPicker,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text(
+            text = "Privacy guarantee: Password fields, banking apps, and authentication screens are strictly blocked. Chat text is processed in memory only and never saved to disk.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+
+    // Tone & Context Depth
     SettingsGlassCard {
         SettingsMicroHeader("Default Tone & Context Depth")
         FlowRow(
@@ -165,17 +251,6 @@ internal fun ReplyAssistantSubmenu(
             ),
             modifier = Modifier.fillMaxWidth(),
         )
-        SettingsPillChip(
-            label = "Managed Messaging Apps (${aSettings.allowedPackages.size} allowed)",
-            selected = false,
-            onClick = onOpenManagedAppsPicker,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Text(
-            text = "Privacy guarantee: Password fields, banking apps, and authentication screens are strictly blocked. Chat text is processed in memory only and never saved to disk.",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 
     // Optional AI Provider / Keystore-Encrypted API Key
@@ -185,7 +260,7 @@ internal fun ReplyAssistantSubmenu(
             text = if (aSettings.hasApiKeyConfigured) {
                 "Gemini API key saved (AES-256-GCM encrypted in Android Keystore)."
             } else {
-                "Running built-in Offline Grammar & Reply Engine. Add an optional Gemini API key below for cloud LLM rewrites."
+                "Running built-in Offline Grammar & Reply Engine. Add an optional Gemini API key below for cloud AI rewrites."
             },
             style = MaterialTheme.typography.labelSmall,
             color = if (aSettings.hasApiKeyConfigured) ZenithEmeraldText else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -228,16 +303,10 @@ internal fun ReplyAssistantSubmenu(
         }
     }
 
-    // Permissions Onboarding Cards
+    // Optional Fallback Overlay Permission
     SettingsServiceStatusCard(
-        title = if (accActive) "Accessibility Service: Active" else "1. Enable Accessibility Service",
-        subtitle = "Required for live chat reading & 1-tap Replace Text in allow-listed apps",
-        active = accActive,
-        onClick = viewModel::requestAccessibilityDisclosure,
-    )
-    SettingsServiceStatusCard(
-        title = if (overlayGranted) "Display Over Other Apps: Active" else "2. Allow Display Over Other Apps",
-        subtitle = "Required to show the draggable floating polish bubble over chats",
+        title = if (overlayGranted) "Display Over Other Apps: Active" else "Display Over Other Apps (Optional Fallback)",
+        subtitle = "Accessibility overlay works automatically; granting this adds extra overlay fallback on custom ROMs",
         active = overlayGranted,
         onClick = viewModel::openOverlaySettings,
     )

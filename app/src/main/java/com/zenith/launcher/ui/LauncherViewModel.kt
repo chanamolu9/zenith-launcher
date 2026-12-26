@@ -1430,7 +1430,7 @@ class LauncherViewModel(
             )
             contactBirthdaysFlow.value = contacts
 
-            if (currentSettings.ownerBirthdayMonth == 0) {
+            if (currentSettings.onboardingCompleted && currentSettings.ownerBirthdayMonth == 0) {
                 birthdayRepository.readOwnerProfileBirthday()?.let { (profileName, md) ->
                     settingsRepository.setOwnerBirthday(md.month, md.day)
                     if (!profileName.isNullOrBlank() && currentSettings.ownerName.isBlank()) {

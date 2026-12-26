@@ -7,10 +7,13 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material3.FilterChip
@@ -27,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -36,9 +40,9 @@ import com.zenith.launcher.ui.components.LiquidGlassTextField
 import com.zenith.launcher.util.BirthdayEngine
 
 /**
- * First-install welcome dialog capturing the phone owner's Name and Birthday (plus optional Birth Year)
- * during initial setup so their Birthday Liquid Glass surprise arrives automatically on their birthday
- * (and optionally pre-fills Hydration DOB/age without asking twice!).
+ * First-install / post-upgrade welcome dialog capturing the phone owner's
+ * First Name, Last Name, and Date of Birth once during setup without spoiling
+ * the Birthday Celebration surprise (and pre-filling Hydration DOB/age).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -46,12 +50,32 @@ fun WelcomeOnboardingDialog(
     liquidGlassEnabled: Boolean,
     onComplete: (name: String, month: Int, day: Int, birthYear: Int) -> Unit,
     onSkip: () -> Unit,
+    initialName: String = "",
+    initialMonth: Int = 1,
+    initialDay: Int = 1,
+    initialBirthYear: Int = 0,
 ) {
-    var ownerName by remember { mutableStateOf("") }
-    var selectedMonth by remember { mutableIntStateOf(1) }
+    val nameParts = remember(initialName) {
+        val trimmed = initialName.trim()
+        if (trimmed.isEmpty()) {
+            "" to ""
+        } else {
+            val idx = trimmed.indexOf(' ')
+            if (idx < 0) trimmed to "" else trimmed.substring(0, idx).trim() to trimmed.substring(idx + 1).trim()
+        }
+    }
+    var firstName by remember(initialName) { mutableStateOf(nameParts.first) }
+    var lastName by remember(initialName) { mutableStateOf(nameParts.second) }
+    var selectedMonth by remember(initialMonth) {
+        mutableIntStateOf(initialMonth.takeIf { it in 1..12 } ?: 1)
+    }
     val maxDay = BirthdayEngine.maxDaysInMonth(selectedMonth)
-    var selectedDay by remember { mutableIntStateOf(1) }
-    var birthYearInput by remember { mutableStateOf("") }
+    var selectedDay by remember(initialDay) {
+        mutableIntStateOf(initialDay.takeIf { it in 1..31 } ?: 1)
+    }
+    var birthYearInput by remember(initialBirthYear) {
+        mutableStateOf(if (initialBirthYear in 1905..2025) initialBirthYear.toString() else "")
+    }
 
     LaunchedEffect(selectedMonth) {
         val cap = BirthdayEngine.maxDaysInMonth(selectedMonth)
@@ -60,7 +84,7 @@ fun WelcomeOnboardingDialog(
 
     LiquidGlassDialog(
         title = "Welcome to Zenith",
-        subtitle = "Enter your name & birthday once so Zenith can surprise you on your special day — and personalize smart hydration.",
+        subtitle = "Enter your name and date of birth to personalize your Zenith experience and smart health insights.",
         icon = Icons.Rounded.AutoAwesome,
         liquidGlassEnabled = liquidGlassEnabled,
         showCloseButton = false,
@@ -74,25 +98,46 @@ fun WelcomeOnboardingDialog(
                 label = "Get Started",
                 primary = true,
                 onClick = {
+                    val fullName = listOf(firstName.trim(), lastName.trim())
+                        .filter { it.isNotEmpty() }
+                        .joinToString(" ")
                     val parsedYear = birthYearInput.trim().toIntOrNull()?.takeIf { it in 1905..2025 } ?: 0
-                    onComplete(ownerName.trim(), selectedMonth, selectedDay, parsedYear)
+                    onComplete(fullName, selectedMonth, selectedDay, parsedYear)
                 },
             )
         },
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 420.dp)
+                .verticalScroll(rememberScrollState()),
         ) {
-            LiquidGlassTextField(
-                value = ownerName,
-                onValueChange = { ownerName = it },
-                label = "Your first name",
-                placeholder = "e.g. Alex",
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                LiquidGlassTextField(
+                    value = firstName,
+                    onValueChange = { firstName = it },
+                    label = "First Name",
+                    placeholder = "e.g. Alex",
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                    modifier = Modifier.weight(1f),
+                )
+                LiquidGlassTextField(
+                    value = lastName,
+                    onValueChange = { lastName = it },
+                    label = "Last Name",
+                    placeholder = "e.g. Morgan",
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                    modifier = Modifier.weight(1f),
+                )
+            }
 
             Text(
-                text = "Birth Month",
+                text = "Date of Birth — Month",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
             )
@@ -120,7 +165,7 @@ fun WelcomeOnboardingDialog(
             ) {
                 Column {
                     Text(
-                        text = "Birth Day",
+                        text = "Date of Birth — Day",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onBackground,
@@ -161,7 +206,7 @@ fun WelcomeOnboardingDialog(
             LiquidGlassTextField(
                 value = birthYearInput,
                 onValueChange = { next -> birthYearInput = next.filter { it.isDigit() }.take(4) },
-                label = "Birth year (optional · for Hydration age)",
+                label = "Birth Year",
                 placeholder = "e.g. 1995",
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             )

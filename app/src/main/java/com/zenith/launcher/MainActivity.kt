@@ -594,6 +594,7 @@ class MainActivity : ComponentActivity() {
         viewModel.refreshWeather(force = false)
         viewModel.refreshBirthdays()
         viewModel.refreshSmartCardsAndStatus()
+        com.zenith.launcher.service.SocialMediaTimerCoordinator.cancelNotifications(this)
         checkOwnerBirthdayIfUnlocked()
     }
 
@@ -1188,12 +1189,16 @@ private fun ZenithLauncherRoot(
         }
     }
 
-    // First-Install Welcome Onboarding (captures Name & Birthday upfront for Birthday surprise & Hydration DOB)
-    if (!uiState.settings.onboardingCompleted && !uiState.isLoadingApps && uiState.settings.ownerBirthdayMonth == 0) {
+    // First-Install / Post-Upgrade Welcome Onboarding (captures First Name, Last Name & Date of Birth once)
+    if (!uiState.settings.onboardingCompleted && !uiState.isLoadingApps) {
         WelcomeOnboardingDialog(
             liquidGlassEnabled = glassEnabled,
             onComplete = viewModel::completeOnboarding,
             onSkip = viewModel::skipOnboarding,
+            initialName = uiState.settings.ownerName,
+            initialMonth = uiState.settings.ownerBirthdayMonth.takeIf { it in 1..12 } ?: 1,
+            initialDay = uiState.settings.ownerBirthdayDay.takeIf { it in 1..31 } ?: 1,
+            initialBirthYear = uiState.hydrationSnapshot.profile.dobYear,
         )
     }
 
