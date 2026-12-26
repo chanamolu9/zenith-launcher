@@ -1,15 +1,12 @@
 {
   "versionCode": 34,
   "versionName": "3.0.5",
-  "apkUrl": "https://drive.google.com/uc?export=download&id=12D6IWnAoOho8SxwkJ-N9ys4WJ72zmOdP",
+  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v3.0.5/ZenithLauncher-v3.0.5.apk",
   "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.5",
-  "sha256": "c63a719c1fc61d5d96efbc722b755d40e71de9244fa3cf5bdcb515f8a3fbeba8",
+  "sha256": "c9224d1c21fe903e5024465df4aeba3cd1e7662e2e3cece95ff2a447dd363357",
   "fileSizeBytes": 18707102,
-  "publishedAt": "2026-12-26T02:21:19Z",
+  "publishedAt": "2026-12-26T02:25:21Z",
   "changelog": [
-    "Removed \"Your Birthday Celebration\" section from Settings -> Birthdays & Wishes so your birthday greeting remains a genuine surprise",
-    "Upgraded Welcome onboarding with First Name, Last Name, and Date of Birth (Month, Day, Year) and fixed it so both fresh installs and app upgrades see the prompt once",
-    "Social Wellbeing 1-minute warning notification now auto-clears immediately when the social media app closes, when returning Home, or on screen lock, with no lingering status-bar icon after closing",
-    "Fixed Reply & Grammar Assistant overlay inside WhatsApp, Google Messages, Instagram, Telegram & other selected messaging/social apps: renders directly via TYPE_ACCESSIBILITY_OVERLAY above the keyboard, scans full chat trees for composer & chronological messages, refreshes live on tap, adds 1-tap installed app selection chips in Settings, and upgrades grammar & context-aware polishing"
+    "Release v3.0.5: First/Last Name & DOB onboarding, remove Birthday Celebration card, auto-clear Social Wellbeing icon, and fix in-app Reply & Grammar Assistant overlay"
   ]
 }
