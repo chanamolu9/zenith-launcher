@@ -40,13 +40,17 @@ object BirthdayReminderManager {
 
     const val ACTION_BIRTHDAY_DAILY_CHECK = "com.zenith.launcher.ACTION_BIRTHDAY_DAILY_CHECK"
     const val ACTION_BIRTHDAY_CONTACT_WISH = "com.zenith.launcher.ACTION_BIRTHDAY_CONTACT_WISH"
+    const val ACTION_BIRTHDAY_SNOOZE_FIRE = "com.zenith.launcher.ACTION_BIRTHDAY_SNOOZE_FIRE"
     const val ACTION_BIRTHDAY_SMS_SENT = "com.zenith.launcher.ACTION_BIRTHDAY_SMS_SENT"
     const val EXTRA_CONTACT_ID = "com.zenith.launcher.EXTRA_BIRTHDAY_CONTACT_ID"
     const val EXTRA_CONTACT_NAME = "com.zenith.launcher.EXTRA_BIRTHDAY_CONTACT_NAME"
     const val EXTRA_DIRECT_OPEN_APP = "com.zenith.launcher.EXTRA_BIRTHDAY_DIRECT_OPEN_APP"
+    const val EXTRA_OPEN_SNOOZE_PICKER = "com.zenith.launcher.EXTRA_BIRTHDAY_OPEN_SNOOZE_PICKER"
     const val EXTRA_SENT_YEAR = "com.zenith.launcher.EXTRA_BIRTHDAY_SENT_YEAR"
     const val EXTRA_AUTO_SENT = "com.zenith.launcher.EXTRA_BIRTHDAY_AUTO_SENT"
     const val EXTRA_FINAL_PART = "com.zenith.launcher.EXTRA_BIRTHDAY_FINAL_PART"
+
+    val SNOOZE_PRESET_MINUTES: List<Int> = listOf(10, 20, 30, 45, 60)
 
     private const val PREFS_NAME = "zenith_birthday_reminders_mirror"
     private const val KEY_ENABLED = "enabled"
@@ -65,6 +69,8 @@ object BirthdayReminderManager {
     private const val SMS_SENT_BASE_CODE = 4800
     private const val NOTIFICATION_BASE_ID = 4310
     private const val EDIT_ACTION_BASE_CODE = 5310
+    private const val SNOOZE_ACTION_BASE_CODE = 5810
+    private const val SNOOZE_ALARM_BASE_CODE = 6310
     private const val CHANNEL_ID = "zenith_birthday_wishes"
 
     private val _smsStatusEvents = MutableSharedFlow<BirthdaySmsEvent>(extraBufferCapacity = 8)
@@ -536,6 +542,21 @@ object BirthdayReminderManager {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
+        val snoozeIntent = Intent(context, MainActivity::class.java).apply {
+            action = Intent.ACTION_MAIN
+            addCategory(Intent.CATEGORY_HOME)
+            putExtra(EXTRA_CONTACT_ID, contactId)
+            putExtra(EXTRA_CONTACT_NAME, contactName)
+            putExtra(EXTRA_OPEN_SNOOZE_PICKER, true)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+        val snoozePending = PendingIntent.getActivity(
+            context,
+            SNOOZE_ACTION_BASE_CODE + (contactId.hashCode() and 0x03FF),
+            snoozeIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
         val editIntent = Intent(context, MainActivity::class.java).apply {
             action = Intent.ACTION_MAIN
             addCategory(Intent.CATEGORY_HOME)
@@ -563,12 +584,84 @@ object BirthdayReminderManager {
             .setAutoCancel(true)
             .setContentIntent(directPending)
             .addAction(0, "Open $viaAppLabel", directPending)
+            .addAction(0, "Snooze", snoozePending)
             .addAction(0, "Edit Draft", editPending)
             .build()
 
         runCatching {
             NotificationManagerCompat.from(context).notify(notifId, notification)
         }
+    }
+
+    fun computeSnoozeTriggerMillis(
+        nowMillis: Long,
+        snoozeMinutes: Int,
+    ): Long {
+        val safeMinutes = snoozeMinutes.coerceIn(1, 240)
+        return nowMillis + safeMinutes * 60_000L
+    }
+
+    fun scheduleSnoozeReminder(
+        context: Context,
+        contactId: String,
+        contactName: String,
+        snoozeMinutes: Int,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): Long {
+        val appCtx = context.applicationContext
+        val notifId = NOTIFICATION_BASE_ID + (contactId.hashCode() and 0x03FF)
+        runCatching { NotificationManagerCompat.from(appCtx).cancel(notifId) }
+
+        val triggerAtMillis = computeSnoozeTriggerMillis(nowMillis, snoozeMinutes)
+        val alarmManager = appCtx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+        if (alarmManager != null) {
+            val pending = buildSnoozePendingIntent(appCtx, contactId, contactName)
+            scheduleAlarmSafely(alarmManager, triggerAtMillis, pending)
+        }
+        return triggerAtMillis
+    }
+
+    internal suspend fun handleSnoozeAlarmTrigger(
+        context: Context,
+        contactId: String,
+        fallbackName: String,
+    ) {
+        val appCtx = context.applicationContext
+        val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(KEY_ENABLED, true)) return
+
+        val customTimes = SettingsCodec.decodeMap(prefs.getString(KEY_CUSTOM_TIMES, null))
+        val customMessages = SettingsCodec.decodeMap(prefs.getString(KEY_CUSTOM_MESSAGES, null))
+        val defaultChannel = prefs.getString(KEY_DEFAULT_CHANNEL, BirthdayEngine.CHANNEL_SMS_AUTO)
+            ?.ifBlank { BirthdayEngine.CHANNEL_SMS_AUTO } ?: BirthdayEngine.CHANNEL_SMS_AUTO
+        val customChannels = SettingsCodec.decodeMap(prefs.getString(KEY_CUSTOM_CHANNELS, null))
+        val sentYears = SettingsCodec.decodeIntMap(prefs.getString(KEY_SENT_YEARS, null))
+
+        val repo = BirthdayRepository(appCtx)
+        val contacts = repo.loadContactBirthdays(
+            customWishTimes = customTimes,
+            customWishMessages = customMessages,
+            customWishChannels = customChannels,
+            sentYearsByContact = sentYears,
+        )
+        val contact = contacts.firstOrNull { it.contactId == contactId }
+        val displayName = contact?.displayName ?: fallbackName.ifBlank { "Friend" }
+        val effectiveChannel = (customChannels[contactId] ?: contact?.preferredChannel ?: defaultChannel)
+            .ifBlank { BirthdayEngine.CHANNEL_SMS_AUTO }
+        val appLabel = repo.resolveChannelLabel(effectiveChannel, emptyList())
+        val draft = BirthdayEngine.resolveWishMessage(
+            contactName = displayName,
+            customMessage = contact?.customWishMessage ?: customMessages[contactId],
+            year = BirthdayEngine.currentYear(),
+            contactKey = contactId,
+        )
+        showBirthdayWishNotification(
+            context = appCtx,
+            contactId = contactId,
+            contactName = displayName,
+            viaAppLabel = appLabel,
+            draftMessage = draft,
+        )
     }
 
     private fun ensureChannel(context: Context) {
@@ -731,6 +824,25 @@ object BirthdayReminderManager {
         )
     }
 
+    private fun buildSnoozePendingIntent(
+        context: Context,
+        contactId: String,
+        contactName: String,
+    ): PendingIntent {
+        val reqCode = SNOOZE_ALARM_BASE_CODE + (contactId.hashCode() and 0x0FFF)
+        val intent = Intent(context, BirthdayReminderReceiver::class.java).apply {
+            action = ACTION_BIRTHDAY_SNOOZE_FIRE
+            putExtra(EXTRA_CONTACT_ID, contactId)
+            putExtra(EXTRA_CONTACT_NAME, contactName)
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            reqCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
     private fun buildSmsSentPendingIntent(
         context: Context,
         contactId: String,
@@ -780,6 +892,24 @@ class BirthdayReminderReceiver : BroadcastReceiver() {
                             BirthdayReminderManager.handleContactAlarmTrigger(
                                 context = context.applicationContext,
                                 contactId = id,
+                            )
+                        } finally {
+                            pendingResult.finish()
+                        }
+                    }
+                }
+            }
+            BirthdayReminderManager.ACTION_BIRTHDAY_SNOOZE_FIRE -> {
+                val id = intent.getStringExtra(BirthdayReminderManager.EXTRA_CONTACT_ID).orEmpty()
+                val name = intent.getStringExtra(BirthdayReminderManager.EXTRA_CONTACT_NAME).orEmpty()
+                if (id.isNotEmpty()) {
+                    val pendingResult = goAsync()
+                    CoroutineScope(Dispatchers.IO).launch {
+                        try {
+                            BirthdayReminderManager.handleSnoozeAlarmTrigger(
+                                context = context.applicationContext,
+                                contactId = id,
+                                fallbackName = name,
                             )
                         } finally {
                             pendingResult.finish()

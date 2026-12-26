@@ -448,18 +448,30 @@ class MainActivity : ComponentActivity() {
             val fallbackName = intent.getStringExtra(
                 com.zenith.launcher.service.BirthdayReminderManager.EXTRA_CONTACT_NAME
             ).orEmpty()
+            val openSnoozePicker = intent.getBooleanExtra(
+                com.zenith.launcher.service.BirthdayReminderManager.EXTRA_OPEN_SNOOZE_PICKER,
+                false,
+            )
             val directOpenApp = intent.getBooleanExtra(
                 com.zenith.launcher.service.BirthdayReminderManager.EXTRA_DIRECT_OPEN_APP,
                 false,
             )
             intent.removeExtra(com.zenith.launcher.service.BirthdayReminderManager.EXTRA_CONTACT_ID)
             intent.removeExtra(com.zenith.launcher.service.BirthdayReminderManager.EXTRA_CONTACT_NAME)
+            intent.removeExtra(com.zenith.launcher.service.BirthdayReminderManager.EXTRA_OPEN_SNOOZE_PICKER)
             intent.removeExtra(com.zenith.launcher.service.BirthdayReminderManager.EXTRA_DIRECT_OPEN_APP)
-            viewModel.openBirthdayWishById(
-                contactId = birthdayContactId,
-                fallbackName = fallbackName,
-                directOpenApp = directOpenApp,
-            )
+            if (openSnoozePicker) {
+                viewModel.openBirthdaySnoozePicker(
+                    contactId = birthdayContactId,
+                    fallbackName = fallbackName,
+                )
+            } else {
+                viewModel.openBirthdayWishById(
+                    contactId = birthdayContactId,
+                    fallbackName = fallbackName,
+                    directOpenApp = directOpenApp,
+                )
+            }
             return true
         }
         if (intent.action == Intent.ACTION_SEND) {
@@ -1270,6 +1282,27 @@ private fun ZenithLauncherRoot(
             onToggleModifier = viewModel::toggleHydrationModifier,
             onOpenSettings = { viewModel.openSettings("HYDRATION_HEALTH") },
             onDismiss = viewModel::dismissHydrationCheckIn,
+        )
+    }
+
+    // Birthday Reminder Quick Snooze Duration Picker (10, 20, 30, 45, 60 min)
+    val pendingBirthdaySnooze by viewModel.pendingBirthdaySnooze.collectAsStateWithLifecycle()
+    pendingBirthdaySnooze?.let { (snoozeContactId, snoozeContactName) ->
+        com.zenith.launcher.ui.home.BirthdaySnoozePickerDialog(
+            contactName = snoozeContactName,
+            liquidGlassEnabled = glassEnabled,
+            onSelectMinutes = { mins ->
+                viewModel.snoozeBirthdayReminder(snoozeContactId, snoozeContactName, mins)
+            },
+            onOpenWishNow = {
+                viewModel.dismissBirthdaySnoozePicker()
+                viewModel.openBirthdayWishById(
+                    contactId = snoozeContactId,
+                    fallbackName = snoozeContactName,
+                    directOpenApp = true,
+                )
+            },
+            onDismiss = viewModel::dismissBirthdaySnoozePicker,
         )
     }
 

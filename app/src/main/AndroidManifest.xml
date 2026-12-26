@@ -116,6 +116,7 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="com.zenith.launcher.ACTION_BIRTHDAY_DAILY_CHECK" />
                 <action android:name="com.zenith.launcher.ACTION_BIRTHDAY_CONTACT_WISH" />
+                <action android:name="com.zenith.launcher.ACTION_BIRTHDAY_SNOOZE_FIRE" />
                 <action android:name="com.zenith.launcher.ACTION_BIRTHDAY_SMS_SENT" />
             </intent-filter>
         </receiver>

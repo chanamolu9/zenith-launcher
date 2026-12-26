@@ -1,12 +1,12 @@
 {
-  "versionCode": 38,
-  "versionName": "3.0.9",
-  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v3.0.9/ZenithLauncher-v3.0.9.apk",
-  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.9",
-  "sha256": "d9b18e50f1d49a5388b0601256eb8234bab96caabaa6f3012b7278e84448b6b4",
-  "fileSizeBytes": 18724383,
-  "publishedAt": "2026-12-26T03:19:28Z",
+  "versionCode": 39,
+  "versionName": "3.0.10",
+  "apkUrl": "https://drive.google.com/uc?export=download&id=1smL6pSnr2zCLxdsBg4E6NyAtPkspkkZp",
+  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.10",
+  "sha256": "c9b1d0d4f817ed53013da77f1afc5497f39aeabcd8bed4f8adc64c3e3288192d",
+  "fileSizeBytes": 18724415,
+  "publishedAt": "2026-12-26T03:29:37Z",
   "changelog": [
-    "Release v3.0.9: birthday cake with lit candle status-bar notification icon"
+    "Added a Quick Snooze button directly on Birthday reminder notifications \u2014 tap Snooze to pick 10 min, 20 min, 30 min, 45 min, or 60 min (1 hr) and Zenith will re-notify you on time with the cake icon and this year's fresh draft"
   ]
 }

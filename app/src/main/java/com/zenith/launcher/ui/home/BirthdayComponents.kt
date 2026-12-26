@@ -1280,3 +1280,50 @@ fun OwnerBirthdayPickerDialog(
         }
     }
 }
+
+/**
+ * Compact Liquid Glass snooze duration picker launched from the Birthday notification's
+ * "Snooze" button, letting the user pick 10, 20, 30, 45, or 60 minutes in 1 tap.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun BirthdaySnoozePickerDialog(
+    contactName: String,
+    liquidGlassEnabled: Boolean,
+    onSelectMinutes: (Int) -> Unit,
+    onOpenWishNow: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    LiquidGlassDialog(
+        title = "Snooze Birthday Reminder",
+        subtitle = "Remind me again to wish $contactName in:",
+        icon = Icons.Rounded.Cake,
+        liquidGlassEnabled = liquidGlassEnabled,
+        onDismissRequest = onDismiss,
+        actions = {
+            LiquidGlassDialogButton(
+                label = "Send Now",
+                onClick = onOpenWishNow,
+            )
+            LiquidGlassDialogButton(
+                label = "Cancel",
+                onClick = onDismiss,
+            )
+        },
+    ) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            com.zenith.launcher.service.BirthdayReminderManager.SNOOZE_PRESET_MINUTES.forEach { mins ->
+                val label = if (mins == 60) "60 min (1 hr)" else "$mins min"
+                LiquidGlassDialogButton(
+                    label = label,
+                    primary = mins == 30,
+                    onClick = { onSelectMinutes(mins) },
+                )
+            }
+        }
+    }
+}

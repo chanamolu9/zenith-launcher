@@ -70,6 +70,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -1648,6 +1649,40 @@ class LauncherViewModel(
                 selectedBirthdayForWishFlow.value = match
             }
         }
+    }
+
+    private val _pendingBirthdaySnooze = MutableStateFlow<Pair<String, String>?>(null)
+    val pendingBirthdaySnooze: StateFlow<Pair<String, String>?> = _pendingBirthdaySnooze.asStateFlow()
+
+    fun openBirthdaySnoozePicker(contactId: String, fallbackName: String) {
+        val resolvedName = uiState.value.contactBirthdays
+            .firstOrNull { it.contactId == contactId }?.displayName
+            ?: fallbackName.ifBlank { "Friend" }
+        openHome()
+        _pendingBirthdaySnooze.value = contactId to resolvedName
+    }
+
+    fun dismissBirthdaySnoozePicker() {
+        _pendingBirthdaySnooze.value = null
+    }
+
+    fun snoozeBirthdayReminder(contactId: String, contactName: String, minutes: Int) {
+        _pendingBirthdaySnooze.value = null
+        val triggerAtMillis = com.zenith.launcher.service.BirthdayReminderManager.scheduleSnoozeReminder(
+            context = appContext,
+            contactId = contactId,
+            contactName = contactName,
+            snoozeMinutes = minutes,
+        )
+        val cal = Calendar.getInstance().apply { timeInMillis = triggerAtMillis }
+        val timeLabel = com.zenith.launcher.service.ScheduledRebootManager.formatScheduleTime(
+            hour = cal.get(Calendar.HOUR_OF_DAY),
+            minute = cal.get(Calendar.MINUTE),
+            use24Hour = uiState.value.settings.use24HourClock,
+        )
+        _effects.tryEmit(
+            LauncherEffect.ShowMessage("Snoozed $contactName's birthday reminder for $minutes min ($timeLabel)"),
+        )
     }
 
     fun dismissBirthdayWishDialog() { selectedBirthdayForWishFlow.value = null }
