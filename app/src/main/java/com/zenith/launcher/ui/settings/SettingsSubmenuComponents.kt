@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -218,11 +219,16 @@ internal fun SettingsMicroHeader(
     Text(
         text = text.uppercase(),
         style = MaterialTheme.typography.labelSmall.copy(
-            fontSize = 10.sp,
-            letterSpacing = 1.05.sp,
+            fontSize = 11.sp,
+            lineHeight = 16.sp,
+            letterSpacing = 0.8.sp,
             fontWeight = FontWeight.SemiBold,
         ),
-        color = accent ?: if (dark) Color.White.copy(alpha = 0.58f) else MaterialTheme.colorScheme.onSurfaceVariant,
+        color = accent ?: if (dark) {
+            MaterialTheme.colorScheme.onBackground.copy(alpha = 0.72f)
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
     )
 }
 
@@ -236,18 +242,15 @@ internal fun SettingsPillChip(
     val dark = isSettingsDark()
     val bg = when {
         selected -> ZenithBlueFill.copy(alpha = 0.92f)
-        dark -> Color.White.copy(alpha = 0.06f)
-        else -> Color.Black.copy(alpha = 0.05f)
+        else -> MaterialTheme.colorScheme.onBackground.copy(alpha = if (dark) 0.06f else 0.05f)
     }
     val border = when {
         selected -> ZenithBlueBorder
-        dark -> Color.White.copy(alpha = 0.13f)
-        else -> Color.Black.copy(alpha = 0.12f)
+        else -> MaterialTheme.colorScheme.onBackground.copy(alpha = if (dark) 0.14f else 0.12f)
     }
     val textColor = when {
         selected -> Color.White
-        dark -> Color.White.copy(alpha = 0.84f)
-        else -> MaterialTheme.colorScheme.onBackground
+        else -> MaterialTheme.colorScheme.onBackground.copy(alpha = if (dark) 0.90f else 1f)
     }
 
     Box(
@@ -283,21 +286,26 @@ internal fun SettingsInlineSwitchRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 56.dp)
             .clip(RoundedCornerShape(12.dp))
             .clickable { onCheckedChange(!checked) }
-            .padding(vertical = 3.dp),
+            .padding(vertical = 6.dp),
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = if (dark) Color.White.copy(alpha = 0.95f) else MaterialTheme.colorScheme.onBackground,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = if (dark) 0.95f else 1f),
             )
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (dark) Color.White.copy(alpha = 0.56f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (dark) {
+                    MaterialTheme.colorScheme.onBackground.copy(alpha = 0.82f)
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
             )
         }
         Spacer(modifier = Modifier.width(10.dp))
@@ -307,8 +315,8 @@ internal fun SettingsInlineSwitchRow(
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,
                 checkedTrackColor = ZenithBlueBorder,
-                uncheckedThumbColor = Color.White.copy(alpha = 0.9f),
-                uncheckedTrackColor = if (dark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.16f),
+                uncheckedThumbColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.90f),
+                uncheckedTrackColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.16f),
             ),
         )
     }
@@ -342,6 +350,7 @@ internal fun SettingsServiceStatusCard(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 60.dp)
                 .padding(horizontal = 14.dp, vertical = 12.dp),
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -349,12 +358,16 @@ internal fun SettingsServiceStatusCard(
                     text = title,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (dark) Color.White else MaterialTheme.colorScheme.onBackground,
+                    color = MaterialTheme.colorScheme.onBackground,
                 )
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (dark) Color.White.copy(alpha = 0.65f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (dark) {
+                        MaterialTheme.colorScheme.onBackground.copy(alpha = 0.82f)
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                 )
             }
             Spacer(modifier = Modifier.width(10.dp))
@@ -701,7 +714,7 @@ internal fun LookGlassWeatherSubmenu(
             colors = SliderDefaults.colors(
                 thumbColor = ZenithBlueBright,
                 activeTrackColor = ZenithBlueBorder,
-                inactiveTrackColor = if (isDarkLook) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.14f),
+                inactiveTrackColor = MaterialTheme.colorScheme.onBackground.copy(alpha = if (isDarkLook) 0.16f else 0.14f),
             ),
             modifier = Modifier.fillMaxWidth(),
         )
@@ -769,7 +782,7 @@ internal fun LookGlassWeatherSubmenu(
             colors = SliderDefaults.colors(
                 thumbColor = ZenithBlueBright,
                 activeTrackColor = ZenithBlueBorder,
-                inactiveTrackColor = if (isDarkLook) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.14f),
+                inactiveTrackColor = MaterialTheme.colorScheme.onBackground.copy(alpha = if (isDarkLook) 0.16f else 0.14f),
             ),
             modifier = Modifier.fillMaxWidth(),
         )
@@ -913,7 +926,7 @@ private fun SkyMatrixTierRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(if (dark) Color.White.copy(alpha = 0.05f) else Color.Black.copy(alpha = 0.04f))
+            .background(MaterialTheme.colorScheme.onBackground.copy(alpha = if (dark) 0.05f else 0.04f))
             .border(1.dp, accent.copy(alpha = 0.30f), RoundedCornerShape(14.dp))
             .padding(horizontal = 12.dp, vertical = 9.dp),
     ) {
@@ -931,7 +944,7 @@ private fun SkyMatrixTierRow(
                 text = pct,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
-                color = if (dark) Color.White.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onBackground,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = if (dark) 0.88f else 1f),
             )
         }
         Text(
@@ -1049,8 +1062,8 @@ internal fun FocusSocialTimerSubmenu(
     SettingsGlassCard {
         val todayMin = (uiState.socialDailyUsageSeconds / 60L).toInt()
         SettingsInlineSwitchRow(
-            title = "Auto-Close Social Apps",
-            subtitle = if (todayMin > 0) "Today: ${todayMin}m used · Warn 1m before exit" else "Warn 1 min before exiting to Home",
+            title = "Auto-Close & Lock Social Apps",
+            subtitle = if (todayMin > 0) "Today: ${todayMin}m used · Locks apps & notifications at daily cap" else "Warn 1m before exit · Locks apps & notifications at daily cap",
             checked = settings.socialTimerEnabled,
             onCheckedChange = viewModel::setSocialTimerEnabled,
         )
@@ -1084,7 +1097,7 @@ internal fun FocusSocialTimerSubmenu(
         Spacer(modifier = Modifier.height(2.dp))
         SettingsInlineSwitchRow(
             title = "5s Mindful Breath Pause",
-            subtitle = "Brief calm pause before opening monitored social apps",
+            subtitle = "Calm breathing pause before opening monitored apps (works standalone)",
             checked = settings.socialTimerBreathPauseEnabled,
             onCheckedChange = viewModel::setSocialTimerBreathPauseEnabled,
         )
@@ -1505,7 +1518,7 @@ internal fun BirthdaysSubmenu(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
-                    .background(if (dark) Color.White.copy(alpha = 0.05f) else Color.Black.copy(alpha = 0.04f))
+                    .background(MaterialTheme.colorScheme.onBackground.copy(alpha = if (dark) 0.05f else 0.04f))
                     .clickable(onClick = onPickDefaultWishTime)
                     .padding(horizontal = 12.dp, vertical = 10.dp),
             ) {
@@ -1556,7 +1569,7 @@ internal fun BirthdaysSubmenu(
                                         if (dark) ZenithEmeraldFill.copy(alpha = 0.45f) else ZenithEmeraldBorder.copy(alpha = 0.14f)
                                     contact.isToday ->
                                         if (dark) ZenithBlueFill.copy(alpha = 0.50f) else ZenithBlueBorder.copy(alpha = 0.14f)
-                                    else -> if (dark) Color.White.copy(alpha = 0.05f) else Color.Black.copy(alpha = 0.04f)
+                                    else -> MaterialTheme.colorScheme.onBackground.copy(alpha = if (dark) 0.05f else 0.04f)
                                 }
                             )
                             .clickable { viewModel.openBirthdayWishDialog(contact) }
@@ -1878,7 +1891,7 @@ internal fun AppsFoldersHiddenSubmenu(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .background(if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.07f))
+                            .background(MaterialTheme.colorScheme.onBackground.copy(alpha = if (dark) 0.08f else 0.07f))
                             .clickable { viewModel.renameApp(app, null) }
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                     ) {

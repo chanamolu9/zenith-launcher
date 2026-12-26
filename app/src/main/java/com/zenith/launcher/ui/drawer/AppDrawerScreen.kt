@@ -30,6 +30,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -51,6 +53,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Mic
@@ -340,15 +343,18 @@ fun AppDrawerScreen(
                         ) {
                             if (showNotifPill) {
                                 item(key = "notif_inbox_pill") {
+                                    val unreadCount = uiState.activeNotifications.size
+                                    val badgeText = if (unreadCount > 999) "999+" else unreadCount.toString()
                                     LiquidGlassSurface(
                                         shape = com.zenith.launcher.ui.theme.ZenithShapes.Pill,
-                                        prominence = LiquidGlassProminence.SUBTLE,
+                                        prominence = LiquidGlassProminence.REGULAR,
                                         tint = MaterialTheme.colorScheme.primary,
                                         enabled = uiState.settings.liquidGlassEnabled,
                                         modifier = Modifier
                                             .animateItem()
                                             .fillMaxWidth()
                                             .padding(bottom = 10.dp)
+                                            .heightIn(min = 40.dp)
                                             .clip(com.zenith.launcher.ui.theme.ZenithShapes.Pill)
                                             .reactiveGlassTouch(pressedScale = 0.97f, glowColor = MaterialTheme.colorScheme.primary)
                                             .clickable {
@@ -363,7 +369,7 @@ fun AppDrawerScreen(
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                                                .padding(horizontal = 14.dp, vertical = 8.dp),
                                         ) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Icon(
@@ -374,17 +380,49 @@ fun AppDrawerScreen(
                                                 )
                                                 Spacer(modifier = Modifier.width(8.dp))
                                                 Text(
-                                                    text = "${uiState.activeNotifications.size} unread notification${if (uiState.activeNotifications.size == 1) "" else "s"}",
-                                                    style = MaterialTheme.typography.labelLarge,
+                                                    text = if (unreadCount == 1) "Unread notification" else "Unread notifications",
+                                                    style = MaterialTheme.typography.labelLarge.copy(
+                                                        fontSize = 13.sp,
+                                                        lineHeight = 16.sp,
+                                                    ),
                                                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.94f),
                                                 )
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier
+                                                        .height(16.dp)
+                                                        .widthIn(min = 16.dp, max = 34.dp)
+                                                        .clip(com.zenith.launcher.ui.theme.ZenithShapes.Pill)
+                                                        .background(MaterialTheme.colorScheme.primaryContainer)
+                                                        .padding(horizontal = 4.dp),
+                                                ) {
+                                                    Text(
+                                                        text = badgeText,
+                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                            fontSize = 10.sp,
+                                                            lineHeight = 12.sp,
+                                                        ),
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                        maxLines = 1,
+                                                    )
+                                                }
                                             }
-                                            Text(
-                                                text = "Open Shade ›",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.primary,
-                                            )
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text(
+                                                    text = "View",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                )
+                                                Icon(
+                                                    imageVector = Icons.Rounded.ChevronRight,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(17.dp),
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -1035,7 +1073,9 @@ private fun RecentAppsSwitcherStrip(
         ) {
             items(recentApps, key = { "recent_${it.componentKey}" }) { app ->
                 val interactionSource = remember(app.componentKey) { MutableInteractionSource() }
-                val boundsRef = remember(app.componentKey) { arrayOfNulls<Rect>(1) }
+                val latestCoords = remember(app.componentKey) {
+                    arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1)
+                }
 
                 LiquidGlassSurface(
                     shape = RoundedCornerShape(16.dp),
@@ -1044,11 +1084,11 @@ private fun RecentAppsSwitcherStrip(
                     interactive = true,
                     interactionSource = interactionSource,
                     modifier = Modifier
-                        .onGloballyPositioned { coords -> boundsRef[0] = coords.toAndroidRect() }
+                        .onGloballyPositioned { coords -> latestCoords[0] = coords }
                         .combinedClickable(
                             interactionSource = interactionSource,
                             indication = null,
-                            onClick = { onAppClick(app, boundsRef[0]) },
+                            onClick = { onAppClick(app, latestCoords[0]?.takeIf { it.isAttached }?.toAndroidRect()) },
                             onLongClick = { onAppLongClick(app) },
                         ),
                 ) {
@@ -1195,7 +1235,9 @@ private fun DrawerAppRow(
 ) {
     val app = match.app
     val interactionSource = remember(app.componentKey) { MutableInteractionSource() }
-    val boundsRef = remember(app.componentKey) { arrayOfNulls<Rect>(1) }
+    val latestCoords = remember(app.componentKey) {
+        arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1)
+    }
     val highlightColor = MaterialTheme.colorScheme.primary
 
     val annotatedLabel = remember(app.displayLabel, match.matchedIndices, highlightColor) {
@@ -1226,16 +1268,17 @@ private fun DrawerAppRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .onGloballyPositioned { coords -> boundsRef[0] = coords.toAndroidRect() }
+            .heightIn(min = 56.dp)
+            .onGloballyPositioned { coords -> latestCoords[0] = coords }
             .springPressScale(interactionSource, pressedScale = 0.97f)
             .clip(RoundedCornerShape(16.dp))
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = null,
-                onClick = { onClick(boundsRef[0]) },
+                onClick = { onClick(latestCoords[0]?.takeIf { it.isAttached }?.toAndroidRect()) },
                 onLongClick = onLongClick,
             )
-            .padding(horizontal = 10.dp, vertical = 9.dp),
+            .padding(horizontal = 10.dp, vertical = 10.dp),
     ) {
         if (showIcon) {
             AppIconView(
@@ -1289,15 +1332,21 @@ private fun DrawerAppRow(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .padding(end = 8.dp)
+                    .height(16.dp)
+                    .widthIn(min = 16.dp, max = 34.dp)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.22f))
-                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                    .background(MaterialTheme.colorScheme.primaryContainer)
+                    .padding(horizontal = 4.dp),
             ) {
                 Text(
-                    text = unreadCount.toString(),
-                    style = MaterialTheme.typography.labelSmall,
+                    text = if (unreadCount > 999) "999+" else unreadCount.toString(),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.sp,
+                        lineHeight = 12.sp,
+                    ),
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    maxLines = 1,
                 )
             }
         }
@@ -1367,6 +1416,7 @@ private fun WaveAlphabetScroller(
     ) {
         val availableHeightDp = maxHeight.value
         val compact = availableHeightDp < 360f
+        val isScrubbing = activeFloatIndex >= 0f || activeIndex >= 0
         val letterFontSp = ZenithUxMath.niagaraLetterFontSp(availableHeightDp, sections.size)
         val displayStep = ZenithUxMath.niagaraDisplayStep(availableHeightDp, sections.size)
 
@@ -1386,8 +1436,19 @@ private fun WaveAlphabetScroller(
                     (idx % displayStep == 0)
                 if (compact && !isShownWhenCompact) return@forEachIndexed
 
+                // When keyboard compresses the drawer and user isn't touching the rail,
+                // collapse passive letters to calm dots; touch immediately reveals the wave.
+                if (compact && !isScrubbing) {
+                    Box(
+                        modifier = Modifier
+                            .size(4.5.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.36f)),
+                    )
+                    return@forEachIndexed
+                }
+
                 val focal = if (activeFloatIndex >= 0f) activeFloatIndex else activeIndex.toFloat()
-                val isScrubbing = activeFloatIndex >= 0f || activeIndex >= 0
                 val distance = if (isScrubbing) abs(idx - focal) else 99f
                 val isActive = idx == activeIndex
                 // True Niagara bell-curve arc: active letter peaks farthest left (~42% width)

@@ -93,6 +93,7 @@ import com.zenith.launcher.ui.drawer.RenameAppDialog
 import com.zenith.launcher.ui.home.HomeScreen
 import com.zenith.launcher.ui.home.LiquidGlassWeatherSheet
 import com.zenith.launcher.ui.home.SocialBreathPauseDialog
+import com.zenith.launcher.ui.home.TimeLimitReachedDialog
 import com.zenith.launcher.ui.home.WelcomeOnboardingDialog
 import com.zenith.launcher.ui.notes.QuickNotesScreen
 import com.zenith.launcher.ui.settings.SettingsScreen
@@ -283,6 +284,7 @@ class MainActivity : ComponentActivity() {
                 uiState.settings.socialTimerDailyCapMinutes,
                 uiState.settings.socialTimerPackages,
                 uiState.settings.socialTimerExplicitlyEmpty,
+                uiState.settings.hiddenKeys,
             ) {
                 com.zenith.launcher.service.SocialMediaTimerCoordinator.syncSettings(
                     context = applicationContext,
@@ -291,6 +293,7 @@ class MainActivity : ComponentActivity() {
                     customPackages = uiState.settings.socialTimerPackages,
                     dailyCapMinutes = uiState.settings.socialTimerDailyCapMinutes,
                     explicitlyEmpty = uiState.settings.socialTimerExplicitlyEmpty,
+                    hiddenKeys = uiState.settings.hiddenKeys,
                 )
             }
 
@@ -703,6 +706,7 @@ private fun ZenithLauncherRoot(
     var promptedSmsOnce by remember { mutableStateOf(false) }
 
     var liveHomeDragProgress by remember { mutableFloatStateOf(0f) }
+    var isPagerScrolling by remember { mutableStateOf(false) }
 
     val launchAppWithBiometricGate: (com.zenith.launcher.model.AppInfo, android.graphics.Rect?) -> Unit =
         { app, bounds ->
@@ -908,7 +912,7 @@ private fun ZenithLauncherRoot(
                     condition = activeWeather,
                     isDay = effectiveIsDay,
                     isDarkTheme = isDark,
-                    animate = isWindowFocused && !uiState.showChargingPreview,
+                    animate = isWindowFocused && !uiState.showChargingPreview && !isPagerScrolling,
                     tiltState = tiltState,
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -978,6 +982,7 @@ private fun ZenithLauncherRoot(
                     onToggleQuickNote = viewModel::toggleQuickNote,
                     onTriggerGesture = viewModel::triggerGesture,
                     onDragProgressChanged = { liveHomeDragProgress = it },
+                    onPagerScrollingChanged = { isPagerScrolling = it },
                     onOpenSocialWellbeing = { viewModel.openSettings("FOCUS_SOCIAL_TIMER") },
                     hydrationWidgetSlot = if (uiState.settings.showHydrationHomeCard && uiState.hydrationSnapshot.profile.enabled) {
                         {
@@ -1211,6 +1216,19 @@ private fun ZenithLauncherRoot(
             liquidGlassEnabled = glassEnabled,
             onContinueToApp = viewModel::confirmBreathPauseLaunch,
             onCancel = viewModel::dismissBreathPause,
+        )
+    }
+
+    // Apple Screen Time–style "Time Limit Reached" Liquid Glass Lockout Shield
+    val blockedLimitApp by viewModel.blockedLimitApp.collectAsStateWithLifecycle()
+    blockedLimitApp?.let { lockedApp ->
+        TimeLimitReachedDialog(
+            app = lockedApp,
+            dailyUsageMinutes = (uiState.socialDailyUsageSeconds / 60L).toInt(),
+            dailyCapMinutes = uiState.settings.socialTimerDailyCapMinutes,
+            liquidGlassEnabled = glassEnabled,
+            onOpenSettings = viewModel::openSocialTimerSettings,
+            onDismiss = viewModel::dismissTimeLimitDialog,
         )
     }
 

@@ -137,17 +137,17 @@ fun AppIconView(
                                 ),
                             )
                         }
+                        val meniscusTopLeft = Offset(this.size.width * 0.08f, -this.size.height * 0.10f)
+                        val meniscusSize = Size(this.size.width * 0.84f, this.size.height * 0.52f)
                         val cachedMeniscusBrush = Brush.verticalGradient(
                             colors = listOf(
                                 Color.White.copy(alpha = if (isFrosted) 0.54f else 0.44f),
                                 Color.White.copy(alpha = if (isFrosted) 0.14f else 0.08f),
                                 Color.Transparent,
                             ),
-                            startY = 0f,
-                            endY = this.size.height * 0.52f,
+                            startY = meniscusTopLeft.y,
+                            endY = meniscusTopLeft.y + meniscusSize.height,
                         )
-                        val meniscusTopLeft = Offset(this.size.width * 0.08f, -this.size.height * 0.10f)
-                        val meniscusSize = Size(this.size.width * 0.84f, this.size.height * 0.52f)
                         val staticRimBrush = Brush.linearGradient(
                             colorStops = arrayOf(
                                 0.0f to Color.White.copy(alpha = 0.88f),

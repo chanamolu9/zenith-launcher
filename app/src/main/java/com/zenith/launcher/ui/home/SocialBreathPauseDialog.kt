@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.HourglassBottom
 import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -131,5 +132,47 @@ fun SocialBreathPauseDialog(
                 textAlign = TextAlign.Center,
             )
         }
+    }
+}
+
+/**
+ * Calm Liquid Glass lockout shield shown whenever a limited app has reached its daily cap.
+ * Blocks launch directly from Home, Drawer, Folders, Recent Apps, or notification taps,
+ * matching the notification suppression active until midnight.
+ */
+@Composable
+fun TimeLimitReachedDialog(
+    app: AppInfo,
+    dailyUsageMinutes: Int,
+    dailyCapMinutes: Int,
+    liquidGlassEnabled: Boolean,
+    onOpenSettings: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    LiquidGlassDialog(
+        title = "Time Limit Reached",
+        subtitle = "Daily limit: ${dailyUsageMinutes}m of ${dailyCapMinutes}m used",
+        icon = Icons.Rounded.HourglassBottom,
+        liquidGlassEnabled = liquidGlassEnabled,
+        onDismissRequest = onDismiss,
+        actions = {
+            LiquidGlassDialogButton(
+                label = "Adjust Limit",
+                onClick = onOpenSettings,
+            )
+            LiquidGlassDialogButton(
+                label = "OK",
+                primary = true,
+                onClick = onDismiss,
+            )
+        },
+    ) {
+        Text(
+            text = "${app.displayLabel} is locked until midnight. Notifications from limited apps are paused so you can stay focused.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -367,6 +368,7 @@ fun QuickNotesScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .heightIn(min = 52.dp)
                                         .padding(start = 6.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                                 ) {
                                     Box(
@@ -422,9 +424,9 @@ fun QuickNotesScreen(
                                                 },
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = if (note.pinned && !note.completed) {
-                                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.86f)
+                                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.90f)
                                                 } else {
-                                                    MaterialTheme.colorScheme.onBackground.copy(alpha = 0.50f)
+                                                    MaterialTheme.colorScheme.onBackground.copy(alpha = 0.72f)
                                                 },
                                             )
                                         }

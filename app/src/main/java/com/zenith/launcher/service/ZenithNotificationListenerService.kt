@@ -62,6 +62,7 @@ class ZenithNotificationListenerService : NotificationListenerService() {
     private var mediaSessionManager: MediaSessionManager? = null
     private var activeController: MediaController? = null
     private val pendingIntents = linkedMapOf<String, PendingIntent>()
+    private val pendingIntentPackages = linkedMapOf<String, String>()
     private var cachedAlbumArtKey: String = ""
     private var cachedAlbumArt: ImageBitmap? = null
 
@@ -93,6 +94,8 @@ class ZenithNotificationListenerService : NotificationListenerService() {
         super.onListenerConnected()
         _isConnected.value = true
         instance = this
+        suppressedPackages = SocialMediaTimerCoordinator.getSuppressedNotificationPackages(applicationContext)
+        cancelActiveSuppressedNotifications()
         refreshNotifications()
         startMediaSessionTracking()
     }
@@ -108,7 +111,31 @@ class ZenithNotificationListenerService : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        val postedPkg = sbn?.packageName
+        if (sbn != null && postedPkg != null && postedPkg != packageName && postedPkg in activeSuppressedPackages()) {
+            runCatching { cancelNotification(sbn.key) }
+            return
+        }
         refreshNotifications()
+    }
+
+    private fun activeSuppressedPackages(): Set<String> {
+        val cached = suppressedPackages
+        return if (cached.isNotEmpty()) cached else {
+            SocialMediaTimerCoordinator.getSuppressedNotificationPackages(applicationContext)
+                .also { suppressedPackages = it }
+        }
+    }
+
+    private fun cancelActiveSuppressedNotifications() {
+        val blocked = activeSuppressedPackages()
+        if (blocked.isEmpty()) return
+        val active = runCatching { activeNotifications }.getOrNull().orEmpty()
+        for (sbn in active) {
+            if (sbn.packageName != packageName && sbn.packageName in blocked) {
+                runCatching { cancelNotification(sbn.key) }
+            }
+        }
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
@@ -116,14 +143,20 @@ class ZenithNotificationListenerService : NotificationListenerService() {
     }
 
     private fun refreshNotifications() {
+        val blocked = activeSuppressedPackages()
         val active = runCatching { activeNotifications }.getOrNull().orEmpty()
         val counts = linkedMapOf<String, Int>()
         val previews = linkedMapOf<String, NotificationPreview>()
         val items = mutableListOf<ActiveNotificationItem>()
         pendingIntents.clear()
+        pendingIntentPackages.clear()
 
         for (sbn in active) {
             if (sbn.packageName == packageName) continue
+            if (sbn.packageName in blocked) {
+                runCatching { cancelNotification(sbn.key) }
+                continue
+            }
             val notif = sbn.notification ?: continue
             val isOngoing = (notif.flags and Notification.FLAG_ONGOING_EVENT) != 0 ||
                 (notif.flags and Notification.FLAG_FOREGROUND_SERVICE) != 0
@@ -156,7 +189,10 @@ class ZenithNotificationListenerService : NotificationListenerService() {
                     text = text,
                     postTimeMs = sbn.postTime,
                 )
-                notif.contentIntent?.let { pi -> pendingIntents[sbn.key] = pi }
+                notif.contentIntent?.let { pi ->
+                    pendingIntents[sbn.key] = pi
+                    pendingIntentPackages[sbn.key] = pkg
+                }
             }
         }
 
@@ -281,6 +317,7 @@ class ZenithNotificationListenerService : NotificationListenerService() {
         runCatching { mediaSessionManager?.removeOnActiveSessionsChangedListener(sessionsListener) }
         mediaSessionManager = null
         pendingIntents.clear()
+        pendingIntentPackages.clear()
         if (instance === this) instance = null
         _isConnected.value = false
         _unreadCounts.value = emptyMap()
@@ -292,6 +329,16 @@ class ZenithNotificationListenerService : NotificationListenerService() {
     companion object {
         @Volatile
         private var instance: ZenithNotificationListenerService? = null
+
+        @Volatile
+        private var suppressedPackages: Set<String> = emptySet()
+
+        fun syncSuppressedPackages(packages: Set<String>) {
+            suppressedPackages = packages.toSet()
+            val svc = instance ?: return
+            svc.cancelActiveSuppressedNotifications()
+            svc.refreshNotifications()
+        }
 
         private val _isConnected = MutableStateFlow(false)
         val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
@@ -334,7 +381,13 @@ class ZenithNotificationListenerService : NotificationListenerService() {
         }
 
         fun openNotification(key: String): Boolean {
-            val pi = instance?.pendingIntents?.get(key) ?: return false
+            val svc = instance ?: return false
+            val pkg = svc.pendingIntentPackages[key]
+            if (pkg != null && pkg in svc.activeSuppressedPackages()) {
+                runCatching { svc.cancelNotification(key) }
+                return false
+            }
+            val pi = svc.pendingIntents[key] ?: return false
             return runCatching {
                 pi.send()
                 true

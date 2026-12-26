@@ -34,7 +34,7 @@ fun Modifier.springPressScale(
     pressedScale: Float = 0.96f,
 ): Modifier = composed {
     val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
+    val scale = animateFloatAsState(
         targetValue = if (isPressed) pressedScale else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
@@ -43,8 +43,9 @@ fun Modifier.springPressScale(
         label = "pressScale",
     )
     graphicsLayer {
-        scaleX = scale
-        scaleY = scale
+        val s = scale.value
+        scaleX = s
+        scaleY = s
     }
 }
 

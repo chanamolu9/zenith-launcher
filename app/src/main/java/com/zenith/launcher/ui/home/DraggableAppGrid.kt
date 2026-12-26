@@ -75,7 +75,6 @@ import com.zenith.launcher.model.ResolvedFolder
 import com.zenith.launcher.ui.components.AppIconView
 import com.zenith.launcher.ui.components.LiquidGlassProminence
 import com.zenith.launcher.ui.components.LiquidGlassSurface
-import com.zenith.launcher.ui.components.reactiveGlassTouch
 import com.zenith.launcher.ui.components.springPressScale
 import com.zenith.launcher.ui.components.toAndroidRect
 import com.zenith.launcher.util.HomeGestureEngine
@@ -666,10 +665,9 @@ private fun DraggableGridAppCell(
             .fillMaxWidth()
             .onGloballyPositioned { coords -> latestCoords[0] = coords }
             .clip(RoundedCornerShape(14.dp))
-            .reactiveGlassTouch(
+            .springPressScale(
+                interactionSource = interactionSource,
                 pressedScale = 0.92f,
-                glowColor = MaterialTheme.colorScheme.primary,
-                glowAlpha = 0.22f,
             )
             .clickable(
                 interactionSource = interactionSource,

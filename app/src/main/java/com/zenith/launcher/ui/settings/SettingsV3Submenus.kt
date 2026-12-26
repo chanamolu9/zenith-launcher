@@ -247,7 +247,7 @@ internal fun ReplyAssistantSubmenu(
             colors = SliderDefaults.colors(
                 thumbColor = ZenithBlueBright,
                 activeTrackColor = ZenithBlueBorder,
-                inactiveTrackColor = if (dark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.14f),
+                inactiveTrackColor = MaterialTheme.colorScheme.onBackground.copy(alpha = if (dark) 0.16f else 0.14f),
             ),
             modifier = Modifier.fillMaxWidth(),
         )
@@ -740,7 +740,7 @@ internal fun HydrationHealthSubmenu(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (dark) Color.White.copy(alpha = 0.05f) else Color.Black.copy(alpha = 0.04f))
+                        .background(MaterialTheme.colorScheme.onBackground.copy(alpha = if (dark) 0.05f else 0.04f))
                         .padding(horizontal = 10.dp, vertical = 7.dp),
                 ) {
                     Icon(

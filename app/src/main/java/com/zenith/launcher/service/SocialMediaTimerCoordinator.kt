@@ -38,8 +38,10 @@ object SocialMediaTimerCoordinator {
     private const val KEY_DAILY_CAP_MINUTES = "daily_cap_minutes"
     private const val KEY_EXPLICITLY_EMPTY = "explicitly_empty"
     private const val KEY_PACKAGES = "packages"
+    private const val KEY_HIDDEN_KEYS = "hidden_keys"
     private const val KEY_USAGE_DAY = "usage_day"
     private const val KEY_USAGE_SECONDS = "usage_seconds"
+    private const val KEY_LAST_LOCKOUT_NOTICE_MS = "last_lockout_notice_ms"
     private const val CHANNEL_ID = "zenith_social_timer"
     private const val WARNING_NOTIFICATION_ID = 4220
     private const val CLOSED_NOTIFICATION_ID = 4221
@@ -63,6 +65,7 @@ object SocialMediaTimerCoordinator {
         customPackages: Set<String>,
         dailyCapMinutes: Int = 0,
         explicitlyEmpty: Boolean = false,
+        hiddenKeys: Set<String> = emptySet(),
     ) {
         val appCtx = context.applicationContext
         val safeMinutes = limitMinutes.coerceIn(1, 240)
@@ -74,6 +77,7 @@ object SocialMediaTimerCoordinator {
             .putInt(KEY_DAILY_CAP_MINUTES, safeDailyCap)
             .putBoolean(KEY_EXPLICITLY_EMPTY, explicitlyEmpty)
             .putStringSet(KEY_PACKAGES, customPackages.toSet())
+            .putStringSet(KEY_HIDDEN_KEYS, hiddenKeys.toSet())
             .apply()
 
         _dailyUsageSeconds.value = readDailyUsageSeconds(prefs)
@@ -81,11 +85,36 @@ object SocialMediaTimerCoordinator {
         if (!enabled) {
             clearActiveSession(appCtx)
         }
+        ZenithNotificationListenerService.syncSuppressedPackages(
+            getSuppressedNotificationPackages(appCtx),
+        )
+    }
+
+    fun getSuppressedNotificationPackages(context: Context): Set<String> {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val enabled = prefs.getBoolean(KEY_ENABLED, false)
+        val dailyCapMinutes = prefs.getInt(KEY_DAILY_CAP_MINUTES, 0).coerceIn(0, 360)
+        val explicitlyEmpty = prefs.getBoolean(KEY_EXPLICITLY_EMPTY, false)
+        val customPackages = prefs.getStringSet(KEY_PACKAGES, emptySet()).orEmpty()
+        val hiddenKeys = prefs.getStringSet(KEY_HIDDEN_KEYS, emptySet()).orEmpty()
+        val usedSeconds = readDailyUsageSeconds(prefs)
+        return SocialMediaTimerEngine.resolveSuppressedNotificationPackages(
+            hiddenKeys = hiddenKeys,
+            dailyUsedSeconds = usedSeconds,
+            dailyCapMinutes = dailyCapMinutes,
+            monitoredPackages = customPackages,
+            explicitlyEmpty = explicitlyEmpty,
+            socialTimerEnabled = enabled,
+        )
     }
 
     fun refreshDailyUsage(context: Context) {
-        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val appCtx = context.applicationContext
+        val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         _dailyUsageSeconds.value = readDailyUsageSeconds(prefs)
+        ZenithNotificationListenerService.syncSuppressedPackages(
+            getSuppressedNotificationPackages(appCtx),
+        )
     }
 
     internal fun onForegroundPackageChanged(service: AccessibilityService, rawPackage: String?) {
@@ -122,12 +151,20 @@ object SocialMediaTimerCoordinator {
         val usedTodaySec = readDailyUsageSeconds(prefs)
         val appLabel = resolveAppLabel(service, pkg)
 
+        if (!isScreenInteractive(service)) {
+            clearActiveSession(context = null)
+            return
+        }
+
         // If daily cumulative cap is already reached, immediately send user home gently
         if (SocialMediaTimerEngine.isDailyCapReached(usedTodaySec, dailyCapMinutes)) {
             cancelNotifications(service)
+            ZenithNotificationListenerService.syncSuppressedPackages(
+                getSuppressedNotificationPackages(service),
+            )
             service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
             val capText = SocialMediaTimerEngine.formatLimitLabel(dailyCapMinutes)
-            val msg = "Daily social cap reached ($capText) — closed $appLabel"
+            val msg = "Daily limit reached ($capText) — $appLabel and its notifications are locked until midnight"
             _closedEvents.tryEmit(msg)
             return
         }
@@ -173,13 +210,22 @@ object SocialMediaTimerCoordinator {
                     return@Runnable
                 }
                 clearActiveSession(service)
+                if (hitDailyCap) {
+                    ZenithNotificationListenerService.syncSuppressedPackages(
+                        getSuppressedNotificationPackages(service),
+                    )
+                }
                 service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
                 val limitText = if (hitDailyCap) {
                     "${SocialMediaTimerEngine.formatLimitLabel(dailyCapMinutes)} daily cap"
                 } else {
                     "${SocialMediaTimerEngine.formatLimitLabel(limitMinutes)} limit"
                 }
-                val message = "Time's up — closed $appLabel ($limitText)"
+                val message = if (hitDailyCap) {
+                    "Time's up — $appLabel and its notifications are locked until midnight ($limitText)"
+                } else {
+                    "Time's up — closed $appLabel ($limitText)"
+                }
                 _closedEvents.tryEmit(message)
             }
         }
@@ -227,20 +273,26 @@ object SocialMediaTimerCoordinator {
     private fun readDailyUsageSeconds(prefs: android.content.SharedPreferences): Long {
         val today = todayDayStamp()
         val storedDay = prefs.getInt(KEY_USAGE_DAY, -1)
-        if (storedDay != today) return 0L
+        // Only reset when the clock moves FORWARD to a genuinely new day (blocks rollback bypass!)
+        if (SocialMediaTimerEngine.shouldResetUsageForNewDay(today, storedDay)) return 0L
         return prefs.getLong(KEY_USAGE_SECONDS, 0L).coerceAtLeast(0L)
     }
 
     private fun addDailyUsageSeconds(context: Context, deltaSec: Long) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val today = todayDayStamp()
+        val storedDay = prefs.getInt(KEY_USAGE_DAY, -1)
+        val effectiveDay = maxOf(today, storedDay)
         val current = readDailyUsageSeconds(prefs)
         val updated = current + deltaSec
         prefs.edit()
-            .putInt(KEY_USAGE_DAY, today)
+            .putInt(KEY_USAGE_DAY, effectiveDay)
             .putLong(KEY_USAGE_SECONDS, updated)
             .apply()
         _dailyUsageSeconds.value = updated
+        ZenithNotificationListenerService.syncSuppressedPackages(
+            getSuppressedNotificationPackages(context),
+        )
     }
 
     private fun resolveAppLabel(context: Context, packageName: String): String {

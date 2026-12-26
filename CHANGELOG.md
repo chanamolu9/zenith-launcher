@@ -2,6 +2,15 @@
 
 All notable changes to **Zenith Launcher** are documented in this file.
 
+## [3.0.6] - 2026-12-25
+### Added & Fixed
+- **App Limit Lockdown & Notification Blocking**: Added Zenith's `TimeLimitReachedDialog` shield for daily-capped apps and blocked/auto-cancelled notifications, badges, and previews for both capped-out limited apps and hidden apps (including Work Profile `work:<serial>/` keys).
+- **Standalone Mindful Breath Pause**: Enabled the 5-second `SocialBreathPauseDialog` to work even when auto-close is off, and re-checked the daily cap on continue.
+- **Loopholes Closed**: Blocked hidden/capped-out launches via notification taps and Now Playing, ignored screen-off timer sessions, blocked wall-clock rollback resets, and kept Zenith's status-bar icon auto-cleared on exit.
+- **Swipe Performance**: Paused `WeatherBackdrop` during `HorizontalPager` scroll, replaced `reactiveGlassTouch` on grid cells with `springPressScale`, deferred `toAndroidRect()` to click in `AppDrawerScreen`, and aligned `AppIconView` meniscus gradient bounds.
+- **UI/UX & Theme Parity**: Normalized row heights and touch targets (`64dp` Settings Hub, `56dp` switch/drawer rows, `52dp` Quick Notes rows, `54dp` Now Playing header, larger Birthday `Reset` pill), updated drawer unread pill/badges to `primaryContainer`/`onPrimaryContainer` (`999+` cap), added IME-open dot-collapse to `WaveAlphabetScroller`, and replaced hardcoded `Color.White` colors in Settings with theme-aware tokens.
+- **Testing**: Added `AppLockdownAndBreatherTest` (6 unit + Robolectric click-through tests).
+
 ## [3.0.5] - 2026-12-25
 ### Changed & Fixed
 - **Welcome Onboarding (First Name, Last Name & Date of Birth) & Surprise Birthday Privacy**:

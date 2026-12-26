@@ -203,7 +203,7 @@ fun QuickNotesHomeCard(
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onToggleNote(note.id)
                                 }
-                                .padding(vertical = 2.dp),
+                                .padding(vertical = 4.dp),
                         ) {
                             Icon(
                                 imageVector = if (note.completed) {
@@ -229,7 +229,7 @@ fun QuickNotesHomeCard(
                                     Text(
                                         text = stamp,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.48f),
+                                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.72f),
                                         maxLines = 1,
                                     )
                                 }

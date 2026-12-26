@@ -151,6 +151,7 @@ fun HomeScreen(
     onToggleQuickNote: (String) -> Unit,
     onTriggerGesture: (GestureAction) -> Unit,
     onDragProgressChanged: (Float) -> Unit,
+    onPagerScrollingChanged: (Boolean) -> Unit = {},
     onOpenSocialWellbeing: () -> Unit = {},
     hydrationWidgetSlot: (@Composable () -> Unit)? = null,
     isOverlayOpen: Boolean = false,
@@ -169,6 +170,11 @@ fun HomeScreen(
     val totalPages = (1 + uiState.secondaryPages.size).coerceAtLeast(1)
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { totalPages })
     var isDraggingGridItem by remember { mutableStateOf(false) }
+
+    val latestOnPagerScrollingChanged by rememberUpdatedState(onPagerScrollingChanged)
+    LaunchedEffect(pagerState.isScrollInProgress) {
+        latestOnPagerScrollingChanged(pagerState.isScrollInProgress)
+    }
 
     val gestureConfig = remember(
         settings.swipeUpAction,
