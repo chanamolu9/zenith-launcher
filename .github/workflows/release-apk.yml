@@ -64,13 +64,21 @@ jobs:
           curl --fail --silent --show-error --location --retry 3 --proto '=https' --proto-redir '=https' "$(jq -er '.apkUrl' update.json)" --output "$PREVIOUS_APK"
           printf '%s  %s\n' "$(jq -er '.sha256' update.json)" "$PREVIOUS_APK" | sha256sum --check --status
           signer_digests() {
-            "$APKSIGNER" verify --print-certs "$1" | awk '/^Signer #[0-9]+ certificate SHA-256 digest: / { print $NF }' | sort
+            "$APKSIGNER" verify --print-certs "$1" | awk 'tolower($0) ~ /sha-256 digest/ { print $NF }' | sort -u
           }
           PREVIOUS_SIGNERS=$(signer_digests "$PREVIOUS_APK" | tr -d '[:space:]')
           BUILT_SIGNERS=$(signer_digests app/build/outputs/apk/debug/app-debug.apk | tr -d '[:space:]')
           echo "Published OTA signer digest: $PREVIOUS_SIGNERS"
           echo "Built APK signer digest: $BUILT_SIGNERS"
-          if [[ -z "$BUILT_SIGNERS" || "$PREVIOUS_SIGNERS" != "$BUILT_SIGNERS" ]]; then
+          if [[ -z "$PREVIOUS_SIGNERS" || -z "$BUILT_SIGNERS" ]]; then
+            echo '::error::Could not extract signer digests; raw apksigner output follows.'
+            echo '--- published APK ---'
+            "$APKSIGNER" verify --print-certs "$PREVIOUS_APK" | head -n 12 || true
+            echo '--- built APK ---'
+            "$APKSIGNER" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | head -n 12 || true
+            exit 1
+          fi
+          if [[ "$PREVIOUS_SIGNERS" != "$BUILT_SIGNERS" ]]; then
             echo '::error::The built APK does not match the current OTA signing certificate.'
             exit 1
           fi
