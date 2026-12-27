@@ -66,8 +66,10 @@ jobs:
           signer_digests() {
             "$APKSIGNER" verify --print-certs "$1" | awk '/^Signer #[0-9]+ certificate SHA-256 digest: / { print $NF }' | sort
           }
-          PREVIOUS_SIGNERS=$(signer_digests "$PREVIOUS_APK")
-          BUILT_SIGNERS=$(signer_digests app/build/outputs/apk/debug/app-debug.apk)
+          PREVIOUS_SIGNERS=$(signer_digests "$PREVIOUS_APK" | tr -d '[:space:]')
+          BUILT_SIGNERS=$(signer_digests app/build/outputs/apk/debug/app-debug.apk | tr -d '[:space:]')
+          echo "Published OTA signer digest: $PREVIOUS_SIGNERS"
+          echo "Built APK signer digest: $BUILT_SIGNERS"
           if [[ -z "$BUILT_SIGNERS" || "$PREVIOUS_SIGNERS" != "$BUILT_SIGNERS" ]]; then
             echo '::error::The built APK does not match the current OTA signing certificate.'
             exit 1
