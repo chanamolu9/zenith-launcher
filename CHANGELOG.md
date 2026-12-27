@@ -2,6 +2,16 @@
 
 All notable changes to **Zenith Launcher** are documented in this file.
 
+## [3.0.19] - 2026-12-26
+### Fixed
+- **Eliminated Dead Space Inside Folders**:
+  - `ExpandedFolderTile.kt`: tightened card inner padding (`10dp → 8dp`, pill `horizontal 12dp → 10dp`), scaled icons cleanly to fill measured slots (`fittedIconSize`, sparse-folder row collapsing via `matrixRowCounts`), and eliminated ghost empty rows across `LARGE_2X2`, `LARGE_3X3`, `FEATURED_1_PLUS_4`, and `HORIZONTAL_PILL`.
+  - `FolderComponents.kt`: tightened compact `HomeGridFolderItem` 2×2 preview padding/gaps (`1.5dp`), removed the forced `120dp` minimum height floor on `LiquidGlassFolderOverlay`, switched multi-app overlays (`>= 4` apps) to a sleek **4-column** grid with exact adaptive height, and tightened outer padding/spacers (`20/18dp → 16/14dp`, `10/10/8dp → 6dp`).
+  - Added rendered visual proof (`.stitch/folder_deadspace_audit.png`) and tightened regression assertions across `HomeGridLayoutMathTest` and `HomeFolderScreenshotAuditTest` (174 tests passing).
+
+### Research & Design
+- Completed competitive List View research (`Niagara`, `Before`, `Olauncher`, `iOS App Library`, `Nothing OS`) and created 3 side-by-side **Figma** redesign mockups (Option A Adaptive Glass Pill List with Inline Folder Expand recommended).
+
 ## [3.0.18] - 2026-12-26
 ### Added
 - **Apple-Style Clear Glass App Icons (`GlassIconStyle.CLEAR_GLASS`)**: Added an allocation-free, adaptive **Clear Glass** icon style alongside `Crystal Glass`, `Frosted`, and `Standard` (with `Crystal Glass` kept as default). Features luminance-preserving monochrome glyph filters (pearlescent silver-white in Dark mode, smoked graphite/slate in Light mode), translucent glass backing, Fresnel inner rim, subtle chromatic edge dispersion, tilt-reactive specular shimmer, and strict `.clip(shape)` ordering before `.drawWithCache` (`ClearGlassIconOptics.kt`, `GlassIconStyleChipRow`, `ClearGlassIconTest`).

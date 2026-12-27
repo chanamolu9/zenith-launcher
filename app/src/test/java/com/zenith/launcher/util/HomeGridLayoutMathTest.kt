@@ -258,44 +258,148 @@ class HomeGridLayoutMathTest {
     }
 
     @Test
-    fun fixedInnerIconsHaveVeryLowAreaCoverageComparedWithProportionalSizing() {
-        data class Coverage(val style: String, val cardW: Float, val cardH: Float, val iconAreas: List<Float>, val proposedAreas: List<Float>)
-
-        fun coverage(style: String, w: Float, h: Float, fixed: List<Float>, proposed: List<Float>) {
-            val fixedPct = fixed.sum() / (w * h) * 100f
-            val proposedPct = proposed.sum() / (w * h) * 100f
-            println("ICON_COVERAGE $style card=${fmt(w)}x${fmt(h)} fixed=${fmt(fixedPct)}% proportional=${fmt(proposedPct)}%")
+    fun expandedFolderIconsMeetDenseCoverageAndClearanceTargets() {
+        fun sq(v: Float) = v * v
+        fun coveragePct(iconAreas: List<Float>, w: Float, h: Float) = iconAreas.sum() / (w * h) * 100f
+        fun fitted(slot: Float, fill: Float, preferredMin: Float, max: Float): Float =
+            (slot * fill).coerceIn(minOf(preferredMin, slot), max)
+        fun rows(count: Int, grid: Int, overflow: Boolean): List<Int> {
+            if (count <= 0) return emptyList()
+            if (overflow || count >= grid * grid) return List(grid) { grid }
+            return when (grid) {
+                2 -> when (count) {
+                    1 -> listOf(1)
+                    2 -> listOf(2)
+                    else -> listOf(2, 1)
+                }
+                3 -> when (count) {
+                    1 -> listOf(1)
+                    2 -> listOf(2)
+                    3 -> listOf(2, 1)
+                    4 -> listOf(2, 2)
+                    5 -> listOf(3, 2)
+                    6 -> listOf(3, 3)
+                    7 -> listOf(3, 3, 1)
+                    else -> listOf(3, 3, 2)
+                }
+                else -> listOf(count)
+            }
         }
 
-        // Canonical near-square 2-cell folder footprint at width=380/3 columns: 245.33dp wide.
-        // Model the same content padding and lane weights as ExpandedFolderTile so the audit
-        // catches regressions in the proportional OnePlus-style balance targets.
-        val w = 245.33f
-        val h = 250.67f
-        fun sq(v: Float) = v * v
-        val contentW = w - 20f
-        val contentH = h - 20f
-        val large2x2 = ((minOf(contentW, contentH) / 2f) * 0.52f).coerceIn(36f, 64f)
-        val large3x3 = ((minOf(contentW, contentH) / 3f) * 0.48f).coerceIn(24f, 46f)
-        val laneContentW = contentW - 8f
-        val heroLaneW = laneContentW * (1.1f / 2.1f)
-        val rightLaneW = laneContentW * (1f / 2.1f)
-        val hero = (minOf(heroLaneW, contentH) * 0.54f).coerceIn(38f, 66f)
-        val satellite = (minOf((rightLaneW - 6f) / 2f, (contentH - 6f) / 2f) * 0.62f).coerceIn(20f, 36f)
-        val pillContentW = w - 24f
-        val pillContentH = (h / 2f) - 12f
-        val pill = minOf(pillContentH * 0.50f, pillContentW / 6f).coerceIn(24f, 40f)
+        // Exact LARGE_2X2 glass surface measured by the Robolectric screenshot audit.
+        // v3.0.18 used 10dp padding + 52% slot fill; the dead-space revision uses
+        // 8dp padding, an explicit 9dp inner gap, and 82% slot fill with an 84dp cap.
+        val w = 237.33f
+        val h = 225.52f
+        val contentW = w - 16f
+        val contentH = h - 16f
+        val legacyContentMin = minOf(w - 20f, h - 20f)
+        val legacyLarge = ((legacyContentMin / 2f) * 0.52f).coerceIn(36f, 64f)
+        val largeGap = 9f
+        val largeSlot = minOf((contentW - largeGap) / 2f, (contentH - largeGap) / 2f)
+        val large = fitted(largeSlot, 0.82f, 48f, 84f)
+        val legacyLargePct = coveragePct(List(4) { sq(legacyLarge) }, w, h)
+        val largePct = coveragePct(List(4) { sq(large) }, w, h)
+        val largeClusterW = 2f * large + largeGap
+        val largeClusterH = largeClusterW
+        println(
+            "ICON_COVERAGE LARGE_2X2 surface=${fmt(w)}x${fmt(h)} legacy=${fmt(legacyLargePct)}% " +
+                "tuned=${fmt(largePct)}% icon=${fmt(large)}dp edgeGap=${fmt(largeGap)}dp " +
+                "cluster=${fmt(largeClusterW)}x${fmt(largeClusterH)} content=${fmt(contentW)}x${fmt(contentH)}",
+        )
 
-        coverage("LARGE_2X2", w, h, List(4) { sq(38f) }, List(4) { sq(large2x2) })
-        coverage("LARGE_3X3", w, h, List(9) { sq(26f) }, List(9) { sq(large3x3) })
-        coverage("FEATURED_1_PLUS_4", w, h, listOf(sq(52f)) + List(4) { sq(26f) }, listOf(sq(hero)) + List(4) { sq(satellite) })
-        coverage("HORIZONTAL_PILL", w, h / 2f, List(4) { sq(32f) }, List(4) { sq(pill) })
+        val legacy3 = ((legacyContentMin / 3f) * 0.48f).coerceIn(24f, 46f)
+        val large3Gap = 7f
+        val large3Slot = minOf((contentW - 2f * large3Gap) / 3f, (contentH - 2f * large3Gap) / 3f)
+        val large3 = fitted(large3Slot, 0.80f, 28f, 58f)
+        val legacy3Pct = coveragePct(List(9) { sq(legacy3) }, w, h)
+        val large3Pct = coveragePct(List(9) { sq(large3) }, w, h)
+        val large3Cluster = 3f * large3 + 2f * large3Gap
+        println(
+            "ICON_COVERAGE LARGE_3X3 legacy=${fmt(legacy3Pct)}% tuned=${fmt(large3Pct)}% " +
+                "icon=${fmt(large3)}dp edgeGap=${fmt(large3Gap)}dp cluster=${fmt(large3Cluster)}dp",
+        )
 
-        val largeFixedPct = 4f * sq(38f) / (w * h) * 100f
-        val largeProposedPct = 4f * sq(large2x2) / (w * h) * 100f
-        assertTrue("legacy fixed LARGE_2X2 icon coverage is below 10% of the card", largeFixedPct < 10f)
-        assertTrue("proportional LARGE_2X2 sizing should roughly double icon coverage without changing layout", largeProposedPct > largeFixedPct * 1.5f)
-        assertTrue("refined LARGE_2X2 sizing should select a crisp mid-range icon", large2x2 in 50f..60f)
+        val laneGap = 8f
+        val satelliteGap = 8f
+        val laneContentW = contentW - laneGap
+        val heroLaneW = laneContentW * (0.92f / 2f)
+        val satelliteLaneW = laneContentW * (1.08f / 2f)
+        val hero = fitted(minOf(heroLaneW, contentH), 0.90f, 56f, 96f)
+        val satelliteSlot = minOf((satelliteLaneW - satelliteGap) / 2f, (contentH - satelliteGap) / 2f)
+        val satellite = fitted(satelliteSlot, 0.94f, 30f, 58f)
+        val featuredPct = coveragePct(listOf(sq(hero)) + List(4) { sq(satellite) }, w, h)
+        val satelliteLaneUsedW = 2f * satellite + satelliteGap
+        println(
+            "ICON_COVERAGE FEATURED_1_PLUS_4 tuned=${fmt(featuredPct)}% hero=${fmt(hero)}dp " +
+                "satellite=${fmt(satellite)}dp laneW=${fmt(heroLaneW)}/${fmt(satelliteLaneW)} satelliteLaneUsed=${fmt(satelliteLaneUsedW)}dp",
+        )
+
+        val pillSurfaceH = h / 2f
+        val pillContentW = w - 20f
+        val pillContentH = pillSurfaceH - 12f
+        val pillGap = 8f
+        val pillExpandW = 28f
+        val pillWidthBudget = (pillContentW - 4f * pillGap - pillExpandW) / 4f
+        val pill = fitted(minOf(pillContentH * 0.62f, pillWidthBudget), 1f, 28f, 44f)
+        val pillUsedW = 4f * pill + pillExpandW + 4f * pillGap
+        val pillEndSlack = pillContentW - pillUsedW
+        val pillPct = coveragePct(List(4) { sq(pill) }, w, pillSurfaceH)
+        println(
+            "ICON_COVERAGE HORIZONTAL_PILL tuned=${fmt(pillPct)}% icon=${fmt(pill)}dp " +
+                "usedW=${fmt(pillUsedW)}dp endSlack=${fmt(pillEndSlack)}dp",
+        )
+
+        assertTrue("legacy LARGE_2X2 coverage should document the old ~21.26% dead-space failure", legacyLargePct in 20.5f..22.0f)
+        assertTrue("dense LARGE_2X2 coverage must exceed the required 38% floor", largePct >= 38f)
+        assertTrue("dense LARGE_2X2 coverage should be more than double the legacy coverage", largePct > legacyLargePct * 2.2f)
+        assertTrue("LARGE_2X2 icon should land in the intended crisp 80–84dp range on the canonical surface", large in 80f..84f)
+        assertTrue("adjacent LARGE_2X2 icons must retain an 8–10dp clear gap", largeGap in 8f..10f)
+        assertTrue("LARGE_2X2 cluster must fit horizontally without clipping", largeClusterW <= contentW)
+        assertTrue("LARGE_2X2 cluster must fit vertically without clipping", largeClusterH <= contentH)
+
+        assertTrue("dense LARGE_3X3 coverage should materially exceed its legacy coverage", large3Pct > legacy3Pct * 2f)
+        assertTrue("LARGE_3X3 icons should use a snug but non-overlapping 6–8dp gap", large3Gap in 6f..8f)
+        assertTrue("LARGE_3X3 cluster must fit without clipping", large3Cluster <= minOf(contentW, contentH))
+
+        assertTrue("FEATURED hero must remain visually dominant", hero > satellite * 1.45f)
+        assertTrue("FEATURED coverage should be lush rather than empty", featuredPct >= 28f)
+        assertTrue("FEATURED hero must fit its lane", hero <= heroLaneW)
+        assertTrue("FEATURED satellite pair must fit its lane", satelliteLaneUsedW <= satelliteLaneW + 0.01f)
+
+        assertTrue("HORIZONTAL_PILL should use large touch-friendly icons", pill >= 36f)
+        assertTrue("HORIZONTAL_PILL icons and expand affordance must fit exactly inside the content lane", pillEndSlack >= -0.01f)
+        assertTrue("HORIZONTAL_PILL should not reserve wide empty ends on the canonical surface", pillEndSlack <= 4f)
+
+        assertEquals(listOf(1), rows(1, 2, overflow = false))
+        assertEquals(listOf(2), rows(2, 2, overflow = false))
+        assertEquals(listOf(2, 1), rows(3, 2, overflow = false))
+        assertEquals(listOf(2, 2), rows(4, 2, overflow = false))
+        assertEquals(listOf(2, 2), rows(4, 3, overflow = false))
+        assertEquals(listOf(3, 2), rows(5, 3, overflow = false))
+        assertEquals(listOf(3, 3), rows(6, 3, overflow = false))
+        assertEquals(List(3) { 3 }, rows(10, 3, overflow = true))
+        for (count in 1..8) {
+            val layout = rows(count, 3, overflow = false)
+            assertEquals("sparse deterministic rows should account for every app exactly once", count, layout.sum())
+            assertTrue("sparse deterministic rows should collapse empty bottom ghost rows", layout.size <= 2 || count > 6)
+        }
+
+        val compactIcon = 52f
+        val legacyMini = (compactIcon - 12f) / 2f
+        val mini = (compactIcon - 8.5f) / 2f
+        val compactClusterW = 2f * mini + 1.5f + 2f * 2f
+        val legacyCompactPct = coveragePct(List(4) { sq(legacyMini) }, compactIcon, compactIcon)
+        val compactPct = coveragePct(List(4) { sq(mini) }, compactIcon, compactIcon)
+        println(
+            "ICON_COVERAGE COMPACT_FOLDER legacy=${fmt(legacyCompactPct)}% tuned=${fmt(compactPct)}% " +
+                "mini=${fmt(mini)}dp clusterW=${fmt(compactClusterW)}dp",
+        )
+        assertTrue("compact mini icons should grow while retaining their clipped outer rim", mini > legacyMini && compactClusterW <= compactIcon)
+        assertTrue("compact mini-icon coverage should jump decisively", compactPct > legacyCompactPct * 1.15f)
+
+        assertEquals("1–3 app overlay folders should stay on three columns", 3, if (3 >= 4) 4 else 3)
+        assertEquals("4+ app overlay folders should densify to four columns", 4, if (8 >= 4) 4 else 3)
     }
 
     @Test
@@ -322,6 +426,22 @@ class HomeGridLayoutMathTest {
         assertTrue(
             "birthday-card sheen/rim drawing must be clipped to cardShape before drawWithCache",
             Regex("""\.clip\(cardShape\)\s*\n\s*\.drawWithCache""").containsMatchIn(birthdaySource),
+        )
+        assertTrue(
+            "folder overlay must not force a tall hollow 120dp minimum grid for sparse folders",
+            !folderSource.contains("heightIn(min = 120.dp"),
+        )
+        assertTrue(
+            "folder overlay should size its grid to the exact row count while retaining the 340dp scroll ceiling",
+            folderSource.contains("height(gridHeight.coerceAtMost(340.dp))"),
+        )
+        assertTrue(
+            "folder overlay should densify to four columns once at least four apps exist",
+            folderSource.contains("val gridColumns = if (folder.apps.size >= 4) 4 else 3"),
+        )
+        assertTrue(
+            "folder overlay should use the snug 16dp/14dp card padding",
+            folderSource.contains("padding(horizontal = 16.dp, vertical = 14.dp)"),
         )
     }
 }

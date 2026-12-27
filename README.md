@@ -4,9 +4,10 @@ A minimalist, focus-first Android home screen launcher built with **Kotlin**, **
 
 ---
 
-## Highlights (v3.0.18)
+## Highlights (v3.0.19)
 
-### Squared Quick-Open Folders, Clear Glass Icons, Clipped Reflections & Ease-of-Use Polish
+### Zero-Dead-Space Folders, Squared Quick-Open Cards & Clear Glass Icons
+- **Zero-Dead-Space Folders (v3.0.19)**: Tightened inner padding, proportional `fittedIconSize` scaling, sparse-row collapsing (`matrixRowCounts`), compact `2×2` preview spacing, adaptive-height popup overlays (no forced `120dp` floor), and **4-column** grids for folders with `>= 4` apps across `ExpandedFolderTile` and `LiquidGlassFolderOverlay`.
 - **Apple-Style Clear Glass App Icons (v3.0.18)**: New optional **Clear Glass** icon style (`GlassIconStyle.CLEAR_GLASS` in **Settings → Look, Glass & Weather**) with adaptive Dark/Light monochrome translucent glyphs, Fresnel inner rim, subtle chromatic edge dispersion, tilt-reactive specular shimmer, and zero per-frame allocations (`ClearGlassIconOptics.kt`).
 - **Quick-Open Folder Geometry, Clipped Glow & Wizard UX (v3.0.18)**: Sparse-page square-capped row heights eliminate stretched `2×2` quick-open folders (`491dp → 226dp`, aspect `2.01 → 0.95`), inner icons scale proportionally (`38dp → 53dp`), expand controls never overlap app slots, drags work from inner icons, unclipped white reflection halos above compact folders and birthday cards are fixed, 4-app dock label lanes are wider (`77.7dp → 83.8dp`), wizard rows stay stationary with step-aware Back navigation, and Frequent/Recent strips use flat single-layer icons.
 - **Synchronous Search Typing & IME-Safe Focus Routing (v3.0.17)**: `DrawerSearchBar` now holds synchronous local `TextFieldValue` state decoupled from background `Dispatchers.Default` projection (`LauncherStateProjector.withSearchResults`), with 450 ms IME-aware auto-launch debouncing (`shouldScheduleSearchAutoLaunch`), synchronous Go/Search submission, expanded pill tap targets, targeted `shouldClearKeyboardFocus(...)` guards in `MainActivity`, and stable `remember` keys in Settings inputs.
@@ -17,7 +18,7 @@ A minimalist, focus-first Android home screen launcher built with **Kotlin**, **
 - **Shared-Transition Now Playing & IME Dot Rail**: `NowPlayingSharedOverlayPill` expands in a sibling `SharedTransitionLayout` over a fixed `60.dp` Home slot so the pager never remeasures (with bounded `tanh` press lean), `WaveAlphabetScroller` collapses to `4.5.dp` dots while the keyboard is open, and the drawer unread pill uses an M3 `16.dp` `primaryContainer` count badge (`999+` cap) + `View ›`.
 - **Unified `ZenithTokens` Theme & Native System Routing**: Shared surface scrims, specular frost sheen, normalized row heights/touch targets (`64.dp` Hub / `56.dp` switch & drawer / `52.dp` Notes / `54.dp` Now Playing), and native Android shade/Recents routing (legacy `ControlCenterOverlay` / `AppSwitcherOverlay` removed).
 - **Birthdays, Hydration & Reply Assistant**: Upcoming birthdays with quick-snooze notifications (`10–60 min`) and rotating yearly drafts, adaptive Hydration first-check-in & safe skip recalculation, and in-app Reply & Grammar Assistant overlay via `TYPE_ACCESSIBILITY_OVERLAY`.
-- **Headless Test, Animation & Screenshot Suite**: One-command [`scripts/verify-zenith.sh`](scripts/verify-zenith.sh) and [`scripts/devin-audit.sh`](scripts/devin-audit.sh) running **33 JVM & Robolectric suites (173 tests, 0 failures, 0 lint errors)** — including interactive Compose typing, navigation, folder wizard, and assistant click-through suites — static UI/animation audit, 16 PNG renders, and APK build — see [`docs/TEST_ENVIRONMENT.md`](docs/TEST_ENVIRONMENT.md) and [`docs/DEVIN_TEST_GUIDE.md`](docs/DEVIN_TEST_GUIDE.md).
+- **Headless Test, Animation & Screenshot Suite**: One-command [`scripts/verify-zenith.sh`](scripts/verify-zenith.sh) and [`scripts/devin-audit.sh`](scripts/devin-audit.sh) running **33 JVM & Robolectric suites (174 tests, 0 failures, 0 lint errors)** — including interactive Compose typing, navigation, folder wizard, and assistant click-through suites — static UI/animation audit, 16 PNG renders, and APK build — see [`docs/TEST_ENVIRONMENT.md`](docs/TEST_ENVIRONMENT.md) and [`docs/DEVIN_TEST_GUIDE.md`](docs/DEVIN_TEST_GUIDE.md).
 
 ### Reactive UX, StandBy Charging & Smooth Gestures (v2.8.0+)
 - **Reactive Liquid Glass Touch & Spring Animations**: Responsive press/glow touch feedback, spring dialog transitions, and 1-tap `AppActionsBottomSheet` quick actions.
@@ -100,7 +101,7 @@ zenith-launcher/
 │       │       │   ├── settings/                 # SettingsScreen
 │       │       │   └── theme/                    # Material 3 + AMOLED + Dynamic Color + ZenithTokens
 │       │       └── util/                         # FuzzyMatcher, SpotlightEngine, IconShapeAnalyzer, Projector, ZenithUxMath
-│       └── test/java/com/zenith/launcher/        # 173 JVM & Robolectric tests across 33 suites
+│       └── test/java/com/zenith/launcher/        # 174 JVM & Robolectric tests across 33 suites
 ├── docs/
 │   ├── ARCHITECTURE.md                           # Detailed architecture & design notes
 │   ├── DEVIN_TEST_GUIDE.md                       # Multi-frame audit & Devin playbook

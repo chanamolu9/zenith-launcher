@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -65,7 +64,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -106,7 +107,7 @@ fun HomeGridFolderItem(
     val interactionSource = remember { MutableInteractionSource() }
     val iconSizeDp = iconSizeOverrideDp ?: labelFontSize.gridIconSizeDp(compact).toFloat()
     val iconSize: Dp = iconSizeDp.dp
-    val miniIconSize: Dp = ((iconSizeDp - 12f) / 2f).coerceAtLeast(9f).dp
+    val miniIconSize: Dp = ((iconSizeDp - 8.5f) / 2f).coerceAtLeast(9f).dp
     val shape = remember(folder.appearance.shape) {
         if (folder.appearance.shape == com.zenith.launcher.model.FolderShape.CARD) {
             RoundedCornerShape(percent = 28)
@@ -153,11 +154,11 @@ fun HomeGridFolderItem(
                 val hasOverflow = folder.apps.size > 4
                 val preview = if (hasOverflow) folder.apps.take(3) else folder.apps.take(4)
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+                    verticalArrangement = Arrangement.spacedBy(1.5.dp, Alignment.CenterVertically),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.fillMaxSize().padding(3.5.dp),
+                    modifier = Modifier.fillMaxSize().padding(2.dp),
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(1.5.dp)) {
                         preview.getOrNull(0)?.let {
                             AppIconView(app = it, loadIcon = loadAppIcon, size = miniIconSize, glassStyle = GlassIconStyle.STANDARD)
                         } ?: Spacer(modifier = Modifier.size(miniIconSize))
@@ -165,7 +166,7 @@ fun HomeGridFolderItem(
                             AppIconView(app = it, loadIcon = loadAppIcon, size = miniIconSize, glassStyle = GlassIconStyle.STANDARD)
                         } ?: Spacer(modifier = Modifier.size(miniIconSize))
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(1.5.dp)) {
                         preview.getOrNull(2)?.let {
                             AppIconView(app = it, loadIcon = loadAppIcon, size = miniIconSize, glassStyle = GlassIconStyle.STANDARD)
                         } ?: Spacer(modifier = Modifier.size(miniIconSize))
@@ -369,6 +370,7 @@ fun LiquidGlassFolderOverlay(
             enabled = liquidGlassEnabled,
             modifier = Modifier
                 .fillMaxWidth()
+                .testTag("folder_overlay_surface")
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -378,7 +380,7 @@ fun LiquidGlassFolderOverlay(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 18.dp),
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
             ) {
                 // Header: Title + Rename + Add Apps + Close
                 Row(
@@ -429,9 +431,9 @@ fun LiquidGlassFolderOverlay(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(6.dp))
 
-                // Folder Apps Grid (3 columns) or clean Empty State
+                // Folder Apps Grid (three columns for tiny folders, four once there are enough apps) or clean Empty State
                 if (folder.apps.isEmpty()) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -453,14 +455,22 @@ fun LiquidGlassFolderOverlay(
                         )
                     }
                 } else {
+                    val gridColumns = if (folder.apps.size >= 4) 4 else 3
+                    val gridRows = (folder.apps.size + gridColumns - 1) / gridColumns
+                    val gridIconSize = labelFontSize.gridIconSizeDp(compact = false).dp
+                    val gridLabelLineHeight = with(LocalDensity.current) {
+                        labelFontSize.gridLineHeightSp(compact = false).sp.toDp()
+                    }
+                    val gridRowHeight = gridIconSize + 5.dp + gridLabelLineHeight + 8.dp
+                    val gridHeight = gridRowHeight * gridRows + 10.dp * (gridRows - 1) + 8.dp
                     LazyVerticalGrid(
-                        columns = GridCells.Fixed(3),
+                        columns = GridCells.Fixed(gridColumns),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                        contentPadding = PaddingValues(vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(vertical = 4.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 120.dp, max = 340.dp),
+                            .height(gridHeight.coerceAtMost(340.dp)),
                     ) {
                         items(folder.apps, key = { it.componentKey }) { app ->
                             val interactionSource = remember { MutableInteractionSource() }
@@ -486,7 +496,7 @@ fun LiquidGlassFolderOverlay(
                                 AppIconView(
                                     app = app,
                                     loadIcon = loadAppIcon,
-                                    size = labelFontSize.gridIconSizeDp(compact = false).dp,
+                                    size = gridIconSize,
                                     glassStyle = GlassIconStyle.STANDARD,
                                 )
                                 Spacer(modifier = Modifier.height(5.dp))
@@ -508,9 +518,9 @@ fun LiquidGlassFolderOverlay(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 HorizontalDivider(color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.12f))
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
 
                 // Footer controls: Pin to Main Home Page + Ungroup folder
                 Row(

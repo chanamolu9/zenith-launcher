@@ -82,6 +82,43 @@ fun FolderGlassTier.toGlassProminence(): LiquidGlassProminence? = when (this) {
 }
 
 /**
+ * Deterministic row counts for a folder matrix. Sparse folders collapse into compact,
+ * centered arrangements instead of leaving invisible bottom-row ghost slots, while full
+ * and overflowing folders retain strict row-major positions with the overflow pill last.
+ */
+private fun matrixRowCounts(appCount: Int, gridSize: Int, hasOverflow: Boolean): List<Int> {
+    if (appCount <= 0) return emptyList()
+    if (hasOverflow || appCount >= gridSize * gridSize) return List(gridSize) { gridSize }
+    return when (gridSize) {
+        2 -> when (appCount) {
+            1 -> listOf(1)
+            2 -> listOf(2)
+            else -> listOf(2, 1)
+        }
+        3 -> when (appCount) {
+            1 -> listOf(1)
+            2 -> listOf(2)
+            3 -> listOf(2, 1)
+            4 -> listOf(2, 2)
+            5 -> listOf(3, 2)
+            6 -> listOf(3, 3)
+            7 -> listOf(3, 3, 1)
+            else -> listOf(3, 3, 2)
+        }
+        else -> {
+            val rows = MutableList(appCount / gridSize) { gridSize }
+            val remainder = appCount % gridSize
+            if (remainder > 0) rows += remainder
+            rows
+        }
+    }
+}
+
+/** Scales an icon inside a measured slot without ever forcing a size larger than that slot. */
+private fun fittedIconSize(slot: Dp, fillFraction: Float, preferredMin: Dp, max: Dp): Dp =
+    (slot * fillFraction).coerceIn(minOf(preferredMin, slot), max)
+
+/**
  * Renders an enlarged OnePlus-style folder (`LARGE_2X2`, `LARGE_3X3`, `FEATURED_1_PLUS_4`,
  * or `HORIZONTAL_PILL`) with:
  * - Single glass layer (or flat tonal fill when `FolderGlassTier.FLAT`)
@@ -197,28 +234,84 @@ fun ExpandedFolderTile(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(
-                            horizontal = if (style == FolderStyle.HORIZONTAL_PILL) 12.dp else 10.dp,
-                            vertical = if (style == FolderStyle.HORIZONTAL_PILL) 6.dp else 10.dp,
+                            horizontal = if (style == FolderStyle.HORIZONTAL_PILL) 10.dp else 8.dp,
+                            vertical = if (style == FolderStyle.HORIZONTAL_PILL) 6.dp else 8.dp,
                         ),
                 ) {
                     BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         val contentWidth = maxWidth
                         val contentHeight = maxHeight
-                        val large2x2IconSize =
-                            ((minOf(contentWidth, contentHeight) / 2f) * 0.52f).coerceIn(36.dp, 64.dp)
-                        val large3x3IconSize =
-                            ((minOf(contentWidth, contentHeight) / 3f) * 0.48f).coerceIn(24.dp, 46.dp)
-                        val laneContentWidth = (contentWidth - 8.dp).coerceAtLeast(0.dp)
-                        val heroLaneWidth = laneContentWidth * (1.1f / 2.1f)
-                        val rightLaneWidth = laneContentWidth * (1f / 2.1f)
-                        val featuredHeroIconSize =
-                            (minOf(heroLaneWidth, contentHeight) * 0.54f).coerceIn(38.dp, 66.dp)
-                        val featuredSatelliteWidth = ((rightLaneWidth - 6.dp) / 2f).coerceAtLeast(0.dp)
-                        val featuredSatelliteHeight = ((contentHeight - 6.dp) / 2f).coerceAtLeast(0.dp)
-                        val featuredSatelliteIconSize =
-                            (minOf(featuredSatelliteWidth, featuredSatelliteHeight) * 0.62f).coerceIn(20.dp, 36.dp)
-                        val pillIconSize =
-                            minOf(contentHeight * 0.50f, contentWidth / 6f).coerceIn(24.dp, 40.dp)
+
+                        val large2x2Gap = 9.dp
+                        val large2x2HasOverflow = folder.apps.size > 4
+                        val large2x2Rows = matrixRowCounts(folder.apps.size, 2, large2x2HasOverflow)
+                        val large2x2Columns = large2x2Rows.maxOrNull() ?: 2
+                        val large2x2RowCount = large2x2Rows.size.coerceAtLeast(1)
+                        val large2x2Slot = minOf(
+                            ((contentWidth - large2x2Gap * (large2x2Columns - 1)) / large2x2Columns).coerceAtLeast(0.dp),
+                            ((contentHeight - large2x2Gap * (large2x2RowCount - 1)) / large2x2RowCount).coerceAtLeast(0.dp),
+                        )
+                        val large2x2IconSize = fittedIconSize(
+                            slot = large2x2Slot,
+                            fillFraction = 0.82f,
+                            preferredMin = 48.dp,
+                            max = 84.dp,
+                        )
+
+                        val large3x3Gap = 7.dp
+                        val large3x3HasOverflow = folder.apps.size > 9
+                        val large3x3Rows = matrixRowCounts(folder.apps.size, 3, large3x3HasOverflow)
+                        val large3x3Columns = large3x3Rows.maxOrNull() ?: 3
+                        val large3x3RowCount = large3x3Rows.size.coerceAtLeast(1)
+                        val large3x3Slot = minOf(
+                            ((contentWidth - large3x3Gap * (large3x3Columns - 1)) / large3x3Columns).coerceAtLeast(0.dp),
+                            ((contentHeight - large3x3Gap * (large3x3RowCount - 1)) / large3x3RowCount).coerceAtLeast(0.dp),
+                        )
+                        val large3x3IconSize = fittedIconSize(
+                            slot = large3x3Slot,
+                            fillFraction = 0.80f,
+                            preferredMin = 28.dp,
+                            max = if (large3x3Columns <= 2 && large3x3RowCount <= 2) 68.dp else 58.dp,
+                        )
+
+                        val featuredLaneGap = 8.dp
+                        val featuredSatelliteGap = 8.dp
+                        val laneContentWidth = (contentWidth - featuredLaneGap).coerceAtLeast(0.dp)
+                        val heroLaneWidth = laneContentWidth * (0.92f / 2f)
+                        val rightLaneWidth = laneContentWidth * (1.08f / 2f)
+                        val featuredHeroIconSize = fittedIconSize(
+                            slot = minOf(heroLaneWidth, contentHeight),
+                            fillFraction = 0.90f,
+                            preferredMin = 56.dp,
+                            max = 96.dp,
+                        )
+                        val featuredSatelliteWidth = ((rightLaneWidth - featuredSatelliteGap) / 2f).coerceAtLeast(0.dp)
+                        val featuredSatelliteHeight = ((contentHeight - featuredSatelliteGap) / 2f).coerceAtLeast(0.dp)
+                        val featuredSatelliteIconSize = fittedIconSize(
+                            slot = minOf(featuredSatelliteWidth, featuredSatelliteHeight),
+                            fillFraction = 0.94f,
+                            preferredMin = 30.dp,
+                            max = 58.dp,
+                        )
+
+                        val pillGap = 8.dp
+                        val pillExpandButtonSize = 28.dp
+                        val pillHasOverflow = folder.apps.size > 4
+                        val pillVisibleIcons = if (pillHasOverflow) 4 else folder.apps.size.coerceAtMost(4)
+                        val pillShowsExpand = !pillHasOverflow && appearance.directLaunchEnabled
+                        val pillItemCount = pillVisibleIcons + (if (pillShowsExpand) 1 else 0)
+                        val pillGapCount = (pillItemCount - 1).coerceAtLeast(0)
+                        val pillIconWidthBudget = if (pillVisibleIcons > 0) {
+                            (contentWidth - (pillGap * pillGapCount) - (if (pillShowsExpand) pillExpandButtonSize else 0.dp)) / pillVisibleIcons
+                        } else {
+                            contentWidth
+                        }
+                        val pillIconSize = fittedIconSize(
+                            slot = minOf(contentHeight * 0.62f, pillIconWidthBudget),
+                            fillFraction = 1.0f,
+                            preferredMin = 28.dp,
+                            max = 44.dp,
+                        )
 
                         when (style) {
                             FolderStyle.HORIZONTAL_PILL -> HorizontalPillSlots(
@@ -226,6 +319,8 @@ fun ExpandedFolderTile(
                                 folderName = folder.name,
                                 apps = folder.apps,
                                 iconSize = pillIconSize,
+                                gap = pillGap,
+                                expandButtonSize = pillExpandButtonSize,
                                 directLaunch = appearance.directLaunchEnabled,
                                 enableLongClick = enableLongClick,
                                 loadAppIcon = loadAppIcon,
@@ -236,7 +331,9 @@ fun ExpandedFolderTile(
                             FolderStyle.LARGE_3X3 -> MatrixSlots(
                                 apps = folder.apps,
                                 gridSize = 3,
+                                rowCounts = large3x3Rows,
                                 iconSize = large3x3IconSize,
+                                gap = large3x3Gap,
                                 directLaunch = appearance.directLaunchEnabled,
                                 enableLongClick = enableLongClick,
                                 loadAppIcon = loadAppIcon,
@@ -248,6 +345,8 @@ fun ExpandedFolderTile(
                                 apps = folder.apps,
                                 heroIconSize = featuredHeroIconSize,
                                 satelliteIconSize = featuredSatelliteIconSize,
+                                laneGap = featuredLaneGap,
+                                satelliteGap = featuredSatelliteGap,
                                 directLaunch = appearance.directLaunchEnabled,
                                 enableLongClick = enableLongClick,
                                 loadAppIcon = loadAppIcon,
@@ -258,7 +357,9 @@ fun ExpandedFolderTile(
                             FolderStyle.LARGE_2X2, FolderStyle.COMPACT_2X2 -> MatrixSlots(
                                 apps = folder.apps,
                                 gridSize = 2,
+                                rowCounts = large2x2Rows,
                                 iconSize = large2x2IconSize,
+                                gap = large2x2Gap,
                                 directLaunch = appearance.directLaunchEnabled,
                                 enableLongClick = enableLongClick,
                                 loadAppIcon = loadAppIcon,
@@ -377,7 +478,9 @@ fun ExpandedFolderTile(
 private fun MatrixSlots(
     apps: List<AppInfo>,
     gridSize: Int,
+    rowCounts: List<Int>,
     iconSize: Dp,
+    gap: Dp,
     directLaunch: Boolean,
     enableLongClick: Boolean,
     loadAppIcon: suspend (AppInfo) -> LoadedAppIcon?,
@@ -389,20 +492,21 @@ private fun MatrixSlots(
     val hasOverflow = apps.size > capacity
     val visibleSlots = if (hasOverflow) capacity - 1 else capacity
     val overflowCount = (apps.size - visibleSlots).coerceAtLeast(0)
+    var nextSlot = 0
 
     Column(
-        verticalArrangement = Arrangement.SpaceEvenly,
+        verticalArrangement = Arrangement.spacedBy(gap, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.fillMaxSize(),
     ) {
-        for (row in 0 until gridSize) {
+        for (slotsInRow in rowCounts) {
             Row(
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                for (col in 0 until gridSize) {
-                    val slotIdx = row * gridSize + col
+                repeat(slotsInRow) {
+                    val slotIdx = nextSlot++
                     val app = apps.getOrNull(slotIdx)
                     when {
                         hasOverflow && slotIdx == capacity - 1 -> OverflowPillSlot(
@@ -433,6 +537,8 @@ private fun FeaturedOnePlusFourSlots(
     apps: List<AppInfo>,
     heroIconSize: Dp,
     satelliteIconSize: Dp,
+    laneGap: Dp,
+    satelliteGap: Dp,
     directLaunch: Boolean,
     enableLongClick: Boolean,
     loadAppIcon: suspend (AppInfo) -> LoadedAppIcon?,
@@ -444,16 +550,35 @@ private fun FeaturedOnePlusFourSlots(
     val rest = apps.drop(1)
     val hasOverflow = rest.size > 4
     val overflowCount = (rest.size - 3).coerceAtLeast(0)
+    val satelliteRows = matrixRowCounts(rest.size, 2, hasOverflow)
+
+    if (satelliteRows.isEmpty()) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+            if (hero != null) {
+                FolderDirectAppIcon(
+                    app = hero,
+                    size = heroIconSize,
+                    directLaunch = directLaunch,
+                    enableLongClick = enableLongClick,
+                    loadAppIcon = loadAppIcon,
+                    onAppClick = onAppClick,
+                    onOpenFolder = onOpenFolder,
+                    onLongClick = onLongClick,
+                )
+            }
+        }
+        return
+    }
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(laneGap),
         modifier = Modifier.fillMaxSize(),
     ) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .weight(1.1f)
+                .weight(0.92f)
                 .fillMaxHeight(),
         ) {
             if (hero != null) {
@@ -470,14 +595,20 @@ private fun FeaturedOnePlusFourSlots(
             }
         }
         Column(
-            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+            verticalArrangement = Arrangement.spacedBy(satelliteGap, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1.08f)
+                .fillMaxHeight(),
         ) {
-            for (row in 0 until 2) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (col in 0 until 2) {
-                        val idx = row * 2 + col
+            var nextIndex = 0
+            for (slotsInRow in satelliteRows) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(satelliteGap, Alignment.CenterHorizontally),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    repeat(slotsInRow) {
+                        val idx = nextIndex++
                         val app = rest.getOrNull(idx)
                         when {
                             hasOverflow && idx == 3 -> OverflowPillSlot(
@@ -510,6 +641,8 @@ private fun HorizontalPillSlots(
     folderName: String,
     apps: List<AppInfo>,
     iconSize: Dp,
+    gap: Dp,
+    expandButtonSize: Dp,
     directLaunch: Boolean,
     enableLongClick: Boolean,
     loadAppIcon: suspend (AppInfo) -> LoadedAppIcon?,
@@ -523,7 +656,7 @@ private fun HorizontalPillSlots(
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceEvenly,
+        horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally),
         modifier = Modifier.fillMaxSize(),
     ) {
         for (i in 0 until visibleCount) {
@@ -548,7 +681,7 @@ private fun HorizontalPillSlots(
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(28.dp)
+                    .size(expandButtonSize)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.12f))
                     .testTag("expand_folder_$folderId")
