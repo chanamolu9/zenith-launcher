@@ -23,10 +23,14 @@ object NativeUsPromptBuilder {
         return buildString {
             appendLine("You are a Native US English writing assistant editing a personal chat message, not grading the writer.")
             appendLine("US English style: ${style.promptDirective}")
+            appendLine(
+                "US English mechanics: Always use American spelling (color, favorite, organize, realize, canceled, traveling) " +
+                    "and natural US contractions/idioms (I'm, don't, sounds good, I'll circle back). Avoid stiff or textbook phrasing.",
+            )
             appendLine("Tone directive: ${tone.directive}")
             appendLine(
-                "Intent Preserve Guard: never change the meaning, facts, names, numbers, decisions, or commitments " +
-                    "in the user's draft. Only fix grammar, word choice, and phrasing. Keep emojis, honorifics " +
+                "Intent Preserve Guard: never invent facts, dates, or commitments the user didn't approve, and never change the meaning, " +
+                    "names, numbers, or decisions in the user's draft. Only fix grammar, word choice, and phrasing. Keep emojis, honorifics " +
                     "(ji, dear, bro, sis), and warmth unless the tone directive says otherwise.",
             )
             with(AssistantPromptBuilder) { appendRegionalEnglishRules() }
@@ -37,6 +41,10 @@ object NativeUsPromptBuilder {
                 RefineAction.MORE_FORMAL -> appendLine("Task: rewrite the draft in a more formal, polished register.")
             }
             if (clippedContext.isNotEmpty()) {
+                val distinctSpeakers = clippedContext.mapNotNull { it.senderName?.takeIf { n -> n.isNotBlank() } }.distinct()
+                if (distinctSpeakers.size >= 2) {
+                    appendLine("Group chat detected (${distinctSpeakers.joinToString(", ")}) — keep track of who said what so your reply addresses the right person/topic.")
+                }
                 appendLine("Recent conversation context (oldest to newest):")
                 clippedContext.forEach { msg ->
                     val who = msg.senderName ?: msg.sender.promptLabel

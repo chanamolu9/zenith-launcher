@@ -152,7 +152,7 @@ data class AssistantSettings(
 }
 
 /**
- * In-memory share payload when the user shares copied chat text or a screenshot to Zenith.
+ * In-memory share payload when the user shares copied chat text or screenshot(s) to Zenith.
  * Never persisted to disk.
  */
 @Immutable
@@ -160,5 +160,14 @@ data class SharedAssistantContext(
     val conversationLines: List<ChatMessage> = emptyList(),
     val initialDraft: String = "",
     val screenshotUriString: String? = null,
+    val screenshotUris: List<String> = emptyList(),
     val sourceLabel: String = "Manual Draft",
-)
+) {
+    val allScreenshotUris: List<String>
+        get() = (listOfNotNull(screenshotUriString?.takeIf { it.isNotBlank() }) + screenshotUris)
+            .distinct()
+}
+
+typealias DraftAnalysisResult = AssistantResult
+typealias WritingAssistantEngine = MessageAssistantEngine
+typealias MockWritingAssistantEngine = MockMessageAssistantEngine

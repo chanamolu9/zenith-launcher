@@ -25,8 +25,8 @@ android {
         applicationId = "io.github.chanamolu9.zenithlauncher"
         minSdk = 26
         targetSdk = 36
-        versionCode = 49
-        versionName = "3.0.20"
+        versionCode = 50
+        versionName = "3.0.21"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -138,6 +138,7 @@ dependencies {
 
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("com.google.mlkit:text-recognition:16.0.1")
 
     testImplementation(composeBom)
     testImplementation("junit:junit:4.13.2")

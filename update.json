@@ -1,17 +1,14 @@
 {
-  "versionCode": 49,
-  "versionName": "3.0.20",
-  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v3.0.20/ZenithLauncher-v3.0.20.apk",
-  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.20",
-  "sha256": "da261f20c62a2a383124031d7b790dbc26e7949befe179b1c1dfc8f407960a08",
-  "fileSizeBytes": 19068570,
-  "publishedAt": "2026-12-27T07:21:08Z",
+  "versionCode": 50,
+  "versionName": "3.0.21",
+  "apkUrl": "https://drive.google.com/uc?export=download&id=1CWsd1PqAmrOd6NzT4CVRf9K_E8WbKZwk",
+  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.21",
+  "sha256": "26da6660e941d4eb695526df7eed7429bae6879f420b305fc44638d66cfe4e9d",
+  "fileSizeBytes": 63559960,
+  "publishedAt": "2026-12-27T22:34:58Z",
   "changelog": [
-    "Folder setup search keeps the query and matching apps visible above the keyboard.",
-    "Home long-press menus and drag-to-group work without competing for the same gesture.",
-    "Folders adapt to the Home grid and show a placement outline while dragging.",
-    "Quick Notes swipe to complete and move out of Home, search, and the active list. Restore or delete them in Completed.",
-    "Added spring press feedback to Home, the drawer, Settings, and Quick Notes, and smoothed the alphabet rail.",
-    "The Reply Assistant adds US English styles, reply refinements, and Draft Reply for supported chat notifications. Gemini remains optional."
+    "On-Device ML Kit Screenshot OCR for Reply & Grammar Assistant: share one or more chat screenshots (ACTION_SEND / ACTION_SEND_MULTIPLE) or tap Screenshot OCR inside the Composer to extract conversation bubbles on device (in RAM only) with left/right sender alignment and group-chat speaker detection",
+    "Pluggable ContextSource pipeline (NotificationContextSource, AccessibilityContextSource, ScreenshotOcrExtractor) plus 1-tap Recent Notification Threads chips directly inside the Native US Reply & Polisher Composer",
+    "Native US English spelling normalization (color, favorite, organize, realize, canceled, traveling), stiff-phrasing rewrites, group-chat speaker directives in NativeUsPromptBuilder, and Android 17+ Accessibility guidance in Settings"
   ]
 }

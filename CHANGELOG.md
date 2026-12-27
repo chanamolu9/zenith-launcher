@@ -2,6 +2,13 @@
 
 All notable changes to **Zenith Launcher** are documented in this file.
 
+## [3.0.21] - 2026-12-27
+### Added & Enhanced
+- **Native US English Conversation Assistant & Idea Polisher — Multi-Source Upgrade**:
+  - **On-Device ML Kit Screenshot OCR (`ScreenshotOcrExtractor`)**: Added `com.google.mlkit:text-recognition` and `ACTION_SEND_MULTIPLE` (`image/*`) support so sharing one or more chat screenshots—or picking a screenshot directly via the new **Screenshot OCR** button inside the Composer—automatically extracts conversation bubbles on device (in RAM only), distinguishes sender vs. receiver via left/right bounding-box alignment, and detects group-chat speaker names.
+  - **Pluggable `ContextSource` Pipeline (`ContextSource.kt`)**: Added `ConversationThread`, `ContextSource`, `NotificationContextSource`, `AccessibilityContextSource`, and `ContextSourcePipeline`, plus 1-tap **Recent Notification Threads** chips inside the Composer sheet so you can load active WhatsApp, Messages, Telegram, Slack, or Teams threads without leaving Zenith.
+  - **Native US English Mechanics & Spelling**: Added American English spelling normalization (`colour` → `color`, `favourite` → `favorite`, `organise` → `organize`, `realise` → `realize`, `cancelled` → `canceled`, `travelling` → `traveling`), stiff-phrasing rewrites (`I am writing to inform you` → `Just wanted to let you know`), explicit American spelling & group-chat speaker awareness directives in `NativeUsPromptBuilder`, and Android 17+ Accessibility guidance in Settings.
+
 ## [3.0.20] - 2026-12-27
 ### Fixed
 - Folder setup search keeps the query and matching apps visible above the keyboard.

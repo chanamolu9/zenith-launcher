@@ -521,7 +521,28 @@ class MainActivity : ComponentActivity() {
                 viewModel.openConversationAssistant(
                     SharedAssistantContext(
                         screenshotUriString = imageUri?.toString(),
-                        sourceLabel = "Shared Chat Screenshot",
+                        screenshotUris = listOfNotNull(imageUri?.toString()),
+                        sourceLabel = "Shared Chat Screenshot (On-Device OCR)",
+                    )
+                )
+                intent.action = null
+                return true
+            }
+        }
+        if (intent.action == Intent.ACTION_SEND_MULTIPLE && intent.type.orEmpty().startsWith("image/")) {
+            val uris: List<Uri> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
+            }
+            if (uris.isNotEmpty()) {
+                val uriStrings = uris.map { it.toString() }
+                viewModel.openConversationAssistant(
+                    SharedAssistantContext(
+                        screenshotUriString = uriStrings.firstOrNull(),
+                        screenshotUris = uriStrings,
+                        sourceLabel = "Shared Screenshots (${uriStrings.size}) · On-Device OCR",
                     )
                 )
                 intent.action = null
@@ -1438,14 +1459,21 @@ private fun ZenithLauncherRoot(
         )
     }
 
-    // Context-Aware Conversation Assistant & Grammar Polisher Sheet (Manual / ACTION_SEND Share)
+    // Context-Aware Conversation Assistant & Grammar Polisher Sheet (Manual / ACTION_SEND / OCR / Notifications)
     uiState.sharedAssistantContext?.let { sharedCtx ->
         val engine = remember(uiState.assistantSettings) { viewModel.getAssistantEngine() }
+        val recentThreads = remember(sharedCtx, uiState.assistantSettings) {
+            com.zenith.launcher.assistant.NotificationContextSource(
+                buffer = com.zenith.launcher.service.ZenithNotificationListenerService.assistantThreadBuffer,
+                settingsProvider = { uiState.assistantSettings },
+            ).captureRecentThreads(maxMessages = uiState.assistantSettings.contextDepth)
+        }
         ConversationAssistantDialog(
             initialContext = sharedCtx,
             defaultTone = uiState.assistantSettings.defaultTone,
             style = uiState.assistantSettings.usEnglishStyle,
             engine = engine,
+            recentThreads = recentThreads,
             liquidGlassEnabled = glassEnabled,
             onDismiss = viewModel::dismissConversationAssistant,
         )

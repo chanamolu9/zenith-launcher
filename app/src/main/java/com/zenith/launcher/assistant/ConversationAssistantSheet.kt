@@ -4,6 +4,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,6 +31,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.ui.semantics.contentDescription
@@ -62,9 +66,10 @@ import com.zenith.launcher.ui.components.LiquidGlassTextField
 import kotlinx.coroutines.delay
 
 /**
- * In-launcher Liquid Glass Polish / Draft Assistant sheet:
- * - Launched from the Drawer quick tile OR when the user shares chat text/screenshots via Android ACTION_SEND.
- * - Shows original vs grammar-fixed inline diff, tone selector chips, polished rewrites, and smart replies.
+ * In-launcher Liquid Glass Native US English Composer & Polisher sheet:
+ * - Launched from the Drawer quick tile OR when the user shares chat text/screenshots via ACTION_SEND / ACTION_SEND_MULTIPLE.
+ * - Supports on-device ML Kit screenshot OCR, 1-tap recent notification threads, inline grammar diff,
+ *   US English polished rewrites, shorter alternatives, "Why this works" tips, and smart replies.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -75,6 +80,7 @@ fun ConversationAssistantDialog(
     liquidGlassEnabled: Boolean,
     onDismiss: () -> Unit,
     style: UsEnglishStyle = UsEnglishStyle.EVERYDAY_CASUAL,
+    recentThreads: List<ConversationThread> = emptyList(),
 ) {
     val context = LocalContext.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -88,13 +94,47 @@ fun ConversationAssistantDialog(
     }
     var draftText by remember(initialContext) { mutableStateOf(initialContext.initialDraft) }
     var selectedTone by remember(defaultTone) { mutableStateOf(defaultTone) }
-    val participantNames = remember(initialContext) {
-        initialContext.conversationLines.mapNotNull { it.senderName }.toSet()
+    var participantNames by remember(initialContext) {
+        mutableStateOf(initialContext.conversationLines.mapNotNull { it.senderName }.toSet())
     }
+    var pendingOcrUris by remember(initialContext) {
+        mutableStateOf(initialContext.allScreenshotUris)
+    }
+    var ocrStatusText by remember(initialContext) { mutableStateOf<String?>(null) }
     var refineAction by remember(draftText, selectedTone) { mutableStateOf(RefineAction.REGENERATE) }
     var regenerateTick by remember { mutableIntStateOf(0) }
     var result by remember { mutableStateOf<AssistantResult?>(null) }
     var copiedNotice by remember { mutableStateOf<String?>(null) }
+
+    val screenshotPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetMultipleContents(),
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            pendingOcrUris = uris.map { it.toString() }
+        }
+    }
+
+    // On-device ML Kit OCR extraction for shared or picked chat screenshots (stays 100% in RAM)
+    LaunchedEffect(pendingOcrUris) {
+        if (pendingOcrUris.isEmpty()) return@LaunchedEffect
+        ocrStatusText = "Reading screenshot text on device…"
+        val parsedUris = pendingOcrUris.mapNotNull { runCatching { Uri.parse(it) }.getOrNull() }
+        val extracted = ScreenshotOcrExtractor.extractFromUris(
+            context = context,
+            uris = parsedUris,
+            maxMessages = 10,
+        )
+        if (extracted.isNotEmpty()) {
+            participantNames = participantNames + extracted.mapNotNull { it.senderName }
+            contextInput = extracted.joinToString("\n") { msg ->
+                "${msg.senderName ?: msg.sender.promptLabel}: ${msg.text}"
+            }
+            ocrStatusText = "Extracted ${extracted.size} message${if (extracted.size == 1) "" else "s"} on device (RAM only)"
+        } else {
+            ocrStatusText = "Couldn't read text from screenshot — you can paste the message below."
+        }
+        pendingOcrUris = emptyList()
+    }
 
     // Debounced live analysis — never fire unsolicited generic replies when both fields are blank
     LaunchedEffect(contextInput, draftText, selectedTone, style, refineAction, regenerateTick) {
@@ -132,7 +172,7 @@ fun ConversationAssistantDialog(
     }
 
     LiquidGlassDialog(
-        title = "Reply & Grammar Assistant",
+        title = "Native US Reply & Polisher",
         subtitle = initialContext.sourceLabel,
         icon = Icons.Rounded.AutoFixHigh,
         liquidGlassEnabled = liquidGlassEnabled,
@@ -153,19 +193,52 @@ fun ConversationAssistantDialog(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            if (!initialContext.screenshotUriString.isNullOrBlank()) {
+            ocrStatusText?.let { status ->
                 Text(
-                    text = "Screenshot received — paste or type the key chat message below to generate context-aligned replies (stays 100% in memory).",
+                    text = status,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
 
+            // Recent in-memory notification threads (1-tap load without leaving Zenith)
+            if (recentThreads.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "RECENT NOTIFICATION THREADS",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                    ) {
+                        recentThreads.take(5).forEach { thread ->
+                            val badge = if (thread.isGroupChat) "Group" else "${thread.messages.size}"
+                            MiniAssistantChip(
+                                label = "${thread.title} ($badge)",
+                                icon = Icons.Rounded.AutoFixHigh,
+                                primary = false,
+                                onClick = {
+                                    participantNames = participantNames + thread.messages.mapNotNull { it.senderName }
+                                    contextInput = thread.messages.joinToString("\n") { msg ->
+                                        "${msg.senderName ?: msg.sender.promptLabel}: ${msg.text}"
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
             LiquidGlassTextField(
                 value = contextInput,
                 onValueChange = { contextInput = it },
-                label = "Recent chat context (optional)",
-                placeholder = "Paste the message you're replying to…",
+                label = "Recent chat context (paste, pick screenshot, or tap thread)",
+                placeholder = "Paste the conversation or tap Screenshot below…",
                 singleLine = false,
                 modifier = Modifier.testTag("assistant_context_field"),
             )
@@ -173,18 +246,24 @@ fun ConversationAssistantDialog(
             LiquidGlassTextField(
                 value = draftText,
                 onValueChange = { draftText = it },
-                label = "Your draft reply (leave empty for Smart Replies)",
-                placeholder = "Type your draft to check grammar & polish…",
+                label = "Your rough idea or draft (leave empty for Auto-Draft)",
+                placeholder = "Type your rough idea to polish into native US English…",
                 singleLine = false,
                 modifier = Modifier.testTag("assistant_draft_field"),
             )
 
-            // Quick 1-tap clipboard & clear chips
-            Row(
+            // Quick 1-tap clipboard, screenshot OCR & clear chips
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
+                MiniAssistantChip(
+                    label = "Screenshot OCR",
+                    icon = Icons.Rounded.Image,
+                    primary = false,
+                    onClick = { screenshotPicker.launch("image/*") },
+                )
                 MiniAssistantChip(
                     label = "Paste draft",
                     icon = Icons.Rounded.ContentPaste,

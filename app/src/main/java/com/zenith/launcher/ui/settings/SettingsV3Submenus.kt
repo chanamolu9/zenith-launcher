@@ -111,9 +111,9 @@ internal fun ReplyAssistantSubmenu(
             else -> "Ready · Active in $activeInstalledCount Selected App${if (activeInstalledCount == 1) "" else "s"}"
         },
         subtitle = when {
-            !accActive -> "Tap to enable Zenith Accessibility so the floating ✦ bubble appears inside your selected messaging & social apps."
+            !accActive -> "Share/Screenshot OCR & Notification threads already work without Accessibility (recommended on Android 17+). Tap here only if you also want the optional live floating ✦ bubble inside apps."
             !aSettings.enabled -> "Switch Enable Context-Aware Assistant ON and pick your apps below."
-            else -> "Open any selected chat app and tap the text box — the floating ✦ bubble appears above your keyboard."
+            else -> "Live floating ✦ bubble, Notification threads, and on-device Screenshot OCR are all ready."
         },
         active = accActive && aSettings.enabled,
         onClick = {

@@ -62,6 +62,21 @@ class NotificationThreadBuffer(
         threads.clear()
     }
 
+    /**
+     * Returns most-recently-active in-memory threads as (packageName, conversationKey, messages),
+     * newest thread first. Strictly volatile RAM — never persisted to disk.
+     */
+    @Synchronized
+    fun snapshotThreads(maxMessagesPerThread: Int = 10): List<Triple<String, String, List<ChatMessage>>> {
+        val cap = maxMessagesPerThread.coerceAtLeast(1)
+        return threads.entries.toList().asReversed().mapNotNull { (compositeKey, deque) ->
+            if (deque.isEmpty()) return@mapNotNull null
+            val pkg = compositeKey.substringBefore('|')
+            val convKey = compositeKey.substringAfter('|', "")
+            Triple(pkg, convKey, deque.takeLast(cap).toList())
+        }
+    }
+
     @Synchronized
     fun size(): Int = threads.values.sumOf { it.size }
 }

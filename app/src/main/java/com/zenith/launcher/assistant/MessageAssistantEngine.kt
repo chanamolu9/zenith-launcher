@@ -309,6 +309,30 @@ object AssistantPromptBuilder {
 class MockMessageAssistantEngine : MessageAssistantEngine {
 
     private val typoMap = mapOf(
+        // American English spelling normalization
+        "colour" to "color",
+        "colours" to "colors",
+        "favourite" to "favorite",
+        "favourites" to "favorites",
+        "organise" to "organize",
+        "organised" to "organized",
+        "organising" to "organizing",
+        "realise" to "realize",
+        "realised" to "realized",
+        "realising" to "realizing",
+        "cancelled" to "canceled",
+        "travelling" to "traveling",
+        "traveller" to "traveler",
+        "behaviour" to "behavior",
+        "honour" to "honor",
+        "centre" to "center",
+        "apologise" to "apologize",
+        "apologised" to "apologized",
+        "recognise" to "recognize",
+        "neighbour" to "neighbor",
+        "neighbours" to "neighbors",
+        "programme" to "program",
+        // Common typos
         "teh" to "the",
         "hte" to "the",
         "adn" to "and",
@@ -480,6 +504,9 @@ class MockMessageAssistantEngine : MessageAssistantEngine {
 
     // Stage 3: Objective grammar, redundancy & preposition fixes (with guards)
     private val phraseGrammarFixes: List<Pair<Regex, (MatchResult) -> String>> = listOf(
+        Regex("\\bi am writing to inform you(?:\\s+that)?\\b", RegexOption.IGNORE_CASE) to { "Just wanted to let you know" },
+        Regex("\\bthis is to inform you(?:\\s+that)?\\b", RegexOption.IGNORE_CASE) to { "Quick heads-up" },
+        Regex("\\bplease find attached\\b", RegexOption.IGNORE_CASE) to { "I've attached" },
         Regex("\\bcould of\\b", RegexOption.IGNORE_CASE) to { "could have" },
         Regex("\\bshould of\\b", RegexOption.IGNORE_CASE) to { "should have" },
         Regex("\\bwould of\\b", RegexOption.IGNORE_CASE) to { "would have" },
