@@ -1,12 +1,12 @@
 {
-  "versionCode": 46,
-  "versionName": "3.0.17",
-  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v3.0.17/ZenithLauncher-v3.0.17.apk",
-  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.17",
-  "sha256": "30599c450b639fef74b83b6638995a9debd0c8e7c117d1d3acc24cf3cc966dca",
+  "versionCode": 47,
+  "versionName": "3.0.18",
+  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v3.0.18/ZenithLauncher-v3.0.18.apk",
+  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.18",
+  "sha256": "a45b29739137a33edf111396a642078838ca5758345705dcbd24eef63bf2740a",
   "fileSizeBytes": 19018470,
-  "publishedAt": "2026-12-26T22:28:29Z",
+  "publishedAt": "2026-12-27T01:09:53Z",
   "changelog": [
-    "Release v3.0.17: fix search/keyboard typing, focus guards & add interactive Compose test suite"
+    "Release v3.0.18: square quick-open folders, clipped glow, Clear Glass icons & wizard polish"
   ]
 }
