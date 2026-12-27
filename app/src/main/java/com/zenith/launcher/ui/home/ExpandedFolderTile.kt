@@ -9,6 +9,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -120,17 +121,37 @@ fun ExpandedFolderTile(
     val showBadge = appearance.showUnreadBadge && unreadCount > 0
     val interactionSource = remember { MutableInteractionSource() }
 
+    val hasOverflow = when (style) {
+        FolderStyle.LARGE_3X3 -> folder.apps.size > 9
+        FolderStyle.FEATURED_1_PLUS_4 -> folder.apps.size > 5
+        FolderStyle.HORIZONTAL_PILL, FolderStyle.LARGE_2X2, FolderStyle.COMPACT_2X2 -> folder.apps.size > 4
+    }
+    val showInlineExpandChip = appearance.directLaunchEnabled && !hasOverflow && style != FolderStyle.HORIZONTAL_PILL
+
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
             .fillMaxSize()
             .padding(horizontal = 2.dp, vertical = 2.dp),
     ) {
-        Box(
+        BoxWithConstraints(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
         ) {
+            val shouldClampAspect = style != FolderStyle.HORIZONTAL_PILL
+            var surfaceWidth = maxWidth
+            var surfaceHeight = maxHeight
+            if (shouldClampAspect) {
+                val allocatedAspect = maxHeight / maxWidth
+                if (allocatedAspect < 0.95f) {
+                    surfaceWidth = (maxHeight / 0.95f).coerceAtMost(maxWidth)
+                } else if (allocatedAspect > 1.18f) {
+                    surfaceHeight = (maxWidth * 1.18f).coerceAtMost(maxHeight)
+                }
+            }
+
             val surfaceModifier = Modifier
                 .fillMaxSize()
                 .then(
@@ -172,7 +193,7 @@ fun ExpandedFolderTile(
                 )
 
             val content: @Composable BoxScope.() -> Unit = {
-                Box(
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(
@@ -180,119 +201,174 @@ fun ExpandedFolderTile(
                             vertical = if (style == FolderStyle.HORIZONTAL_PILL) 6.dp else 10.dp,
                         ),
                 ) {
-                    when (style) {
-                        FolderStyle.HORIZONTAL_PILL -> HorizontalPillSlots(
-                            apps = folder.apps,
-                            directLaunch = appearance.directLaunchEnabled,
-                            loadAppIcon = loadAppIcon,
-                            onAppClick = onAppClick,
-                            onOpenFolder = onOpenFolder,
-                            onLongClick = onLongClick,
-                        )
-                        FolderStyle.LARGE_3X3 -> MatrixSlots(
-                            apps = folder.apps,
-                            gridSize = 3,
-                            iconSize = 26.dp,
-                            directLaunch = appearance.directLaunchEnabled,
-                            loadAppIcon = loadAppIcon,
-                            onAppClick = onAppClick,
-                            onOpenFolder = onOpenFolder,
-                            onLongClick = onLongClick,
-                        )
-                        FolderStyle.FEATURED_1_PLUS_4 -> FeaturedOnePlusFourSlots(
-                            apps = folder.apps,
-                            directLaunch = appearance.directLaunchEnabled,
-                            loadAppIcon = loadAppIcon,
-                            onAppClick = onAppClick,
-                            onOpenFolder = onOpenFolder,
-                            onLongClick = onLongClick,
-                        )
-                        FolderStyle.LARGE_2X2, FolderStyle.COMPACT_2X2 -> MatrixSlots(
-                            apps = folder.apps,
-                            gridSize = 2,
-                            iconSize = 38.dp,
-                            directLaunch = appearance.directLaunchEnabled,
-                            loadAppIcon = loadAppIcon,
-                            onAppClick = onAppClick,
-                            onOpenFolder = onOpenFolder,
-                            onLongClick = onLongClick,
-                        )
-                    }
-                }
+                    BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        val contentWidth = maxWidth
+                        val contentHeight = maxHeight
+                        val large2x2IconSize =
+                            ((minOf(contentWidth, contentHeight) / 2f) * 0.52f).coerceIn(36.dp, 64.dp)
+                        val large3x3IconSize =
+                            ((minOf(contentWidth, contentHeight) / 3f) * 0.48f).coerceIn(24.dp, 46.dp)
+                        val laneContentWidth = (contentWidth - 8.dp).coerceAtLeast(0.dp)
+                        val heroLaneWidth = laneContentWidth * (1.1f / 2.1f)
+                        val rightLaneWidth = laneContentWidth * (1f / 2.1f)
+                        val featuredHeroIconSize =
+                            (minOf(heroLaneWidth, contentHeight) * 0.54f).coerceIn(38.dp, 66.dp)
+                        val featuredSatelliteWidth = ((rightLaneWidth - 6.dp) / 2f).coerceAtLeast(0.dp)
+                        val featuredSatelliteHeight = ((contentHeight - 6.dp) / 2f).coerceAtLeast(0.dp)
+                        val featuredSatelliteIconSize =
+                            (minOf(featuredSatelliteWidth, featuredSatelliteHeight) * 0.62f).coerceIn(20.dp, 36.dp)
+                        val pillIconSize =
+                            minOf(contentHeight * 0.50f, contentWidth / 6f).coerceIn(24.dp, 40.dp)
 
-                // Subtle expand corner affordance with 48dp invisible hit area
-                if (appearance.directLaunchEnabled && style != FolderStyle.HORIZONTAL_PILL) {
-                    Box(
-                        contentAlignment = Alignment.BottomEnd,
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .size(48.dp)
-                            .clickable(onClick = onOpenFolder),
-                    ) {
+                        when (style) {
+                            FolderStyle.HORIZONTAL_PILL -> HorizontalPillSlots(
+                                folderId = folder.id,
+                                folderName = folder.name,
+                                apps = folder.apps,
+                                iconSize = pillIconSize,
+                                directLaunch = appearance.directLaunchEnabled,
+                                enableLongClick = enableLongClick,
+                                loadAppIcon = loadAppIcon,
+                                onAppClick = onAppClick,
+                                onOpenFolder = onOpenFolder,
+                                onLongClick = onLongClick,
+                            )
+                            FolderStyle.LARGE_3X3 -> MatrixSlots(
+                                apps = folder.apps,
+                                gridSize = 3,
+                                iconSize = large3x3IconSize,
+                                directLaunch = appearance.directLaunchEnabled,
+                                enableLongClick = enableLongClick,
+                                loadAppIcon = loadAppIcon,
+                                onAppClick = onAppClick,
+                                onOpenFolder = onOpenFolder,
+                                onLongClick = onLongClick,
+                            )
+                            FolderStyle.FEATURED_1_PLUS_4 -> FeaturedOnePlusFourSlots(
+                                apps = folder.apps,
+                                heroIconSize = featuredHeroIconSize,
+                                satelliteIconSize = featuredSatelliteIconSize,
+                                directLaunch = appearance.directLaunchEnabled,
+                                enableLongClick = enableLongClick,
+                                loadAppIcon = loadAppIcon,
+                                onAppClick = onAppClick,
+                                onOpenFolder = onOpenFolder,
+                                onLongClick = onLongClick,
+                            )
+                            FolderStyle.LARGE_2X2, FolderStyle.COMPACT_2X2 -> MatrixSlots(
+                                apps = folder.apps,
+                                gridSize = 2,
+                                iconSize = large2x2IconSize,
+                                directLaunch = appearance.directLaunchEnabled,
+                                enableLongClick = enableLongClick,
+                                loadAppIcon = loadAppIcon,
+                                onAppClick = onAppClick,
+                                onOpenFolder = onOpenFolder,
+                                onLongClick = onLongClick,
+                            )
+                        }
+                    }
+
+                    // Non-overlapping footer expand control only when label is hidden and no overflow pill exists.
+                    if (showInlineExpandChip && !appearance.showLabel) {
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .padding(6.dp)
-                                .size(18.dp)
+                                .fillMaxWidth()
+                                .padding(top = 4.dp)
+                                .height(20.dp)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f)),
+                                .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.12f))
+                                .testTag("expand_folder_${folder.id}")
+                                .semantics { contentDescription = "Expand ${folder.name}" }
+                                .clickable(onClick = onOpenFolder),
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.OpenInFull,
-                                contentDescription = "Expand ${folder.name}",
-                                tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f),
-                                modifier = Modifier.size(10.dp),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.82f),
+                                modifier = Modifier.size(11.dp),
                             )
                         }
                     }
                 }
             }
 
-            if (useGlass) {
-                LiquidGlassSurface(
-                    shape = shape,
-                    prominence = prominence!!,
-                    tint = tintColor,
-                    enabled = true,
-                    interactive = false,
-                    modifier = surfaceModifier,
-                    content = content,
-                )
-            } else {
-                Box(modifier = surfaceModifier, content = content)
-            }
+            Box(modifier = Modifier.size(width = surfaceWidth, height = surfaceHeight)) {
+                if (useGlass) {
+                    LiquidGlassSurface(
+                        shape = shape,
+                        prominence = prominence!!,
+                        tint = tintColor,
+                        enabled = true,
+                        interactive = false,
+                        modifier = surfaceModifier,
+                        content = content,
+                    )
+                } else {
+                    Box(modifier = surfaceModifier, content = content)
+                }
 
-            if (showBadge) {
-                UnreadGlassDot(
-                    count = unreadCount,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .offset(x = 2.dp, y = (-1).dp),
-                )
+                if (showBadge) {
+                    UnreadGlassDot(
+                        count = unreadCount,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(x = 2.dp, y = (-1).dp),
+                    )
+                }
             }
         }
 
         if (appearance.showLabel && style != FolderStyle.HORIZONTAL_PILL) {
             Spacer(modifier = Modifier.height(labelFontSize.spacerDp.dp))
-            Text(
-                text = folder.name,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontSize = labelFontSize.gridLabelSp(compact = false).sp,
-                    lineHeight = labelFontSize.gridLineHeightSp(compact = false).sp,
-                    fontWeight = FontWeight.SemiBold,
-                    shadow = if (isDark) {
-                        Shadow(Color.Black.copy(alpha = 0.65f), Offset(0f, 1f), 2.5f)
-                    } else {
-                        null
-                    },
-                ),
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.98f),
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .then(
+                        if (showInlineExpandChip) {
+                            Modifier
+                                .testTag("expand_folder_${folder.id}")
+                                .semantics { contentDescription = "Expand ${folder.name}" }
+                                .clickable(onClick = onOpenFolder)
+                        } else {
+                            Modifier.clickable(onClick = onOpenFolder)
+                        },
+                    )
+                    .padding(horizontal = 4.dp, vertical = 1.dp),
+            ) {
+                Text(
+                    text = folder.name,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = labelFontSize.gridLabelSp(compact = false).sp,
+                        lineHeight = labelFontSize.gridLineHeightSp(compact = false).sp,
+                        fontWeight = FontWeight.SemiBold,
+                        shadow = if (isDark) {
+                            Shadow(Color.Black.copy(alpha = 0.65f), Offset(0f, 1f), 2.5f)
+                        } else {
+                            null
+                        },
+                    ),
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.98f),
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (showInlineExpandChip) {
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Icon(
+                        imageVector = Icons.Rounded.OpenInFull,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.72f),
+                        modifier = Modifier.size(10.dp),
+                    )
+                }
+            }
         }
     }
 }
@@ -303,6 +379,7 @@ private fun MatrixSlots(
     gridSize: Int,
     iconSize: Dp,
     directLaunch: Boolean,
+    enableLongClick: Boolean,
     loadAppIcon: suspend (AppInfo) -> LoadedAppIcon?,
     onAppClick: (AppInfo, Rect?) -> Unit,
     onOpenFolder: () -> Unit,
@@ -337,6 +414,7 @@ private fun MatrixSlots(
                             app = app,
                             size = iconSize,
                             directLaunch = directLaunch,
+                            enableLongClick = enableLongClick,
                             loadAppIcon = loadAppIcon,
                             onAppClick = onAppClick,
                             onOpenFolder = onOpenFolder,
@@ -353,7 +431,10 @@ private fun MatrixSlots(
 @Composable
 private fun FeaturedOnePlusFourSlots(
     apps: List<AppInfo>,
+    heroIconSize: Dp,
+    satelliteIconSize: Dp,
     directLaunch: Boolean,
+    enableLongClick: Boolean,
     loadAppIcon: suspend (AppInfo) -> LoadedAppIcon?,
     onAppClick: (AppInfo, Rect?) -> Unit,
     onOpenFolder: () -> Unit,
@@ -378,8 +459,9 @@ private fun FeaturedOnePlusFourSlots(
             if (hero != null) {
                 FolderDirectAppIcon(
                     app = hero,
-                    size = 52.dp,
+                    size = heroIconSize,
                     directLaunch = directLaunch,
+                    enableLongClick = enableLongClick,
                     loadAppIcon = loadAppIcon,
                     onAppClick = onAppClick,
                     onOpenFolder = onOpenFolder,
@@ -400,19 +482,20 @@ private fun FeaturedOnePlusFourSlots(
                         when {
                             hasOverflow && idx == 3 -> OverflowPillSlot(
                                 count = overflowCount,
-                                size = 26.dp,
+                                size = satelliteIconSize,
                                 onClick = onOpenFolder,
                             )
                             app != null -> FolderDirectAppIcon(
                                 app = app,
-                                size = 26.dp,
+                                size = satelliteIconSize,
                                 directLaunch = directLaunch,
+                                enableLongClick = enableLongClick,
                                 loadAppIcon = loadAppIcon,
                                 onAppClick = onAppClick,
                                 onOpenFolder = onOpenFolder,
                                 onLongClick = onLongClick,
                             )
-                            else -> Spacer(modifier = Modifier.size(26.dp))
+                            else -> Spacer(modifier = Modifier.size(satelliteIconSize))
                         }
                     }
                 }
@@ -423,8 +506,12 @@ private fun FeaturedOnePlusFourSlots(
 
 @Composable
 private fun HorizontalPillSlots(
+    folderId: String,
+    folderName: String,
     apps: List<AppInfo>,
+    iconSize: Dp,
     directLaunch: Boolean,
+    enableLongClick: Boolean,
     loadAppIcon: suspend (AppInfo) -> LoadedAppIcon?,
     onAppClick: (AppInfo, Rect?) -> Unit,
     onOpenFolder: () -> Unit,
@@ -433,7 +520,6 @@ private fun HorizontalPillSlots(
     val maxSlots = 4
     val hasOverflow = apps.size > maxSlots
     val visibleCount = if (hasOverflow) maxSlots - 1 else maxSlots
-    val overflowCount = (apps.size - visibleCount).coerceAtLeast(0)
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -445,8 +531,9 @@ private fun HorizontalPillSlots(
             if (app != null) {
                 FolderDirectAppIcon(
                     app = app,
-                    size = 32.dp,
+                    size = iconSize,
                     directLaunch = directLaunch,
+                    enableLongClick = enableLongClick,
                     loadAppIcon = loadAppIcon,
                     onAppClick = onAppClick,
                     onOpenFolder = onOpenFolder,
@@ -455,7 +542,26 @@ private fun HorizontalPillSlots(
             }
         }
         if (hasOverflow) {
-            OverflowPillSlot(count = overflowCount, size = 32.dp, onClick = onOpenFolder)
+            val overflowCount = (apps.size - visibleCount).coerceAtLeast(0)
+            OverflowPillSlot(count = overflowCount, size = iconSize, onClick = onOpenFolder)
+        } else if (directLaunch) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.12f))
+                    .testTag("expand_folder_$folderId")
+                    .semantics { contentDescription = "Expand $folderName" }
+                    .clickable(onClick = onOpenFolder),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.OpenInFull,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.82f),
+                    modifier = Modifier.size(12.dp),
+                )
+            }
         }
     }
 }
@@ -466,6 +572,7 @@ private fun FolderDirectAppIcon(
     app: AppInfo,
     size: Dp,
     directLaunch: Boolean,
+    enableLongClick: Boolean,
     loadAppIcon: suspend (AppInfo) -> LoadedAppIcon?,
     onAppClick: (AppInfo, Rect?) -> Unit,
     onOpenFolder: () -> Unit,
@@ -473,6 +580,13 @@ private fun FolderDirectAppIcon(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val latestCoords = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+    val clickAction = {
+        if (directLaunch) {
+            onAppClick(app, latestCoords[0]?.takeIf { it.isAttached }?.toAndroidRect())
+        } else {
+            onOpenFolder()
+        }
+    }
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -480,17 +594,21 @@ private fun FolderDirectAppIcon(
             .semantics { contentDescription = app.displayLabel }
             .onGloballyPositioned { latestCoords[0] = it }
             .springPressScale(interactionSource = interactionSource, pressedScale = 0.90f)
-            .combinedClickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = {
-                    if (directLaunch) {
-                        onAppClick(app, latestCoords[0]?.takeIf { it.isAttached }?.toAndroidRect())
-                    } else {
-                        onOpenFolder()
-                    }
+            .then(
+                if (enableLongClick) {
+                    Modifier.combinedClickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClick = clickAction,
+                        onLongClick = onLongClick,
+                    )
+                } else {
+                    Modifier.clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClick = clickAction,
+                    )
                 },
-                onLongClick = onLongClick,
             ),
     ) {
         AppIconView(
@@ -508,16 +626,19 @@ private fun OverflowPillSlot(
     size: Dp,
     onClick: () -> Unit,
 ) {
+    val label = if (count > 99) "+99" else "+$count"
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(size)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f))
+            .testTag("folder_overflow_pill")
+            .semantics { contentDescription = "Show $count more apps" }
             .clickable(onClick = onClick),
     ) {
         Text(
-            text = if (count > 99) "+99" else "+$count",
+            text = label,
             style = MaterialTheme.typography.labelSmall.copy(
                 fontSize = if (size >= 34.dp) 11.sp else 9.sp,
                 fontWeight = FontWeight.Bold,

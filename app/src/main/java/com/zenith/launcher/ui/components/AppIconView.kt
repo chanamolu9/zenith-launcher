@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -87,12 +88,19 @@ fun AppIconView(
     val applyGlassPlate = glassStyle != GlassIconStyle.STANDARD &&
         (shapeOverride.cornerPercent != null || contour != IconContour.FREEFORM)
     val primaryTint = LocalDynamicSkyAccent.current ?: MaterialTheme.colorScheme.primary
+    val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.45f
     val tiltState = LocalGlassTiltState.current
 
     val containerModifier = modifier
         .size(size)
         .then(
-            if (applyGlassPlate) {
+            if (applyGlassPlate && glassStyle == GlassIconStyle.CLEAR_GLASS) {
+                Modifier.clearGlassIconPlate(
+                    shape = dynamicShape,
+                    tiltState = tiltState,
+                    isDark = isDarkTheme,
+                )
+            } else if (applyGlassPlate) {
                 val isFrosted = glassStyle == GlassIconStyle.FROSTED_GLASS
                 Modifier
                     .clip(dynamicShape)
@@ -209,16 +217,26 @@ fun AppIconView(
         if (bitmap != null) {
             val iconAlpha = when {
                 glassStyle == GlassIconStyle.STANDARD -> 1f
+                glassStyle == GlassIconStyle.CLEAR_GLASS -> {
+                    if (isDarkTheme) ClearGlassIconOptics.DarkIconAlpha else ClearGlassIconOptics.LightIconAlpha
+                }
                 contour == IconContour.FREEFORM -> 0.94f
                 glassStyle == GlassIconStyle.CRYSTAL_LENS -> 0.88f
                 else -> 0.74f
+            }
+            val iconColorFilter = when (glassStyle) {
+                GlassIconStyle.CLEAR_GLASS -> {
+                    if (isDarkTheme) ClearGlassIconOptics.darkGlyphFilter else ClearGlassIconOptics.lightGlyphFilter
+                }
+                GlassIconStyle.FROSTED_GLASS -> CachedFrostedColorFilter
+                else -> null
             }
             Image(
                 bitmap = bitmap,
                 contentDescription = null,
                 contentScale = if (contour == IconContour.FREEFORM) ContentScale.Fit else ContentScale.Crop,
                 alpha = iconAlpha,
-                colorFilter = if (glassStyle == GlassIconStyle.FROSTED_GLASS) CachedFrostedColorFilter else null,
+                colorFilter = iconColorFilter,
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
@@ -226,7 +244,7 @@ fun AppIconView(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(CircleShape)
+                    .clip(dynamicShape)
                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)),
             ) {
                 Text(

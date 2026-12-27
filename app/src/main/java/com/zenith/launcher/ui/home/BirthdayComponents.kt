@@ -396,6 +396,7 @@ fun OwnerBirthdayCelebrationOverlay(
                     scaleX = cardScale
                     scaleY = cardScale
                 }
+                .clip(cardShape)
                 .drawWithCache {
                     val outline = cardShape.createOutline(size, layoutDirection, this)
                     val rimStroke = Stroke(width = 1.8.dp.toPx())

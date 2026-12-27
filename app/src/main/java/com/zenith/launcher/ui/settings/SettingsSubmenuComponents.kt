@@ -275,6 +275,30 @@ internal fun SettingsPillChip(
 }
 
 @Composable
+internal fun GlassIconStyleChipRow(
+    selectedStyle: GlassIconStyle,
+    onStyleSelected: (GlassIconStyle) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shortLens = mapOf(
+        GlassIconStyle.CRYSTAL_LENS to "Crystal Lens",
+        GlassIconStyle.CLEAR_GLASS to "Clear",
+        GlassIconStyle.FROSTED_GLASS to "Frosted",
+        GlassIconStyle.STANDARD to "Standard",
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = modifier.fillMaxWidth()) {
+        GlassIconStyle.entries.forEach { style ->
+            SettingsPillChip(
+                label = shortLens[style] ?: style.label,
+                selected = selectedStyle == style,
+                onClick = { onStyleSelected(style) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
 internal fun SettingsInlineSwitchRow(
     title: String,
     subtitle: String,
@@ -634,21 +658,10 @@ internal fun LookGlassWeatherSubmenu(
                 )
             }
         }
-        val shortLens = mapOf(
-            GlassIconStyle.CRYSTAL_LENS to "Crystal Lens",
-            GlassIconStyle.FROSTED_GLASS to "Frosted",
-            GlassIconStyle.STANDARD to "Standard",
+        GlassIconStyleChipRow(
+            selectedStyle = settings.glassIconStyle,
+            onStyleSelected = viewModel::setGlassIconStyle,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-            GlassIconStyle.entries.forEach { style ->
-                SettingsPillChip(
-                    label = shortLens[style] ?: style.label,
-                    selected = settings.glassIconStyle == style,
-                    onClick = { viewModel.setGlassIconStyle(style) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
     }
 
     // GLASS & OPTICS SWITCHES + LIVE LIQUID GLASS STUDIO

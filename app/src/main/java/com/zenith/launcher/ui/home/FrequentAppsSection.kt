@@ -49,7 +49,6 @@ import com.zenith.launcher.model.GlassIconStyle
 import com.zenith.launcher.ui.components.AppIconView
 import com.zenith.launcher.ui.components.LiquidGlassProminence
 import com.zenith.launcher.ui.components.LiquidGlassSurface
-import com.zenith.launcher.ui.components.reactiveGlassTouch
 import com.zenith.launcher.ui.components.springPressScale
 import com.zenith.launcher.ui.components.toAndroidRect
 import com.zenith.launcher.util.LoadedAppIcon
@@ -250,7 +249,7 @@ fun FrequentAppsGlassSection(
     if (apps.isEmpty()) return
     val haptics = LocalHapticFeedback.current
     val displayed = remember(apps) { apps.take(5) }
-    val compact = displayed.size >= 5
+    val compact = displayed.size >= 4
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.45f
 
     LiquidGlassSurface(
@@ -262,7 +261,7 @@ fun FrequentAppsGlassSection(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = 8.dp, vertical = 8.dp),
         ) {
             Text(
                 text = "FREQUENTLY USED",
@@ -287,7 +286,7 @@ fun FrequentAppsGlassSection(
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 displayed.forEach { app ->
@@ -304,11 +303,7 @@ fun FrequentAppsGlassSection(
                             .weight(1f)
                             .onGloballyPositioned { coords -> latestCoords[0] = coords }
                             .clip(RoundedCornerShape(14.dp))
-                            .reactiveGlassTouch(
-                                pressedScale = 0.91f,
-                                glowColor = MaterialTheme.colorScheme.primary,
-                                glowAlpha = 0.20f,
-                            )
+                            .springPressScale(interactionSource = interactionSource, pressedScale = 0.91f)
                             .combinedClickable(
                                 interactionSource = interactionSource,
                                 indication = null,
@@ -320,7 +315,7 @@ fun FrequentAppsGlassSection(
                                     onAppLongClick(app)
                                 },
                             )
-                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                            .padding(horizontal = 2.dp, vertical = 4.dp),
                     ) {
                         if (showIcons) {
                             Box {
@@ -328,7 +323,7 @@ fun FrequentAppsGlassSection(
                                     app = app,
                                     loadIcon = loadAppIcon,
                                     size = labelFontSize.frequentIconSizeDp(compact).dp,
-                                    glassStyle = glassIconStyle,
+                                    glassStyle = GlassIconStyle.STANDARD, // Avoid glass-on-glass inside glass dock
                                 )
                                 if (unread > 0) {
                                     UnreadGlassDot(

@@ -2,6 +2,17 @@
 
 All notable changes to **Zenith Launcher** are documented in this file.
 
+## [3.0.18] - 2026-12-26
+### Added
+- **Apple-Style Clear Glass App Icons (`GlassIconStyle.CLEAR_GLASS`)**: Added an allocation-free, adaptive **Clear Glass** icon style alongside `Crystal Glass`, `Frosted`, and `Standard` (with `Crystal Glass` kept as default). Features luminance-preserving monochrome glyph filters (pearlescent silver-white in Dark mode, smoked graphite/slate in Light mode), translucent glass backing, Fresnel inner rim, subtle chromatic edge dispersion, tilt-reactive specular shimmer, and strict `.clip(shape)` ordering before `.drawWithCache` (`ClearGlassIconOptics.kt`, `GlassIconStyleChipRow`, `ClearGlassIconTest`).
+
+### Fixed
+- **Quick-Open Expanded Folder Proportions & Inner Icons**: Capped sparse-page row height in `DraggableAppGrid.kt` by square cell geometry (`cellHeight`: `249dp → 117dp`, rendered `LARGE_2X2` folder: `244×491dp` aspect `2.01 → 237×226dp` aspect `0.95`, `Media`/`Gemini` pitch: `265dp → 132dp`), added a `0.95..1.18` aspect safety clamp, and scaled inner icons proportionally to card size (`LARGE_2X2`: `38dp / 4.8% → 53dp / 21.3%` coverage) with 0/900 two-row sparse matrix failures (`HomeGridLayoutMathTest`, `HomeFolderScreenshotAuditTest`).
+- **Expanded Folder Expand Affordance & Drag Passthrough**: Removed the overlapping `48dp` bottom-right expand overlay in `ExpandedFolderTile.kt`, added non-overlapping expand controls across labeled, hidden-label, and `HORIZONTAL_PILL` cards, added `OverflowPillSlot` semantics, and threaded `enableLongClick` down into `FolderDirectAppIcon` so grid drags work from any slot.
+- **Compact Folder White Glow & Birthday Rim Clipping**: Added `.clip(shape)` / `.clip(cardShape)` before external `.drawWithCache` blocks in `FolderComponents.kt` and `BirthdayComponents.kt`, eliminating the unclipped specular circle halo above compact folders (previously `19.8–24.3dp` overflow).
+- **Folder Setup Wizard UX & Dead Code Cleanup**: Kept app rows stationary when toggling selection (plus selected-count pill and 1-based order badges), keyed all wizard states and `MainActivity` call sites to prevent stale leaks, set `scrollableBody = false` on `LiquidGlassDialog`, added step-aware `BackHandler`, and removed unused legacy `FolderEditorDialog`.
+- **Single-Layer Glass, List Alignment & Dock Spacing**: Flattened nested glass icons in `FrequentAppsGlassSection` and `RecentAppsSwitcherStrip`, replaced `reactiveGlassTouch` on the Frequent dock with `springPressScale`, widened 4-app dock label lanes (`77.7dp → 83.8dp`), aligned Home list folders with app rows (center alignment, hidden icons, `34dp` empty-folder slot, tighter `13dp` mini-grid), normalized `18dp`/`24dp` radii, and matched async icon placeholder shape to the active icon shape.
+
 ## [3.0.17] - 2026-12-26
 ### Fixed
 - **App Drawer Search Typing & IME Stability**: Replaced the async `projectedFlow` round-trip in `DrawerSearchBar` with synchronous local `TextFieldValue` state and versioned external query resets (`searchQueryExternalRevision`) so rapid typing, mid-string cursor edits, backspace, and IME composition never drop or jump characters.

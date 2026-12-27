@@ -1,5 +1,6 @@
 package com.zenith.launcher.ui.home
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -106,12 +107,15 @@ fun FolderSetupWizard(
     onDismiss: () -> Unit,
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.45f
-    var step by remember { mutableIntStateOf(0) }
-    var folderName by remember { mutableStateOf(initialName) }
-    var search by remember { mutableStateOf("") }
-    var selectedOrder by remember { mutableStateOf(initialSelectedKeys.distinct()) }
-    var onHomePage by remember { mutableStateOf(initialOnHomePage) }
-    var appearance by remember { mutableStateOf(initialAppearance) }
+    val sessionKey = listOf(isEditing, initialName, initialSelectedKeys, initialAppearance, initialOnHomePage)
+    var step by remember(sessionKey) { mutableIntStateOf(0) }
+    var folderName by remember(sessionKey) { mutableStateOf(initialName) }
+    var search by remember(sessionKey) { mutableStateOf("") }
+    var selectedOrder by remember(sessionKey) { mutableStateOf(initialSelectedKeys.distinct()) }
+    var onHomePage by remember(sessionKey) { mutableStateOf(initialOnHomePage) }
+    var appearance by remember(sessionKey) { mutableStateOf(initialAppearance) }
+
+    BackHandler(enabled = step > 0) { step -= 1 }
 
     val appsByKey = remember(allVisibleApps) { allVisibleApps.associateBy { it.componentKey } }
     val selectedApps = remember(selectedOrder, appsByKey) {
@@ -149,6 +153,7 @@ fun FolderSetupWizard(
         subtitle = "Step ${step + 1} of 3 · $stepTitle — $stepSubtitle",
         icon = Icons.Rounded.Folder,
         liquidGlassEnabled = liquidGlassEnabled,
+        scrollableBody = false,
         onDismissRequest = onDismiss,
         actions = {
             if (step > 0) {
@@ -252,6 +257,7 @@ fun FolderSetupWizard(
                         search = search,
                         onSearchChange = { search = it },
                         allVisibleApps = allVisibleApps,
+                        initialSelectedKeys = initialSelectedKeys,
                         selectedOrder = selectedOrder,
                         appsByKey = appsByKey,
                         loadAppIcon = loadAppIcon,
@@ -336,6 +342,7 @@ private fun WizardAppsStep(
     search: String,
     onSearchChange: (String) -> Unit,
     allVisibleApps: List<AppInfo>,
+    initialSelectedKeys: List<String>,
     selectedOrder: List<String>,
     appsByKey: Map<String, AppInfo>,
     loadAppIcon: suspend (AppInfo) -> LoadedAppIcon?,
@@ -344,14 +351,24 @@ private fun WizardAppsStep(
 ) {
     val presets = listOf("Work", "Banking", "Social", "Fitness", "Media", "Shopping")
     val selectedSet = remember(selectedOrder) { selectedOrder.toSet() }
-    val filteredApps = remember(allVisibleApps, search, selectedOrder) {
-        val q = search.trim().lowercase()
-        val orderedSelected = selectedOrder.mapNotNull { appsByKey[it] }
-        val unselected = allVisibleApps
-            .filterNot { it.componentKey in selectedSet }
+    // Snapshot initial selected-first ordering so toggling rows never jumps them under the user's thumb.
+    val stableOrderedApps = remember(allVisibleApps, initialSelectedKeys, appsByKey) {
+        val initialDistinct = initialSelectedKeys.distinct()
+        val initialSet = initialDistinct.toSet()
+        val orderedInitial = initialDistinct.mapNotNull { appsByKey[it] }
+        val rest = allVisibleApps
+            .filterNot { it.componentKey in initialSet }
             .sortedBy { it.displayLabel.lowercase() }
-        (orderedSelected + unselected).filter {
-            q.isEmpty() || it.displayLabel.lowercase().contains(q) || it.packageName.lowercase().contains(q)
+        orderedInitial + rest
+    }
+    val filteredApps = remember(stableOrderedApps, search) {
+        val q = search.trim().lowercase()
+        if (q.isEmpty()) {
+            stableOrderedApps
+        } else {
+            stableOrderedApps.filter {
+                it.displayLabel.lowercase().contains(q) || it.packageName.lowercase().contains(q)
+            }
         }
     }
 
@@ -381,12 +398,35 @@ private fun WizardAppsStep(
                 )
             }
         }
-        LiquidGlassTextField(
-            value = search,
-            onValueChange = onSearchChange,
-            placeholder = "Search apps (${selectedOrder.size} selected)…",
-            modifier = Modifier.testTag("folder_wizard_search_field"),
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            LiquidGlassTextField(
+                value = search,
+                onValueChange = onSearchChange,
+                placeholder = "Search apps…",
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("folder_wizard_search_field"),
+            )
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .clip(ZenithShapes.Pill)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    text = "${selectedOrder.size} selected",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                )
+            }
+        }
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
@@ -429,6 +469,23 @@ private fun WizardAppsStep(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
+                    if (isSelected && orderIndex >= 0) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .padding(end = if (selectedOrder.size > 1) 4.dp else 0.dp)
+                                .size(20.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
+                        ) {
+                            Text(
+                                text = "${orderIndex + 1}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
                     if (isSelected && selectedOrder.size > 1) {
                         IconButton(
                             onClick = { onMoveSelected(app.componentKey, -1) },

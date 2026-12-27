@@ -461,14 +461,14 @@ fun AppDrawerScreen(
                             if (showAssistantTile) {
                                 item(key = "polish_assistant_tile") {
                                     LiquidGlassSurface(
-                                        shape = RoundedCornerShape(16.dp),
+                                        shape = RoundedCornerShape(18.dp),
                                         prominence = LiquidGlassProminence.SUBTLE,
                                         enabled = uiState.settings.liquidGlassEnabled,
                                         modifier = Modifier
                                             .animateItem()
                                             .fillMaxWidth()
                                             .padding(bottom = 8.dp)
-                                            .clip(RoundedCornerShape(16.dp))
+                                            .clip(RoundedCornerShape(18.dp))
                                             .reactiveGlassTouch(pressedScale = 0.97f, glowColor = MaterialTheme.colorScheme.primary)
                                             .clickable {
                                                 keyboardController?.hide()
@@ -541,7 +541,7 @@ fun AppDrawerScreen(
                             if (showFocusBanner) {
                                 item(key = "focus_banner") {
                                     LiquidGlassSurface(
-                                        shape = RoundedCornerShape(16.dp),
+                                        shape = RoundedCornerShape(18.dp),
                                         prominence = LiquidGlassProminence.SUBTLE,
                                         tint = MaterialTheme.colorScheme.primary,
                                         enabled = uiState.settings.liquidGlassEnabled,
@@ -549,7 +549,7 @@ fun AppDrawerScreen(
                                             .animateItem()
                                             .fillMaxWidth()
                                             .padding(bottom = 10.dp)
-                                            .clip(RoundedCornerShape(16.dp))
+                                            .clip(RoundedCornerShape(18.dp))
                                             .reactiveGlassTouch(pressedScale = 0.97f, glowColor = MaterialTheme.colorScheme.primary)
                                             .clickable(onClick = onClearFocusMode),
                                     ) {
@@ -869,7 +869,7 @@ private fun SpotlightContactRow(
     onWhatsApp: () -> Unit,
 ) {
     LiquidGlassSurface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         prominence = LiquidGlassProminence.SUBTLE,
         enabled = liquidGlassEnabled,
         modifier = Modifier
@@ -948,7 +948,7 @@ private fun SpotlightNoteRow(
     onClick: () -> Unit,
 ) {
     LiquidGlassSurface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         prominence = LiquidGlassProminence.SUBTLE,
         enabled = liquidGlassEnabled,
         modifier = Modifier
@@ -988,7 +988,7 @@ private fun SpotlightSettingRow(
     onClick: () -> Unit,
 ) {
     LiquidGlassSurface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         prominence = LiquidGlassProminence.SUBTLE,
         enabled = liquidGlassEnabled,
         modifier = Modifier
@@ -1107,7 +1107,7 @@ private fun RecentAppsSwitcherStrip(
                 }
 
                 LiquidGlassSurface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     prominence = LiquidGlassProminence.SUBTLE,
                     enabled = liquidGlassEnabled,
                     interactive = true,
@@ -1129,7 +1129,7 @@ private fun RecentAppsSwitcherStrip(
                             app = app,
                             loadIcon = loadAppIcon,
                             size = 22.dp,
-                            glassStyle = glassIconStyle,
+                            glassStyle = GlassIconStyle.STANDARD, // Avoid glass-on-glass inside recent chip
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(

@@ -4,9 +4,11 @@ A minimalist, focus-first Android home screen launcher built with **Kotlin**, **
 
 ---
 
-## Highlights (v3.0.17)
+## Highlights (v3.0.18)
 
-### Keyboard/Search Stability, OnePlus Folders, Indian-English Grammar & Notification Gating
+### Squared Quick-Open Folders, Clear Glass Icons, Clipped Reflections & Ease-of-Use Polish
+- **Apple-Style Clear Glass App Icons (v3.0.18)**: New optional **Clear Glass** icon style (`GlassIconStyle.CLEAR_GLASS` in **Settings → Look, Glass & Weather**) with adaptive Dark/Light monochrome translucent glyphs, Fresnel inner rim, subtle chromatic edge dispersion, tilt-reactive specular shimmer, and zero per-frame allocations (`ClearGlassIconOptics.kt`).
+- **Quick-Open Folder Geometry, Clipped Glow & Wizard UX (v3.0.18)**: Sparse-page square-capped row heights eliminate stretched `2×2` quick-open folders (`491dp → 226dp`, aspect `2.01 → 0.95`), inner icons scale proportionally (`38dp → 53dp`), expand controls never overlap app slots, drags work from inner icons, unclipped white reflection halos above compact folders and birthday cards are fixed, 4-app dock label lanes are wider (`77.7dp → 83.8dp`), wizard rows stay stationary with step-aware Back navigation, and Frequent/Recent strips use flat single-layer icons.
 - **Synchronous Search Typing & IME-Safe Focus Routing (v3.0.17)**: `DrawerSearchBar` now holds synchronous local `TextFieldValue` state decoupled from background `Dispatchers.Default` projection (`LauncherStateProjector.withSearchResults`), with 450 ms IME-aware auto-launch debouncing (`shouldScheduleSearchAutoLaunch`), synchronous Go/Search submission, expanded pill tap targets, targeted `shouldClearKeyboardFocus(...)` guards in `MainActivity`, and stable `remember` keys in Settings inputs.
 - **OnePlus-Style Customizable Folders & 3-Step Setup Wizard (v3.0.16)**: Five folder layouts (`COMPACT_2X2`, `LARGE_2X2`, `LARGE_3X3`, `FEATURED_1_PLUS_4`, `HORIZONTAL_PILL`) with downgrade-safe sidecar persistence, Backup v3 support, density-first grid placement, unclipped tile-anchored `99+` badges, flat Home list rows with 2×2 previews, and direct-launch tiles.
 - **Indian-English Grammar Engine & Notification Gating (v3.0.16)**: 5-stage ordered `MessageAssistantEngine` normalizing Indian-English & birthday wishes (e.g., `"many many happy wishes"` → `"Happy birthday!"`), plus closed notification-shade bypasses for both daily caps and Quick Breather via 15 s approval tokens.
@@ -15,7 +17,7 @@ A minimalist, focus-first Android home screen launcher built with **Kotlin**, **
 - **Shared-Transition Now Playing & IME Dot Rail**: `NowPlayingSharedOverlayPill` expands in a sibling `SharedTransitionLayout` over a fixed `60.dp` Home slot so the pager never remeasures (with bounded `tanh` press lean), `WaveAlphabetScroller` collapses to `4.5.dp` dots while the keyboard is open, and the drawer unread pill uses an M3 `16.dp` `primaryContainer` count badge (`999+` cap) + `View ›`.
 - **Unified `ZenithTokens` Theme & Native System Routing**: Shared surface scrims, specular frost sheen, normalized row heights/touch targets (`64.dp` Hub / `56.dp` switch & drawer / `52.dp` Notes / `54.dp` Now Playing), and native Android shade/Recents routing (legacy `ControlCenterOverlay` / `AppSwitcherOverlay` removed).
 - **Birthdays, Hydration & Reply Assistant**: Upcoming birthdays with quick-snooze notifications (`10–60 min`) and rotating yearly drafts, adaptive Hydration first-check-in & safe skip recalculation, and in-app Reply & Grammar Assistant overlay via `TYPE_ACCESSIBILITY_OVERLAY`.
-- **Headless Test, Animation & Screenshot Suite**: One-command [`scripts/verify-zenith.sh`](scripts/verify-zenith.sh) and [`scripts/devin-audit.sh`](scripts/devin-audit.sh) running **30 JVM & Robolectric suites (158 tests, 0 failures, 0 lint errors)** — including interactive Compose typing, navigation, folder wizard, and assistant click-through suites — static UI/animation audit, 16 PNG renders, and APK build — see [`docs/TEST_ENVIRONMENT.md`](docs/TEST_ENVIRONMENT.md) and [`docs/DEVIN_TEST_GUIDE.md`](docs/DEVIN_TEST_GUIDE.md).
+- **Headless Test, Animation & Screenshot Suite**: One-command [`scripts/verify-zenith.sh`](scripts/verify-zenith.sh) and [`scripts/devin-audit.sh`](scripts/devin-audit.sh) running **33 JVM & Robolectric suites (173 tests, 0 failures, 0 lint errors)** — including interactive Compose typing, navigation, folder wizard, and assistant click-through suites — static UI/animation audit, 16 PNG renders, and APK build — see [`docs/TEST_ENVIRONMENT.md`](docs/TEST_ENVIRONMENT.md) and [`docs/DEVIN_TEST_GUIDE.md`](docs/DEVIN_TEST_GUIDE.md).
 
 ### Reactive UX, StandBy Charging & Smooth Gestures (v2.8.0+)
 - **Reactive Liquid Glass Touch & Spring Animations**: Responsive press/glow touch feedback, spring dialog transitions, and 1-tap `AppActionsBottomSheet` quick actions.
@@ -98,7 +100,7 @@ zenith-launcher/
 │       │       │   ├── settings/                 # SettingsScreen
 │       │       │   └── theme/                    # Material 3 + AMOLED + Dynamic Color + ZenithTokens
 │       │       └── util/                         # FuzzyMatcher, SpotlightEngine, IconShapeAnalyzer, Projector, ZenithUxMath
-│       └── test/java/com/zenith/launcher/        # 158 JVM & Robolectric tests across 30 suites
+│       └── test/java/com/zenith/launcher/        # 173 JVM & Robolectric tests across 33 suites
 ├── docs/
 │   ├── ARCHITECTURE.md                           # Detailed architecture & design notes
 │   ├── DEVIN_TEST_GUIDE.md                       # Multi-frame audit & Devin playbook

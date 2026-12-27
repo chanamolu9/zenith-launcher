@@ -1566,39 +1566,43 @@ private fun ZenithLauncherRoot(
             ?: listOfNotNull(uiState.createFolderSeedApp?.componentKey)
         val initialName = session?.suggestedName.orEmpty()
         val initialOnHomePage = session?.onHomePage ?: true
-        com.zenith.launcher.ui.home.FolderSetupWizard(
-            title = if (session?.fromDragMerge == true) "Group Into Folder" else "Create Folder",
-            initialName = initialName,
-            initialSelectedKeys = seedKeys,
-            initialOnHomePage = initialOnHomePage,
-            isEditing = false,
-            liquidGlassEnabled = glassEnabled,
-            allVisibleApps = uiState.visibleApps,
-            loadAppIcon = viewModel::loadAppIcon,
-            onSave = { name, keys, onHome, appearance ->
-                viewModel.createFolder(name, keys, onHome, appearance)
-            },
-            onDismiss = viewModel::dismissCreateFolderDialog,
-        )
+        androidx.compose.runtime.key(session ?: seedKeys) {
+            com.zenith.launcher.ui.home.FolderSetupWizard(
+                title = if (session?.fromDragMerge == true) "Group Into Folder" else "Create Folder",
+                initialName = initialName,
+                initialSelectedKeys = seedKeys,
+                initialOnHomePage = initialOnHomePage,
+                isEditing = false,
+                liquidGlassEnabled = glassEnabled,
+                allVisibleApps = uiState.visibleApps,
+                loadAppIcon = viewModel::loadAppIcon,
+                onSave = { name, keys, onHome, appearance ->
+                    viewModel.createFolder(name, keys, onHome, appearance)
+                },
+                onDismiss = viewModel::dismissCreateFolderDialog,
+            )
+        }
     }
 
     // Edit existing folder wizard (atomic name + apps + order + placement + OnePlus style update)
     uiState.editingFolder?.let { folder ->
-        com.zenith.launcher.ui.home.FolderSetupWizard(
-            title = "Customize \"${folder.name}\"",
-            initialName = folder.name,
-            initialSelectedKeys = folder.apps.map { it.componentKey },
-            initialOnHomePage = folder.onHomePage,
-            initialAppearance = folder.appearance,
-            isEditing = true,
-            liquidGlassEnabled = glassEnabled,
-            allVisibleApps = uiState.visibleApps,
-            loadAppIcon = viewModel::loadAppIcon,
-            onSave = { name, keys, onHome, appearance ->
-                viewModel.updateFolder(folder.id, name, keys, onHome, appearance)
-            },
-            onDismiss = viewModel::dismissEditFolderApps,
-        )
+        androidx.compose.runtime.key(folder.id) {
+            com.zenith.launcher.ui.home.FolderSetupWizard(
+                title = "Customize \"${folder.name}\"",
+                initialName = folder.name,
+                initialSelectedKeys = folder.apps.map { it.componentKey },
+                initialOnHomePage = folder.onHomePage,
+                initialAppearance = folder.appearance,
+                isEditing = true,
+                liquidGlassEnabled = glassEnabled,
+                allVisibleApps = uiState.visibleApps,
+                loadAppIcon = viewModel::loadAppIcon,
+                onSave = { name, keys, onHome, appearance ->
+                    viewModel.updateFolder(folder.id, name, keys, onHome, appearance)
+                },
+                onDismiss = viewModel::dismissEditFolderApps,
+            )
+        }
     }
 
     // Rename dialog

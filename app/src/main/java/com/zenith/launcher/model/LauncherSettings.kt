@@ -28,6 +28,7 @@ enum class HomeLayoutMode(val label: String) {
 
 enum class GlassIconStyle(val label: String) {
     CRYSTAL_LENS("Crystal Glass"),
+    CLEAR_GLASS("Clear Glass"),
     FROSTED_GLASS("Frosted Glass"),
     STANDARD("Standard"),
 }

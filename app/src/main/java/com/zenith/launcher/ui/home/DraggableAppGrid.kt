@@ -237,7 +237,12 @@ fun DraggableHomeGrid(
             val hGapDp = 8.dp
             val vGapDp = metrics.verticalGapDp.dp
             val cellWidthDp = ((maxWidth - hGapDp * (safeCols - 1)) / safeCols).coerceAtLeast(48.dp)
-            val cellHeightDp = (((maxHeight - 6.dp) - vGapDp * (visibleRowCount - 1)) / visibleRowCount).coerceAtLeast(56.dp)
+            val viewportCellHeightDp =
+                ((maxHeight - 6.dp) - vGapDp * (visibleRowCount - 1)) / visibleRowCount
+            val squareCellHeightCapDp = cellWidthDp + (hGapDp - vGapDp) / 2
+            val cellHeightDp = viewportCellHeightDp
+                .coerceAtMost(squareCellHeightCapDp)
+                .coerceAtLeast(56.dp)
             val contentHeightDp = cellHeightDp * totalRows + vGapDp * (totalRows - 1)
             val hGapPx = with(density) { hGapDp.toPx() }
             val vGapPx = with(density) { vGapDp.toPx() }
@@ -749,11 +754,11 @@ fun DraggableHomeGrid(
                     .then(
                         if (isMergeTarget) {
                             Modifier
-                                .clip(RoundedCornerShape(20.dp))
+                                .clip(RoundedCornerShape(24.dp))
                                 .border(
                                     width = 2.dp,
                                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.92f),
-                                    shape = RoundedCornerShape(20.dp),
+                                    shape = RoundedCornerShape(24.dp),
                                 )
                                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
                         } else {

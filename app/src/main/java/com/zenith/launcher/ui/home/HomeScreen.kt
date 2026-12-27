@@ -1027,8 +1027,10 @@ private fun MainHomePage(
                             )
                             is HomeGridItem.Folder -> FolderGlassListItem(
                                 folder = item.folder,
+                                showIcon = settings.showHomeIcons,
                                 liquidGlassEnabled = glassEnabled,
                                 labelFontSize = settings.appLabelFontSize,
+                                alignment = settings.homeAlignment,
                                 unreadCount = item.folder.apps.sumOf { uiState.unreadCounts[it.packageName] ?: 0 },
                                 loadAppIcon = loadAppIcon,
                                 onClick = { onFolderClick(item.folder) },
@@ -1424,8 +1426,10 @@ private fun FavoriteGlassListItem(
 @Composable
 private fun FolderGlassListItem(
     folder: ResolvedFolder,
+    showIcon: Boolean,
     liquidGlassEnabled: Boolean,
     labelFontSize: com.zenith.launcher.model.AppLabelFontSize,
+    alignment: HomeAlignment,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1440,6 +1444,10 @@ private fun FolderGlassListItem(
     }
     Row(
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = when (alignment) {
+            HomeAlignment.START -> Arrangement.Start
+            HomeAlignment.CENTER -> Arrangement.Center
+        },
         modifier = modifier
             .fillMaxWidth()
             .clip(com.zenith.launcher.ui.theme.ZenithShapes.CardCompact)
@@ -1450,47 +1458,63 @@ private fun FolderGlassListItem(
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(
+                horizontal = if (showIcon) 14.dp else 18.dp,
+                vertical = if (showIcon) 11.dp else 14.dp,
+            ),
     ) {
-        if (loadAppIcon != null && folder.apps.isNotEmpty()) {
-            val preview = folder.apps.take(4)
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.10f))
-                    .padding(3.dp),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        preview.getOrNull(0)?.let {
-                            AppIconView(app = it, loadIcon = loadAppIcon, size = 12.dp, glassStyle = GlassIconStyle.STANDARD)
-                        } ?: Spacer(modifier = Modifier.size(12.dp))
-                        preview.getOrNull(1)?.let {
-                            AppIconView(app = it, loadIcon = loadAppIcon, size = 12.dp, glassStyle = GlassIconStyle.STANDARD)
-                        } ?: Spacer(modifier = Modifier.size(12.dp))
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        preview.getOrNull(2)?.let {
-                            AppIconView(app = it, loadIcon = loadAppIcon, size = 12.dp, glassStyle = GlassIconStyle.STANDARD)
-                        } ?: Spacer(modifier = Modifier.size(12.dp))
-                        preview.getOrNull(3)?.let {
-                            AppIconView(app = it, loadIcon = loadAppIcon, size = 12.dp, glassStyle = GlassIconStyle.STANDARD)
-                        } ?: Spacer(modifier = Modifier.size(12.dp))
+        if (showIcon) {
+            if (loadAppIcon != null && folder.apps.isNotEmpty()) {
+                val preview = folder.apps.take(4)
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.10f))
+                        .padding(3.dp),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            preview.getOrNull(0)?.let {
+                                AppIconView(app = it, loadIcon = loadAppIcon, size = 13.dp, glassStyle = GlassIconStyle.STANDARD)
+                            } ?: Spacer(modifier = Modifier.size(13.dp))
+                            preview.getOrNull(1)?.let {
+                                AppIconView(app = it, loadIcon = loadAppIcon, size = 13.dp, glassStyle = GlassIconStyle.STANDARD)
+                            } ?: Spacer(modifier = Modifier.size(13.dp))
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            preview.getOrNull(2)?.let {
+                                AppIconView(app = it, loadIcon = loadAppIcon, size = 13.dp, glassStyle = GlassIconStyle.STANDARD)
+                            } ?: Spacer(modifier = Modifier.size(13.dp))
+                            preview.getOrNull(3)?.let {
+                                AppIconView(app = it, loadIcon = loadAppIcon, size = 13.dp, glassStyle = GlassIconStyle.STANDARD)
+                            } ?: Spacer(modifier = Modifier.size(13.dp))
+                        }
                     }
                 }
+            } else {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f)),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Folder,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
-        } else {
-            Icon(
-                imageVector = Icons.Rounded.Folder,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(28.dp),
-            )
+            Spacer(modifier = Modifier.width(14.dp))
         }
-        Spacer(modifier = Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
+        Column(
+            horizontalAlignment = if (alignment == HomeAlignment.CENTER) Alignment.CenterHorizontally else Alignment.Start,
+            modifier = if (alignment == HomeAlignment.START) Modifier.weight(1f) else Modifier,
+        ) {
             Text(
                 text = folder.name,
                 style = MaterialTheme.typography.titleLarge.copy(
@@ -1514,12 +1538,14 @@ private fun FolderGlassListItem(
                 modifier = Modifier.padding(end = 6.dp),
             )
         }
-        Icon(
-            imageVector = Icons.Rounded.ChevronRight,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.35f),
-            modifier = Modifier.size(18.dp),
-        )
+        if (alignment == HomeAlignment.START) {
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.35f),
+                modifier = Modifier.size(18.dp),
+            )
+        }
     }
 }
 
