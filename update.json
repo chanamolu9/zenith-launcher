@@ -1,12 +1,17 @@
 {
-  "versionCode": 48,
-  "versionName": "3.0.19",
-  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v3.0.19/ZenithLauncher-v3.0.19.apk",
-  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.19",
-  "sha256": "c3b2def1f7d8ec7336fb0da912d5fbd118fad4d1e7d91094a242b4101e472020",
-  "fileSizeBytes": 19034854,
-  "publishedAt": "2026-12-27T02:29:15Z",
+  "versionCode": 49,
+  "versionName": "3.0.20",
+  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v3.0.20/ZenithLauncher-v3.0.20.apk",
+  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.20",
+  "sha256": "da261f20c62a2a383124031d7b790dbc26e7949befe179b1c1dfc8f407960a08",
+  "fileSizeBytes": 19068570,
+  "publishedAt": "2026-12-27T07:21:08Z",
   "changelog": [
-    "Release v3.0.19: eliminate dead space in folders & add adaptive 4-column overlay"
+    "Folder setup search keeps the query and matching apps visible above the keyboard.",
+    "Home long-press menus and drag-to-group work without competing for the same gesture.",
+    "Folders adapt to the Home grid and show a placement outline while dragging.",
+    "Quick Notes swipe to complete and move out of Home, search, and the active list. Restore or delete them in Completed.",
+    "Added spring press feedback to Home, the drawer, Settings, and Quick Notes, and smoothed the alphabet rail.",
+    "The Reply Assistant adds US English styles, reply refinements, and Draft Reply for supported chat notifications. Gemini remains optional."
   ]
 }
