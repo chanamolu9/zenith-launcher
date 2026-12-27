@@ -10,11 +10,14 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -24,6 +27,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -53,11 +58,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -74,6 +83,7 @@ import com.zenith.launcher.ui.components.LiquidGlassDialogButton
 import com.zenith.launcher.ui.components.LiquidGlassTextField
 import com.zenith.launcher.ui.setup.SetupAccent
 import com.zenith.launcher.ui.theme.ZenithShapes
+import com.zenith.launcher.util.HomeGridPlacementEngine
 import com.zenith.launcher.util.LoadedAppIcon
 
 private val FolderTintPalette = listOf<Int?>(
@@ -105,12 +115,17 @@ fun FolderSetupWizard(
     loadAppIcon: suspend (AppInfo) -> LoadedAppIcon?,
     onSave: (name: String, selectedKeys: List<String>, onHomePage: Boolean, appearance: FolderAppearance) -> Unit,
     onDismiss: () -> Unit,
+    gridColumns: Int = 4,
+    homeRows: Int = 6,
+    secondaryRows: Int = 6,
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.45f
     val sessionKey = listOf(isEditing, initialName, initialSelectedKeys, initialAppearance, initialOnHomePage)
     var step by remember(sessionKey) { mutableIntStateOf(0) }
     var folderName by remember(sessionKey) { mutableStateOf(initialName) }
     var search by remember(sessionKey) { mutableStateOf("") }
+    var searchFocused by remember(sessionKey) { mutableStateOf(false) }
+    val compactSearch = step == 0 && searchFocused
     var selectedOrder by remember(sessionKey) { mutableStateOf(initialSelectedKeys.distinct()) }
     var onHomePage by remember(sessionKey) { mutableStateOf(initialOnHomePage) }
     var appearance by remember(sessionKey) { mutableStateOf(initialAppearance) }
@@ -131,6 +146,12 @@ fun FolderSetupWizard(
         )
     }
 
+    fun sizeLabel(style: FolderStyle): String {
+        val rows = if (onHomePage) homeRows else secondaryRows
+        val (spanX, spanY) = HomeGridPlacementEngine.folderSpan(style, selectedApps.size, gridColumns, rows)
+        return "$spanX×$spanY"
+    }
+
     val effectiveName = folderName.trim().ifEmpty {
         if (selectedApps.isNotEmpty()) "Folder" else ""
     }
@@ -148,6 +169,42 @@ fun FolderSetupWizard(
         else -> "Confirm home placement and launch behavior"
     }
 
+    val wizardActions: @Composable RowScope.() -> Unit = {
+        if (step > 0) {
+            LiquidGlassDialogButton(
+                label = "Back",
+                onClick = { step -= 1 },
+            )
+        } else {
+            LiquidGlassDialogButton(
+                label = "Cancel",
+                onClick = onDismiss,
+            )
+        }
+        if (step < 2) {
+            LiquidGlassDialogButton(
+                label = "Next",
+                primary = true,
+                enabled = if (step == 0) canAdvanceFromApps else true,
+                onClick = { step += 1 },
+            )
+        } else {
+            LiquidGlassDialogButton(
+                label = if (isEditing) "Save Folder" else "Create (${selectedOrder.size})",
+                primary = true,
+                enabled = canSave,
+                onClick = {
+                    onSave(
+                        effectiveName,
+                        selectedOrder,
+                        onHomePage,
+                        if (appearance.style.isExpanded) appearance else appearance.copy(directLaunchEnabled = false),
+                    )
+                },
+            )
+        }
+    }
+
     LiquidGlassDialog(
         title = title,
         subtitle = "Step ${step + 1} of 3 · $stepTitle — $stepSubtitle",
@@ -155,143 +212,125 @@ fun FolderSetupWizard(
         liquidGlassEnabled = liquidGlassEnabled,
         scrollableBody = false,
         onDismissRequest = onDismiss,
-        actions = {
-            if (step > 0) {
-                LiquidGlassDialogButton(
-                    label = "Back",
-                    onClick = { step -= 1 },
-                )
-            } else {
-                LiquidGlassDialogButton(
-                    label = "Cancel",
-                    onClick = onDismiss,
-                )
-            }
-            if (step < 2) {
-                LiquidGlassDialogButton(
-                    label = "Next",
-                    primary = true,
-                    enabled = if (step == 0) canAdvanceFromApps else true,
-                    onClick = { step += 1 },
-                )
-            } else {
-                LiquidGlassDialogButton(
-                    label = if (isEditing) "Save Folder" else "Create (${selectedOrder.size})",
-                    primary = true,
-                    enabled = canSave,
-                    onClick = {
-                        onSave(
-                            effectiveName,
-                            selectedOrder,
-                            onHomePage,
-                            if (appearance.style.isExpanded) appearance else appearance.copy(directLaunchEnabled = false),
-                        )
-                    },
-                )
-            }
-        },
+        compact = compactSearch,
+        actions = if (compactSearch) null else wizardActions,
     ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("folder_setup_wizard"),
-        ) {
-            // Setup-walkthrough style step dots bar
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                val accentColors = SetupAccent.CYAN_BLUE.headlineColors(isDark)
-                repeat(3) { idx ->
-                    val active = idx == step
-                    val done = idx < step
-                    Box(
-                        modifier = Modifier
-                            .weight(if (active) 2f else 1f)
-                            .height(5.dp)
-                            .clip(ZenithShapes.Pill)
-                            .then(
-                                if (active || done) {
-                                    Modifier.background(Brush.horizontalGradient(accentColors))
-                                } else {
-                                    Modifier.background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f))
-                                },
-                            )
-                            .clickable(enabled = idx <= step || canAdvanceFromApps) { step = idx },
-                    )
-                }
-            }
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val showPreview = !compactSearch && (step != 0 || maxHeight >= 330.dp)
 
-            // Live folder preview stage (flat tonal container — NO nested glass-on-glass)
-            Box(
-                contentAlignment = Alignment.Center,
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(ZenithShapes.CardCompact)
-                    .background(MaterialTheme.colorScheme.onBackground.copy(alpha = if (isDark) 0.06f else 0.05f))
-                    .border(
-                        1.dp,
-                        MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f),
-                        ZenithShapes.CardCompact,
-                    )
-                    .padding(vertical = 10.dp, horizontal = 12.dp),
+                    .testTag("folder_setup_wizard"),
             ) {
-                FolderPreviewStage(
-                    folder = previewFolder,
-                    liquidGlassEnabled = liquidGlassEnabled,
-                    loadAppIcon = loadAppIcon,
-                )
-            }
+                if (!compactSearch) {
+                    // Setup-walkthrough style step dots bar
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        val accentColors = SetupAccent.CYAN_BLUE.headlineColors(isDark)
+                        repeat(3) { idx ->
+                            val active = idx == step
+                            val done = idx < step
+                            Box(
+                                modifier = Modifier
+                                    .weight(if (active) 2f else 1f)
+                                    .height(5.dp)
+                                    .clip(ZenithShapes.Pill)
+                                    .then(
+                                        if (active || done) {
+                                            Modifier.background(Brush.horizontalGradient(accentColors))
+                                        } else {
+                                            Modifier.background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f))
+                                        },
+                                    )
+                                    .clickable(enabled = idx <= step || canAdvanceFromApps) { step = idx },
+                            )
+                        }
+                    }
+                }
 
-            AnimatedContent(
-                targetState = step,
-                transitionSpec = { fadeIn() togetherWith fadeOut() },
-                label = "folder_wizard_step",
-            ) { currentStep ->
-                when (currentStep) {
-                    0 -> WizardAppsStep(
-                        folderName = folderName,
-                        onFolderNameChange = { folderName = it },
-                        search = search,
-                        onSearchChange = { search = it },
-                        allVisibleApps = allVisibleApps,
-                        initialSelectedKeys = initialSelectedKeys,
-                        selectedOrder = selectedOrder,
-                        appsByKey = appsByKey,
-                        loadAppIcon = loadAppIcon,
-                        onToggleKey = { key ->
-                            selectedOrder = if (key in selectedOrder) {
-                                selectedOrder - key
-                            } else {
-                                selectedOrder + key
-                            }
-                        },
-                        onMoveSelected = { key, delta ->
-                            val idx = selectedOrder.indexOf(key)
-                            if (idx >= 0) {
-                                val target = (idx + delta).coerceIn(0, selectedOrder.lastIndex)
-                                if (target != idx) {
-                                    val copy = selectedOrder.toMutableList()
-                                    val moved = copy.removeAt(idx)
-                                    copy.add(target, moved)
-                                    selectedOrder = copy
+                if (showPreview) {
+                    // Live folder preview stage (flat tonal container — NO nested glass-on-glass)
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(ZenithShapes.CardCompact)
+                            .background(MaterialTheme.colorScheme.onBackground.copy(alpha = if (isDark) 0.06f else 0.05f))
+                            .border(
+                                1.dp,
+                                MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f),
+                                ZenithShapes.CardCompact,
+                            )
+                            .padding(vertical = 10.dp, horizontal = 12.dp),
+                    ) {
+                        FolderPreviewStage(
+                            folder = previewFolder,
+                            liquidGlassEnabled = liquidGlassEnabled,
+                            loadAppIcon = loadAppIcon,
+                        )
+                    }
+                }
+
+                AnimatedContent(
+                    targetState = step,
+                    modifier = Modifier.then(
+                        if (compactSearch) Modifier.weight(1f, fill = false) else Modifier,
+                    ),
+                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    label = "folder_wizard_step",
+                ) { currentStep ->
+                    when (currentStep) {
+                        0 -> WizardAppsStep(
+                            folderName = folderName,
+                            onFolderNameChange = { folderName = it },
+                            search = search,
+                            onSearchChange = { search = it },
+                            compactSearch = compactSearch,
+                            onSearchFocusChanged = { searchFocused = it },
+                            allVisibleApps = allVisibleApps,
+                            initialSelectedKeys = initialSelectedKeys,
+                            selectedOrder = selectedOrder,
+                            appsByKey = appsByKey,
+                            loadAppIcon = loadAppIcon,
+                            onToggleKey = { key ->
+                                selectedOrder = if (key in selectedOrder) {
+                                    selectedOrder - key
+                                } else {
+                                    selectedOrder + key
                                 }
-                            }
-                        },
-                    )
-                    1 -> WizardStyleStep(
-                        appearance = appearance,
-                        onAppearanceChange = { appearance = it },
-                    )
-                    else -> WizardReviewStep(
-                        folderName = effectiveName,
-                        appCount = selectedOrder.size,
-                        onHomePage = onHomePage,
-                        onHomePageChange = { onHomePage = it },
-                        appearance = appearance,
-                    )
+                            },
+                            onMoveSelected = { key, delta ->
+                                val idx = selectedOrder.indexOf(key)
+                                if (idx >= 0) {
+                                    val target = (idx + delta).coerceIn(0, selectedOrder.lastIndex)
+                                    if (target != idx) {
+                                        val copy = selectedOrder.toMutableList()
+                                        val moved = copy.removeAt(idx)
+                                        copy.add(target, moved)
+                                        selectedOrder = copy
+                                    }
+                                }
+                            },
+                        )
+                        1 -> WizardStyleStep(
+                            appearance = appearance,
+                            onAppearanceChange = { appearance = it },
+                            sizeLabel = ::sizeLabel,
+                        )
+                        else -> WizardReviewStep(
+                            folderName = effectiveName,
+                            appCount = selectedOrder.size,
+                            onHomePage = onHomePage,
+                            onHomePageChange = { onHomePage = it },
+                            appearance = appearance,
+                            sizeLabel = sizeLabel(appearance.style),
+                        )
+                    }
                 }
             }
         }
@@ -313,7 +352,6 @@ private fun FolderPreviewStage(
             unreadCount = 2,
             onOpenFolder = {},
             onAppClick = { _, _ -> },
-            onLongClick = {},
             modifier = Modifier
                 .width(if (style == FolderStyle.HORIZONTAL_PILL) 210.dp else 156.dp)
                 .height(if (style == FolderStyle.HORIZONTAL_PILL) 82.dp else 148.dp),
@@ -341,6 +379,8 @@ private fun WizardAppsStep(
     onFolderNameChange: (String) -> Unit,
     search: String,
     onSearchChange: (String) -> Unit,
+    compactSearch: Boolean,
+    onSearchFocusChanged: (Boolean) -> Unit,
     allVisibleApps: List<AppInfo>,
     initialSelectedKeys: List<String>,
     selectedOrder: List<String>,
@@ -372,32 +412,19 @@ private fun WizardAppsStep(
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        LiquidGlassTextField(
-            value = folderName,
-            onValueChange = onFolderNameChange,
-            label = "Folder name",
-            placeholder = "e.g. Work, Social, Essentials",
-            modifier = Modifier.testTag("folder_wizard_name_field"),
-        )
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            presets.forEach { preset ->
-                FilterChip(
-                    selected = folderName.equals(preset, ignoreCase = true),
-                    onClick = { onFolderNameChange(preset) },
-                    label = {
-                        Text(
-                            text = preset,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    },
-                )
-            }
-        }
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+
+    fun finishSearch() {
+        focusManager.clearFocus(force = true)
+        keyboard?.hide()
+        onSearchFocusChanged(false)
+    }
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.then(if (compactSearch) Modifier.fillMaxHeight() else Modifier),
+    ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -407,107 +434,157 @@ private fun WizardAppsStep(
                 value = search,
                 onValueChange = onSearchChange,
                 placeholder = "Search apps…",
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { finishSearch() }),
                 modifier = Modifier
                     .weight(1f)
+                    .onFocusChanged { onSearchFocusChanged(it.isFocused) }
                     .testTag("folder_wizard_search_field"),
             )
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .clip(ZenithShapes.Pill)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-            ) {
-                Text(
-                    text = "${selectedOrder.size} selected",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                )
-            }
-        }
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 120.dp, max = 210.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            items(filteredApps, key = { it.componentKey }) { app ->
-                val isSelected = app.componentKey in selectedSet
-                val orderIndex = if (isSelected) selectedOrder.indexOf(app.componentKey) else -1
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+            if (compactSearch) {
+                IconButton(onClick = { finishSearch() }) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = "Done searching apps",
+                    )
+                }
+            } else {
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(ZenithShapes.CardCompact)
-                        .background(
-                            if (isSelected) {
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                            } else {
-                                MaterialTheme.colorScheme.onBackground.copy(alpha = 0.04f)
-                            },
-                        )
-                        .clickable { onToggleKey(app.componentKey) }
+                        .clip(ZenithShapes.Pill)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                 ) {
-                    Icon(
-                        imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                        contentDescription = null,
-                        tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(19.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    AppIconView(app = app, loadIcon = loadAppIcon, size = 26.dp, glassStyle = GlassIconStyle.STANDARD)
-                    Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = app.displayLabel,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = MaterialTheme.colorScheme.onBackground,
+                        text = "${selectedOrder.size} selected",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
                     )
-                    if (isSelected && orderIndex >= 0) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .padding(end = if (selectedOrder.size > 1) 4.dp else 0.dp)
-                                .size(20.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
-                        ) {
+                }
+            }
+        }
+        if (!compactSearch) {
+            LiquidGlassTextField(
+                value = folderName,
+                onValueChange = onFolderNameChange,
+                label = "Folder name",
+                placeholder = "e.g. Work, Social, Essentials",
+                modifier = Modifier.testTag("folder_wizard_name_field"),
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                presets.forEach { preset ->
+                    FilterChip(
+                        selected = folderName.equals(preset, ignoreCase = true),
+                        onClick = { onFolderNameChange(preset) },
+                        label = {
                             Text(
-                                text = "${orderIndex + 1}",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
+                                text = preset,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium,
                             )
+                        },
+                    )
+                }
+            }
+        }
+        if (filteredApps.isEmpty()) {
+            Text(
+                text = "No matching apps",
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(12.dp),
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (compactSearch) Modifier.weight(1f) else Modifier.heightIn(max = 210.dp),
+                    )
+                    .testTag("folder_wizard_search_results"),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                items(filteredApps, key = { it.componentKey }) { app ->
+                    val isSelected = app.componentKey in selectedSet
+                    val orderIndex = if (isSelected) selectedOrder.indexOf(app.componentKey) else -1
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(ZenithShapes.CardCompact)
+                            .background(
+                                if (isSelected) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                } else {
+                                    MaterialTheme.colorScheme.onBackground.copy(alpha = 0.04f)
+                                },
+                            )
+                            .clickable { onToggleKey(app.componentKey) }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                            contentDescription = null,
+                            tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(19.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        AppIconView(app = app, loadIcon = loadAppIcon, size = 26.dp, glassStyle = GlassIconStyle.STANDARD)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = app.displayLabel,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (isSelected && orderIndex >= 0) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .padding(end = if (selectedOrder.size > 1) 4.dp else 0.dp)
+                                    .size(20.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
+                            ) {
+                                Text(
+                                    text = "${orderIndex + 1}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
                         }
-                    }
-                    if (isSelected && selectedOrder.size > 1) {
-                        IconButton(
-                            onClick = { onMoveSelected(app.componentKey, -1) },
-                            enabled = orderIndex > 0,
-                            modifier = Modifier.size(28.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.ArrowUpward,
-                                contentDescription = "Move ${app.displayLabel} earlier",
-                                modifier = Modifier.size(15.dp),
-                            )
-                        }
-                        IconButton(
-                            onClick = { onMoveSelected(app.componentKey, 1) },
-                            enabled = orderIndex in 0 until selectedOrder.lastIndex,
-                            modifier = Modifier.size(28.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.ArrowDownward,
-                                contentDescription = "Move ${app.displayLabel} later",
-                                modifier = Modifier.size(15.dp),
-                            )
+                        if (isSelected && selectedOrder.size > 1) {
+                            IconButton(
+                                onClick = { onMoveSelected(app.componentKey, -1) },
+                                enabled = orderIndex > 0,
+                                modifier = Modifier.size(28.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ArrowUpward,
+                                    contentDescription = "Move ${app.displayLabel} earlier",
+                                    modifier = Modifier.size(15.dp),
+                                )
+                            }
+                            IconButton(
+                                onClick = { onMoveSelected(app.componentKey, 1) },
+                                enabled = orderIndex in 0 until selectedOrder.lastIndex,
+                                modifier = Modifier.size(28.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ArrowDownward,
+                                    contentDescription = "Move ${app.displayLabel} later",
+                                    modifier = Modifier.size(15.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -521,6 +598,7 @@ private fun WizardAppsStep(
 private fun WizardStyleStep(
     appearance: FolderAppearance,
     onAppearanceChange: (FolderAppearance) -> Unit,
+    sizeLabel: (FolderStyle) -> String,
 ) {
     Column(
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -576,7 +654,7 @@ private fun WizardStyleStep(
                             color = MaterialTheme.colorScheme.onBackground,
                         )
                         Text(
-                            text = "${style.subtitle} · ${style.spanX}×${style.spanY} grid",
+                            text = "${style.subtitle} · ${sizeLabel(style)} cells",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -688,6 +766,7 @@ private fun WizardReviewStep(
     onHomePage: Boolean,
     onHomePageChange: (Boolean) -> Unit,
     appearance: FolderAppearance,
+    sizeLabel: String,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         WizardToggleRow(
@@ -711,7 +790,7 @@ private fun WizardReviewStep(
                 color = MaterialTheme.colorScheme.primary,
             )
             Text(
-                text = "\"$folderName\" · $appCount apps · ${appearance.style.label} (${appearance.style.spanX}×${appearance.style.spanY})",
+                text = "\"$folderName\" · $appCount apps · ${appearance.style.label} ($sizeLabel)",
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onBackground,

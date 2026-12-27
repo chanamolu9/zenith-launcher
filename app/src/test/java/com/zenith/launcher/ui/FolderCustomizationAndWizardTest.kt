@@ -8,6 +8,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -16,6 +19,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.unit.dp
@@ -47,6 +53,104 @@ class FolderCustomizationAndWizardTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    private fun assertNotClipped(node: SemanticsNodeInteraction) {
+        val clipped = node.getBoundsInRoot()
+        val unclipped = node.getUnclippedBoundsInRoot()
+        assertEquals(unclipped.left.value, clipped.left.value, 0.5f)
+        assertEquals(unclipped.top.value, clipped.top.value, 0.5f)
+        assertEquals(unclipped.right.value, clipped.right.value, 0.5f)
+        assertEquals(unclipped.bottom.value, clipped.bottom.value, 0.5f)
+        assertTrue("Expected a visible non-empty node", clipped.right > clipped.left && clipped.bottom > clipped.top)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h440dp-420dpi")
+    fun wizardSearchUsesCompactFocusedLayoutWithoutLosingQueryOrSelection() {
+        val mail = sampleApp("mail")
+        val maps = sampleApp("maps")
+        val calendar = sampleApp("calendar")
+
+        composeRule.setContent {
+            ZenithTheme(themeMode = ThemeMode.DARK, useDynamicColor = false) {
+                FolderSetupWizard(
+                    title = "Create Folder",
+                    initialName = "",
+                    initialSelectedKeys = emptyList(),
+                    initialOnHomePage = true,
+                    initialAppearance = FolderAppearance(style = FolderStyle.LARGE_3X3),
+                    allVisibleApps = listOf(calendar, mail, maps),
+                    loadAppIcon = { null },
+                    onSave = { _, _, _, _ -> },
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val searchField = composeRule.onNodeWithTag("folder_wizard_search_field")
+        searchField.assertIsDisplayed()
+        searchField.performClick()
+        searchField.performTextInput("ma")
+        composeRule.waitForIdle()
+
+        searchField.assertIsFocused()
+        assertEquals(
+            "ma",
+            searchField.fetchSemanticsNode().config[SemanticsProperties.EditableText].text,
+        )
+        val mailRowText = composeRule.onNodeWithText("Mail", useUnmergedTree = true)
+        val mapsRowText = composeRule.onNodeWithText("Maps", useUnmergedTree = true)
+        mailRowText.assertIsDisplayed()
+        mapsRowText.assertIsDisplayed()
+        composeRule.onNodeWithText("Calendar", useUnmergedTree = true).assertDoesNotExist()
+        assertNotClipped(searchField)
+        assertNotClipped(mailRowText)
+        assertNotClipped(mapsRowText)
+
+        searchField.performTextReplacement("zz")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("No matching apps", useUnmergedTree = true).assertIsDisplayed()
+        mailRowText.assertDoesNotExist()
+        searchField.performTextReplacement("")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Calendar", useUnmergedTree = true).assertIsDisplayed()
+        searchField.performTextReplacement("ma")
+        composeRule.waitForIdle()
+        mailRowText.assertIsDisplayed()
+        mapsRowText.assertIsDisplayed()
+
+        composeRule.onNodeWithTag("folder_wizard_name_field").assertDoesNotExist()
+        composeRule.onNodeWithText("Next").assertDoesNotExist()
+
+        mailRowText.performClick()
+        composeRule.waitForIdle()
+        searchField.assertIsFocused()
+        composeRule.onNodeWithContentDescription("Done searching apps").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("folder_wizard_name_field").assertIsDisplayed()
+        composeRule.onNodeWithText("Next").assertIsDisplayed()
+        assertEquals(
+            "ma",
+            searchField.fetchSemanticsNode().config[SemanticsProperties.EditableText].text,
+        )
+        composeRule.onNodeWithText("1 selected", useUnmergedTree = true).assertIsDisplayed()
+
+        composeRule.onNodeWithTag("folder_wizard_name_field").performClick()
+        searchField.performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("folder_wizard_name_field").assertDoesNotExist()
+        searchField.performImeAction()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("folder_wizard_name_field").assertIsDisplayed()
+        composeRule.onNodeWithText("Next").assertIsDisplayed()
+        assertEquals(
+            "ma",
+            searchField.fetchSemanticsNode().config[SemanticsProperties.EditableText].text,
+        )
+        composeRule.onNodeWithText("1 selected", useUnmergedTree = true).assertIsDisplayed()
+    }
 
     private fun sampleApp(id: String) = AppInfo(
         packageName = "com.zenith.sample.$id",
@@ -119,7 +223,6 @@ class FolderCustomizationAndWizardTest {
                         unreadCount = 4,
                         onOpenFolder = { openedFolder = true },
                         onAppClick = { app, _ -> launchedApp = app },
-                        onLongClick = {},
                     )
                 }
             }
@@ -206,7 +309,6 @@ class FolderCustomizationAndWizardTest {
                         unreadCount = 0,
                         onOpenFolder = { openedFolder = true },
                         onAppClick = { app, _ -> launchedApp = app },
-                        onLongClick = {},
                     )
                 }
             }
@@ -253,7 +355,6 @@ class FolderCustomizationAndWizardTest {
                         unreadCount = 0,
                         onOpenFolder = { openedCount += 1 },
                         onAppClick = { _, _ -> },
-                        onLongClick = {},
                     )
                 }
             }
@@ -269,9 +370,9 @@ class FolderCustomizationAndWizardTest {
     }
 
     @Test
-    fun expandedFolderDoesNotInterceptLongClickWhenDisabled() {
+    fun expandedFolderInnerIconLongClickDoesNotOpenFolder() {
         val apps = listOf(sampleApp("mail"), sampleApp("slack"))
-        var longClicked = false
+        var openedFolder = false
         val folder = ResolvedFolder(
             id = "f-drag",
             name = "Drag",
@@ -290,10 +391,8 @@ class FolderCustomizationAndWizardTest {
                         liquidGlassEnabled = true,
                         loadAppIcon = { null },
                         unreadCount = 0,
-                        enableLongClick = false,
-                        onOpenFolder = {},
+                        onOpenFolder = { openedFolder = true },
                         onAppClick = { _, _ -> },
-                        onLongClick = { longClicked = true },
                     )
                 }
             }
@@ -302,7 +401,7 @@ class FolderCustomizationAndWizardTest {
         composeRule.onNodeWithContentDescription("Mail", useUnmergedTree = true)
             .performTouchInput { longClick() }
         composeRule.waitForIdle()
-        assertEquals(false, longClicked)
+        assertEquals(false, openedFolder)
     }
 
     @Test

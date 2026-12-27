@@ -1,11 +1,20 @@
 package com.zenith.launcher.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -24,12 +33,17 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.unit.dp
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.zenith.launcher.assistant.ConversationAssistantDialog
 import com.zenith.launcher.shouldClearKeyboardFocus
 import com.zenith.launcher.assistant.MockMessageAssistantEngine
 import com.zenith.launcher.assistant.ReplyTone
 import com.zenith.launcher.assistant.SharedAssistantContext
 import com.zenith.launcher.data.AppUpdateStatus
+import com.zenith.launcher.data.SettingsRepository
 import com.zenith.launcher.model.AppInfo
 import com.zenith.launcher.model.FolderStyle
 import com.zenith.launcher.model.LauncherSettings
@@ -37,6 +51,7 @@ import com.zenith.launcher.model.QuickNote
 import com.zenith.launcher.model.ThemeMode
 import com.zenith.launcher.ui.drawer.AppDrawerScreen
 import com.zenith.launcher.ui.home.FolderSetupWizard
+import com.zenith.launcher.ui.home.QuickNotesHomeCard
 import com.zenith.launcher.ui.notes.QuickNotesScreen
 import com.zenith.launcher.ui.settings.SettingsHubContent
 import com.zenith.launcher.ui.settings.SettingsSubmenu
@@ -44,6 +59,14 @@ import com.zenith.launcher.ui.theme.ZenithTheme
 import com.zenith.launcher.util.FuzzyMatchResult
 import com.zenith.launcher.util.FuzzyMatcher
 import com.zenith.launcher.util.SpotlightEngine
+import java.io.File
+import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -300,7 +323,10 @@ class LauncherInteractiveFlowsTest {
                         notes = notes.filterNot { it.id == id }
                     },
                     onClearCompleted = {},
-                    onRestoreNotes = { restored -> notes = restored },
+                    onRestoreNotes = { restored ->
+                        val existingIds = notes.mapTo(mutableSetOf()) { it.id }
+                        notes = notes + restored.filter { existingIds.add(it.id) }
+                    },
                     onVoiceNoteClick = {},
                     onBack = {},
                 )
@@ -324,6 +350,185 @@ class LauncherInteractiveFlowsTest {
         composeRule.onNodeWithText("Undo").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("buy oat milk").assertIsDisplayed()
+    }
+
+    @Test
+    fun quickNotesCompletedArchiveHidesRestoresAndKeepsExplicitActions() {
+        val active = QuickNote(id = "active-milk", text = "active archive milk", createdAtMillis = 100L)
+        val done = QuickNote(id = "done-eggs", text = "done archive eggs", completed = true, createdAtMillis = 200L)
+        var notes by mutableStateOf(listOf(active, done))
+        composeRule.setContent {
+            ZenithTheme(themeMode = ThemeMode.DARK, useDynamicColor = false) {
+                QuickNotesScreen(
+                    notes = notes,
+                    liquidGlassEnabled = true,
+                    use24HourClock = false,
+                    onAddNote = {},
+                    onToggleNote = { id ->
+                        notes = notes.map { if (it.id == id) it.copy(completed = !it.completed) else it }
+                    },
+                    onEditNote = { _, _ -> },
+                    onTogglePinNote = {},
+                    onDeleteNote = {},
+                    onClearCompleted = {},
+                    onRestoreNotes = {},
+                    onVoiceNoteClick = {},
+                    onBack = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(active.text).assertIsDisplayed()
+        composeRule.onNodeWithText(done.text).assertDoesNotExist()
+
+        composeRule.onNodeWithContentDescription("Mark ${active.text} complete").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(active.text).assertDoesNotExist()
+        assertTrue(notes.first { it.id == active.id }.completed)
+
+        composeRule.onNodeWithText("Completed (2)").performClick()
+        composeRule.mainClock.advanceTimeBy(300L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(active.text).assertIsDisplayed()
+        composeRule.onNodeWithText(done.text).assertIsDisplayed()
+
+        composeRule.onNodeWithContentDescription("Mark ${active.text} incomplete").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(active.text).assertDoesNotExist()
+
+        composeRule.onNodeWithText("Active notes").performClick()
+        composeRule.mainClock.advanceTimeBy(300L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(active.text).assertIsDisplayed()
+        composeRule.onNodeWithText(done.text).assertDoesNotExist()
+    }
+
+    @Test
+    fun quickNotesSwipeCompletesOnceButPartialSwipeDoesNot() {
+        val note = QuickNote(id = "swipe-note", text = "swipe archive milk", createdAtMillis = 100L)
+        var notes by mutableStateOf(listOf(note))
+        var toggleCount = 0
+        composeRule.setContent {
+            ZenithTheme(themeMode = ThemeMode.DARK, useDynamicColor = false) {
+                QuickNotesScreen(
+                    notes = notes,
+                    liquidGlassEnabled = true,
+                    use24HourClock = false,
+                    onAddNote = {},
+                    onToggleNote = { id ->
+                        toggleCount++
+                        notes = notes.map { if (it.id == id) it.copy(completed = !it.completed) else it }
+                    },
+                    onEditNote = { _, _ -> },
+                    onTogglePinNote = {},
+                    onDeleteNote = {},
+                    onClearCompleted = {},
+                    onRestoreNotes = {},
+                    onVoiceNoteClick = {},
+                    onBack = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("quick_note_swipe_${note.id}").performTouchInput {
+            down(centerRight)
+            moveTo(Offset(centerRight.x - width * 0.05f, centerY), delayMillis = 2000L)
+            up()
+        }
+        composeRule.mainClock.advanceTimeBy(500L)
+        composeRule.waitForIdle()
+        assertEquals(0, toggleCount)
+        composeRule.onNodeWithText(note.text).assertIsDisplayed()
+
+        composeRule.onNodeWithTag("quick_note_swipe_${note.id}").performTouchInput { swipeLeft() }
+        composeRule.mainClock.advanceTimeBy(1000L)
+        composeRule.waitForIdle()
+        assertEquals(1, toggleCount)
+        assertTrue(notes.first { it.id == note.id }.completed)
+        composeRule.onNodeWithText(note.text).assertDoesNotExist()
+    }
+
+    @OptIn(ExperimentalFoundationApi::class)
+    @Test
+    fun homeQuickNotesPreviewHidesCompletedAndSwipeTogglesOnce() {
+        val active = QuickNote(id = "home-active", text = "home active milk", createdAtMillis = 100L)
+        val done = QuickNote(id = "home-done", text = "home done milk", completed = true, createdAtMillis = 200L)
+        var notes by mutableStateOf(listOf(active, done))
+        var toggleCount = 0
+        composeRule.setContent {
+            ZenithTheme(themeMode = ThemeMode.DARK, useDynamicColor = false) {
+                val pagerState = rememberPagerState { 2 }
+                HorizontalPager(state = pagerState) { page ->
+                    if (page == 0) {
+                        Column {
+                            QuickNotesHomeCard(
+                                notes = notes,
+                                liquidGlassEnabled = true,
+                                onToggleNote = { id ->
+                                    toggleCount++
+                                    notes = notes.map { if (it.id == id) it.copy(completed = !it.completed) else it }
+                                },
+                                onOpenNotes = {},
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(100.dp)
+                                    .testTag("home_page_swipe_target"),
+                            )
+                        }
+                    } else {
+                        Text("Next home page")
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithText(active.text).assertIsDisplayed()
+        composeRule.onNodeWithText(done.text).assertDoesNotExist()
+        composeRule.onNodeWithTag("home_quick_note_swipe_${active.id}", useUnmergedTree = true)
+            .performTouchInput { swipeLeft() }
+        composeRule.mainClock.advanceTimeBy(1000L)
+        composeRule.waitForIdle()
+        assertEquals(1, toggleCount)
+        assertTrue(notes.first { it.id == active.id }.completed)
+        composeRule.onNodeWithText(active.text).assertDoesNotExist()
+        composeRule.onNodeWithText("Next home page").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("home_page_swipe_target").performTouchInput { swipeLeft() }
+        composeRule.mainClock.advanceTimeBy(1000L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Next home page").assertIsDisplayed()
+    }
+
+    @Test
+    fun quickNoteRestoreMergesPendingAdditionsAndEdits() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val dir = File(System.getProperty("java.io.tmpdir"), "zenith-notes-${UUID.randomUUID()}")
+        try {
+            val dataStore = PreferenceDataStoreFactory.create(scope = scope) {
+                File(dir, "settings.preferences_pb")
+            }
+            val repository = SettingsRepository(dataStore)
+            repository.addQuickNote("deleted undo milk")
+            repository.addQuickNote("edited undo milk")
+            val seeded = repository.settingsFlow.first().quickNotes
+            val deleted = seeded.first { it.text == "deleted undo milk" }
+            val edited = seeded.first { it.text == "edited undo milk" }
+
+            repository.deleteQuickNote(deleted.id)
+            repository.updateQuickNoteText(edited.id, "edited undo oat milk")
+            repository.addQuickNote("new pending milk")
+            repository.restoreQuickNotes(listOf(deleted))
+
+            val merged = repository.settingsFlow.first().quickNotes
+            assertTrue(merged.any { it.id == deleted.id })
+            assertTrue(merged.any { it.id == edited.id && it.text == "edited undo oat milk" })
+            assertTrue(merged.any { it.text == "new pending milk" })
+        } finally {
+            scope.cancel()
+            dir.deleteRecursively()
+        }
     }
 
     @Test

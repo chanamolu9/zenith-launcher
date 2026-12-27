@@ -93,6 +93,7 @@ object ConversationAssistantCoordinator {
             apiKeyProvider = { created.getDecryptedApiKey() },
             modelProvider = { created.currentSettings.modelName },
             endpointProvider = { created.currentSettings.customEndpoint },
+            settingsProvider = { created.currentSettings },
         )
         return created
     }
@@ -167,7 +168,7 @@ object ConversationAssistantCoordinator {
             val capturedDraft = effectiveDraft
             val capturedTone = currentTone
             debouncer.submit {
-                val res = getEngine(service).analyzeDraft(capturedContext, capturedDraft, capturedTone)
+                val res = getEngine(service).analyzeDraft(capturedContext, capturedDraft, capturedTone, ensureInitialized(service).currentSettings.usEnglishStyle)
                 lastResult = res
                 mainHandler.post {
                     if (bubbleViewRef?.get() != null) {
@@ -529,7 +530,7 @@ object ConversationAssistantCoordinator {
         val capturedTone = currentTone
 
         scope.launch {
-            val res = getEngine(service).analyzeDraft(capturedContext, capturedDraft, capturedTone)
+            val res = getEngine(service).analyzeDraft(capturedContext, capturedDraft, capturedTone, ensureInitialized(service).currentSettings.usEnglishStyle)
             lastResult = res
             withContext(Dispatchers.Main) {
                 updateBubbleIndicator(res.hasGrammarIssues)
@@ -608,7 +609,7 @@ object ConversationAssistantCoordinator {
                 val draft = currentDraftText
                 val tone = currentTone
                 scope.launch {
-                    val updated = getEngine(service).analyzeDraft(ctx, draft, tone)
+                    val updated = getEngine(service).analyzeDraft(ctx, draft, tone, ensureInitialized(service).currentSettings.usEnglishStyle)
                     lastResult = updated
                     withContext(Dispatchers.Main) {
                         updateBubbleIndicator(updated.hasGrammarIssues)
@@ -681,7 +682,7 @@ object ConversationAssistantCoordinator {
                     val ctx = currentContextMessages
                     val draft = currentDraftText
                     scope.launch {
-                        val updated = getEngine(service).analyzeDraft(ctx, draft, tone)
+                        val updated = getEngine(service).analyzeDraft(ctx, draft, tone, ensureInitialized(service).currentSettings.usEnglishStyle)
                         lastResult = updated
                         withContext(Dispatchers.Main) { renderCardContent(service, updated) }
                     }

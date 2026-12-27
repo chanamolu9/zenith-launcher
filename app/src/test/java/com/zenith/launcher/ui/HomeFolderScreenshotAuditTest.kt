@@ -481,7 +481,6 @@ class HomeFolderScreenshotAuditTest {
                         unreadCount = 0,
                         onOpenFolder = {},
                         onAppClick = { _, _ -> },
-                        onLongClick = {},
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -493,7 +492,6 @@ class HomeFolderScreenshotAuditTest {
                         unreadCount = 0,
                         onOpenFolder = {},
                         onAppClick = { _, _ -> },
-                        onLongClick = {},
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -505,7 +503,6 @@ class HomeFolderScreenshotAuditTest {
                         unreadCount = 0,
                         onOpenFolder = {},
                         onAppClick = { _, _ -> },
-                        onLongClick = {},
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -517,7 +514,6 @@ class HomeFolderScreenshotAuditTest {
                         unreadCount = 0,
                         onOpenFolder = {},
                         onAppClick = { _, _ -> },
-                        onLongClick = {},
                         modifier = Modifier.fillMaxSize(),
                     )
                 }

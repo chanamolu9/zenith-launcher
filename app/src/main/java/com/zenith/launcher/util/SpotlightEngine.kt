@@ -116,8 +116,8 @@ object SpotlightEngine {
         val q = rawQuery.trim().lowercase(Locale.US)
         if (q.length < 2 || notes.isEmpty()) return emptyList()
         return notes
-            .filter { it.text.lowercase(Locale.US).contains(q) }
-            .sortedWith(compareBy<com.zenith.launcher.model.QuickNote> { it.completed }.thenByDescending { it.pinned })
+            .filter { !it.completed && it.text.lowercase(Locale.US).contains(q) }
+            .sortedByDescending { it.pinned }
             .take(limit)
     }
 

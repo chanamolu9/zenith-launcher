@@ -74,6 +74,7 @@ fun ConversationAssistantDialog(
     engine: MessageAssistantEngine,
     liquidGlassEnabled: Boolean,
     onDismiss: () -> Unit,
+    style: UsEnglishStyle = UsEnglishStyle.EVERYDAY_CASUAL,
 ) {
     val context = LocalContext.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -81,18 +82,22 @@ fun ConversationAssistantDialog(
     var contextInput by remember(initialContext) {
         mutableStateOf(
             initialContext.conversationLines.joinToString("\n") { msg ->
-                "${msg.sender.promptLabel}: ${msg.text}"
+                "${msg.senderName ?: msg.sender.promptLabel}: ${msg.text}"
             },
         )
     }
     var draftText by remember(initialContext) { mutableStateOf(initialContext.initialDraft) }
     var selectedTone by remember(defaultTone) { mutableStateOf(defaultTone) }
+    val participantNames = remember(initialContext) {
+        initialContext.conversationLines.mapNotNull { it.senderName }.toSet()
+    }
+    var refineAction by remember(draftText, selectedTone) { mutableStateOf(RefineAction.REGENERATE) }
     var regenerateTick by remember { mutableIntStateOf(0) }
     var result by remember { mutableStateOf<AssistantResult?>(null) }
     var copiedNotice by remember { mutableStateOf<String?>(null) }
 
     // Debounced live analysis — never fire unsolicited generic replies when both fields are blank
-    LaunchedEffect(contextInput, draftText, selectedTone, regenerateTick) {
+    LaunchedEffect(contextInput, draftText, selectedTone, style, refineAction, regenerateTick) {
         if (contextInput.isBlank() && draftText.isBlank() && regenerateTick == 0) {
             result = null
             return@LaunchedEffect
@@ -108,10 +113,15 @@ fun ConversationAssistantDialog(
                         ChatMessage(MessageSender.SELF, line.substringAfter(':').trim())
                     line.startsWith("Other:", ignoreCase = true) ->
                         ChatMessage(MessageSender.OTHER, line.substringAfter(':').trim())
+                    line.substringBefore(':') in participantNames -> ChatMessage(
+                        sender = MessageSender.OTHER,
+                        text = line.substringAfter(':').trim(),
+                        senderName = line.substringBefore(':'),
+                    )
                     else -> ChatMessage(MessageSender.OTHER, line)
                 }
             }
-        result = engine.analyzeDraft(parsedContext, draftText, selectedTone)
+        result = engine.analyzeDraft(parsedContext, draftText, selectedTone, style, refineAction)
     }
 
     LaunchedEffect(copiedNotice) {
@@ -317,6 +327,14 @@ fun ConversationAssistantDialog(
                                 contentDescription = "Suggested fix: ${res.grammarFixed}"
                             },
                         )
+                        val tip = if (res.showIdiomTip) "Regional phrasing updated to everyday US English." else res.whyThisWorks
+                        if (tip != null) {
+                            Text(
+                                text = tip,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         SuggestionActionRow(
                             applyLabel = "Use in draft",
                             onApply = { draftText = res.grammarFixed },
@@ -330,11 +348,29 @@ fun ConversationAssistantDialog(
                 }
 
                 // Polished Suggestions OR Smart Replies
-                val items = if (res.originalText.isNotEmpty()) res.polishedSuggestions else res.smartReplies
+                val items = if (res.originalText.isNotEmpty()) (res.polishedSuggestions + listOfNotNull(res.shorterAlternative)).distinct() else res.smartReplies
                 val headerLabel = if (res.originalText.isNotEmpty()) {
-                    "POLISHED (${selectedTone.label.uppercase()}) · ${res.providerName}"
+                    "POLISHED (${res.tone.label.uppercase()}) · ${res.providerName}"
                 } else {
                     "SMART REPLIES · ${res.providerName}"
+                }
+
+                if (res.originalText.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        listOf(RefineAction.SHORTER, RefineAction.MORE_CASUAL, RefineAction.MORE_FORMAL).forEach { action ->
+                            MiniAssistantChip(
+                                label = action.label,
+                                icon = Icons.Rounded.AutoFixHigh,
+                                primary = refineAction == action,
+                                onClick = {
+                                    refineAction = if (refineAction == action) RefineAction.REGENERATE else action
+                                },
+                            )
+                        }
+                    }
                 }
 
                 if (items.isNotEmpty()) {

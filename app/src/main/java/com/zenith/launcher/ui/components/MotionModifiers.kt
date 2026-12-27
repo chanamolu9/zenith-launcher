@@ -4,10 +4,14 @@ import android.graphics.Rect
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,6 +28,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.semantics.Role
 import kotlin.math.roundToInt
 
 /**
@@ -47,6 +52,42 @@ fun Modifier.springPressScale(
         scaleX = s
         scaleY = s
     }
+}
+
+/**
+ * Standard tactile click target with immediate spring compression and the theme ripple.
+ */
+fun Modifier.zenithClickable(
+    enabled: Boolean = true,
+    role: Role? = null,
+    onClick: () -> Unit,
+): Modifier = composed {
+    val source = remember { MutableInteractionSource() }
+    springPressScale(source, pressedScale = 0.98f).clickable(
+        interactionSource = source,
+        indication = LocalIndication.current,
+        enabled = enabled,
+        role = role,
+        onClick = onClick,
+    )
+}
+
+/**
+ * Icon button with Zenith's shared tactile press scale.
+ */
+@Composable
+fun ZenithMotionIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val source = remember { MutableInteractionSource() }
+    IconButton(
+        onClick = onClick,
+        modifier = modifier.springPressScale(source),
+        interactionSource = source,
+        content = content,
+    )
 }
 
 /**

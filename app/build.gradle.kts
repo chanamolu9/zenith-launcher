@@ -25,8 +25,8 @@ android {
         applicationId = "io.github.chanamolu9.zenithlauncher"
         minSdk = 26
         targetSdk = 36
-        versionCode = 48
-        versionName = "3.0.19"
+        versionCode = 49
+        versionName = "3.0.20"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

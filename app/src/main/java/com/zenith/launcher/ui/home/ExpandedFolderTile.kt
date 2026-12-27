@@ -1,11 +1,9 @@
 package com.zenith.launcher.ui.home
 
 import android.graphics.Rect
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -128,7 +126,6 @@ private fun fittedIconSize(slot: Dp, fillFraction: Float, preferredMin: Dp, max:
  * - `+N` overflow badge when there are more apps than visible slots
  * - Tile-anchored unread badge respecting `showUnreadBadge`
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ExpandedFolderTile(
     folder: ResolvedFolder,
@@ -137,10 +134,10 @@ fun ExpandedFolderTile(
     unreadCount: Int,
     onOpenFolder: () -> Unit,
     onAppClick: (AppInfo, Rect?) -> Unit,
-    onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
-    enableLongClick: Boolean = true,
     labelFontSize: AppLabelFontSize = AppLabelFontSize.MEDIUM,
+    spanX: Int = 2,
+    spanY: Int = 2,
 ) {
     val appearance = folder.appearance
     val style = appearance.style
@@ -182,10 +179,12 @@ fun ExpandedFolderTile(
             var surfaceHeight = maxHeight
             if (shouldClampAspect) {
                 val allocatedAspect = maxHeight / maxWidth
-                if (allocatedAspect < 0.95f) {
-                    surfaceWidth = (maxHeight / 0.95f).coerceAtMost(maxWidth)
-                } else if (allocatedAspect > 1.18f) {
-                    surfaceHeight = (maxWidth * 1.18f).coerceAtMost(maxHeight)
+                val minAspect = 0.95f * spanY / spanX
+                val maxAspect = 1.18f * spanY / spanX
+                if (allocatedAspect < minAspect) {
+                    surfaceWidth = (maxHeight / minAspect).coerceAtMost(maxWidth)
+                } else if (allocatedAspect > maxAspect) {
+                    surfaceHeight = (maxWidth * maxAspect).coerceAtMost(maxHeight)
                 }
             }
 
@@ -212,21 +211,10 @@ fun ExpandedFolderTile(
                         Modifier
                     },
                 )
-                .then(
-                    if (enableLongClick) {
-                        Modifier.combinedClickable(
-                            interactionSource = interactionSource,
-                            indication = null,
-                            onClick = onOpenFolder,
-                            onLongClick = onLongClick,
-                        )
-                    } else {
-                        Modifier.clickable(
-                            interactionSource = interactionSource,
-                            indication = null,
-                            onClick = onOpenFolder,
-                        )
-                    },
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = onOpenFolder,
                 )
 
             val content: @Composable BoxScope.() -> Unit = {
@@ -322,11 +310,9 @@ fun ExpandedFolderTile(
                                 gap = pillGap,
                                 expandButtonSize = pillExpandButtonSize,
                                 directLaunch = appearance.directLaunchEnabled,
-                                enableLongClick = enableLongClick,
                                 loadAppIcon = loadAppIcon,
                                 onAppClick = onAppClick,
                                 onOpenFolder = onOpenFolder,
-                                onLongClick = onLongClick,
                             )
                             FolderStyle.LARGE_3X3 -> MatrixSlots(
                                 apps = folder.apps,
@@ -335,11 +321,9 @@ fun ExpandedFolderTile(
                                 iconSize = large3x3IconSize,
                                 gap = large3x3Gap,
                                 directLaunch = appearance.directLaunchEnabled,
-                                enableLongClick = enableLongClick,
                                 loadAppIcon = loadAppIcon,
                                 onAppClick = onAppClick,
                                 onOpenFolder = onOpenFolder,
-                                onLongClick = onLongClick,
                             )
                             FolderStyle.FEATURED_1_PLUS_4 -> FeaturedOnePlusFourSlots(
                                 apps = folder.apps,
@@ -348,11 +332,9 @@ fun ExpandedFolderTile(
                                 laneGap = featuredLaneGap,
                                 satelliteGap = featuredSatelliteGap,
                                 directLaunch = appearance.directLaunchEnabled,
-                                enableLongClick = enableLongClick,
                                 loadAppIcon = loadAppIcon,
                                 onAppClick = onAppClick,
                                 onOpenFolder = onOpenFolder,
-                                onLongClick = onLongClick,
                             )
                             FolderStyle.LARGE_2X2, FolderStyle.COMPACT_2X2 -> MatrixSlots(
                                 apps = folder.apps,
@@ -361,11 +343,9 @@ fun ExpandedFolderTile(
                                 iconSize = large2x2IconSize,
                                 gap = large2x2Gap,
                                 directLaunch = appearance.directLaunchEnabled,
-                                enableLongClick = enableLongClick,
                                 loadAppIcon = loadAppIcon,
                                 onAppClick = onAppClick,
                                 onOpenFolder = onOpenFolder,
-                                onLongClick = onLongClick,
                             )
                         }
                     }
@@ -482,11 +462,9 @@ private fun MatrixSlots(
     iconSize: Dp,
     gap: Dp,
     directLaunch: Boolean,
-    enableLongClick: Boolean,
     loadAppIcon: suspend (AppInfo) -> LoadedAppIcon?,
     onAppClick: (AppInfo, Rect?) -> Unit,
     onOpenFolder: () -> Unit,
-    onLongClick: () -> Unit,
 ) {
     val capacity = gridSize * gridSize
     val hasOverflow = apps.size > capacity
@@ -518,11 +496,9 @@ private fun MatrixSlots(
                             app = app,
                             size = iconSize,
                             directLaunch = directLaunch,
-                            enableLongClick = enableLongClick,
                             loadAppIcon = loadAppIcon,
                             onAppClick = onAppClick,
                             onOpenFolder = onOpenFolder,
-                            onLongClick = onLongClick,
                         )
                         else -> Spacer(modifier = Modifier.size(iconSize))
                     }
@@ -540,11 +516,9 @@ private fun FeaturedOnePlusFourSlots(
     laneGap: Dp,
     satelliteGap: Dp,
     directLaunch: Boolean,
-    enableLongClick: Boolean,
     loadAppIcon: suspend (AppInfo) -> LoadedAppIcon?,
     onAppClick: (AppInfo, Rect?) -> Unit,
     onOpenFolder: () -> Unit,
-    onLongClick: () -> Unit,
 ) {
     val hero = apps.getOrNull(0)
     val rest = apps.drop(1)
@@ -559,11 +533,9 @@ private fun FeaturedOnePlusFourSlots(
                     app = hero,
                     size = heroIconSize,
                     directLaunch = directLaunch,
-                    enableLongClick = enableLongClick,
                     loadAppIcon = loadAppIcon,
                     onAppClick = onAppClick,
                     onOpenFolder = onOpenFolder,
-                    onLongClick = onLongClick,
                 )
             }
         }
@@ -586,11 +558,9 @@ private fun FeaturedOnePlusFourSlots(
                     app = hero,
                     size = heroIconSize,
                     directLaunch = directLaunch,
-                    enableLongClick = enableLongClick,
                     loadAppIcon = loadAppIcon,
                     onAppClick = onAppClick,
                     onOpenFolder = onOpenFolder,
-                    onLongClick = onLongClick,
                 )
             }
         }
@@ -620,11 +590,9 @@ private fun FeaturedOnePlusFourSlots(
                                 app = app,
                                 size = satelliteIconSize,
                                 directLaunch = directLaunch,
-                                enableLongClick = enableLongClick,
                                 loadAppIcon = loadAppIcon,
                                 onAppClick = onAppClick,
                                 onOpenFolder = onOpenFolder,
-                                onLongClick = onLongClick,
                             )
                             else -> Spacer(modifier = Modifier.size(satelliteIconSize))
                         }
@@ -644,11 +612,9 @@ private fun HorizontalPillSlots(
     gap: Dp,
     expandButtonSize: Dp,
     directLaunch: Boolean,
-    enableLongClick: Boolean,
     loadAppIcon: suspend (AppInfo) -> LoadedAppIcon?,
     onAppClick: (AppInfo, Rect?) -> Unit,
     onOpenFolder: () -> Unit,
-    onLongClick: () -> Unit,
 ) {
     val maxSlots = 4
     val hasOverflow = apps.size > maxSlots
@@ -666,11 +632,9 @@ private fun HorizontalPillSlots(
                     app = app,
                     size = iconSize,
                     directLaunch = directLaunch,
-                    enableLongClick = enableLongClick,
                     loadAppIcon = loadAppIcon,
                     onAppClick = onAppClick,
                     onOpenFolder = onOpenFolder,
-                    onLongClick = onLongClick,
                 )
             }
         }
@@ -699,17 +663,14 @@ private fun HorizontalPillSlots(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FolderDirectAppIcon(
     app: AppInfo,
     size: Dp,
     directLaunch: Boolean,
-    enableLongClick: Boolean,
     loadAppIcon: suspend (AppInfo) -> LoadedAppIcon?,
     onAppClick: (AppInfo, Rect?) -> Unit,
     onOpenFolder: () -> Unit,
-    onLongClick: () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val latestCoords = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
@@ -728,20 +689,11 @@ private fun FolderDirectAppIcon(
             .onGloballyPositioned { latestCoords[0] = it }
             .springPressScale(interactionSource = interactionSource, pressedScale = 0.90f)
             .then(
-                if (enableLongClick) {
-                    Modifier.combinedClickable(
-                        interactionSource = interactionSource,
-                        indication = null,
-                        onClick = clickAction,
-                        onLongClick = onLongClick,
-                    )
-                } else {
-                    Modifier.clickable(
-                        interactionSource = interactionSource,
-                        indication = null,
-                        onClick = clickAction,
-                    )
-                },
+                Modifier.clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = clickAction,
+                ),
             ),
     ) {
         AppIconView(

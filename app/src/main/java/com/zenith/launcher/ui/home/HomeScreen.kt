@@ -9,8 +9,11 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -107,7 +110,9 @@ import com.zenith.launcher.ui.components.AppIconView
 import com.zenith.launcher.ui.components.LiquidGlassProminence
 import com.zenith.launcher.ui.components.LiquidGlassSurface
 import com.zenith.launcher.ui.components.liquidGlass
+import com.zenith.launcher.ui.components.springPressScale
 import com.zenith.launcher.ui.components.toAndroidRect
+import com.zenith.launcher.ui.components.zenithClickable
 import com.zenith.launcher.util.GestureActionsConfig
 import com.zenith.launcher.util.HomeGestureEngine
 import com.zenith.launcher.util.HorizontalOverscrollSnapshot
@@ -680,7 +685,7 @@ fun HomeScreen(
                 pagerState = pagerState,
                 totalPages = totalPages,
                 showQuickNotesWidget = settings.showQuickNotesWidget,
-                hasQuickNotes = settings.quickNotes.isNotEmpty(),
+                hasQuickNotes = settings.quickNotes.any { !it.completed },
                 openQuickNoteCount = settings.quickNotes.count { !it.completed },
                 glassEnabled = glassEnabled,
                 onSelectPage = { idx ->
@@ -1046,17 +1051,25 @@ private fun MainHomePage(
             }
         }
 
-        // Expanded Quick Notes checklist card shown only when user has saved notes
-        // (empty "+ Quick note" pill lives inline alongside the Page Dots bar below)
-        if (settings.showQuickNotesWidget && settings.quickNotes.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(6.dp))
-            QuickNotesHomeCard(
-                notes = settings.quickNotes,
-                liquidGlassEnabled = glassEnabled,
-                onToggleNote = onToggleQuickNote,
-                onOpenNotes = onOpenQuickNotes,
-                use24HourClock = settings.use24HourClock,
-            )
+        // Expanded Quick Notes checklist card stays mounted through its exit animation;
+        // the empty "+ Quick note" pill lives inline alongside the Page Dots bar below.
+        if (settings.showQuickNotesWidget) {
+            AnimatedVisibility(
+                visible = settings.quickNotes.any { !it.completed },
+                enter = fadeIn(tween(160)) + expandVertically(),
+                exit = fadeOut(tween(140)) + shrinkVertically(),
+            ) {
+                Column {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    QuickNotesHomeCard(
+                        notes = settings.quickNotes,
+                        liquidGlassEnabled = glassEnabled,
+                        onToggleNote = onToggleQuickNote,
+                        onOpenNotes = onOpenQuickNotes,
+                        use24HourClock = settings.use24HourClock,
+                    )
+                }
+            }
         }
     }
 }
@@ -1313,7 +1326,7 @@ private fun LiquidGlassPageIndicator(
                     modifier = Modifier
                         .semantics { contentDescription = "Page ${idx + 1} of $pageCount" }
                         .clip(CircleShape)
-                        .clickable { onSelectPage(idx) }
+                        .zenithClickable { onSelectPage(idx) }
                         .padding(horizontal = 2.dp, vertical = 6.dp),
                 ) {
                     Box(
@@ -1367,6 +1380,7 @@ private fun FavoriteGlassListItem(
         modifier = modifier
             .fillMaxWidth()
             .onGloballyPositioned { coords -> itemBounds = coords.toAndroidRect() }
+            .springPressScale(interactionSource, pressedScale = 0.98f)
             .clip(com.zenith.launcher.ui.theme.ZenithShapes.CardCompact)
             .background(rowBg)
             .combinedClickable(
@@ -1450,6 +1464,7 @@ private fun FolderGlassListItem(
         },
         modifier = modifier
             .fillMaxWidth()
+            .springPressScale(interactionSource, pressedScale = 0.98f)
             .clip(com.zenith.launcher.ui.theme.ZenithShapes.CardCompact)
             .background(rowBg)
             .combinedClickable(

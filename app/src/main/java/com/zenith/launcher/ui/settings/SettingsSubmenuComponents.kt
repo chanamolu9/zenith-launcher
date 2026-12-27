@@ -73,6 +73,7 @@ import com.zenith.launcher.service.ScheduledRebootManager
 import com.zenith.launcher.service.ZenithAccessibilityService
 import com.zenith.launcher.ui.LauncherUiState
 import com.zenith.launcher.ui.LauncherViewModel
+import com.zenith.launcher.ui.components.zenithClickable
 import com.zenith.launcher.util.AppUpdateEngine
 import com.zenith.launcher.util.BirthdayEngine
 import com.zenith.launcher.util.SocialMediaTimerEngine
@@ -198,7 +199,7 @@ internal fun SettingsEmeraldCard(
         border = BorderStroke(1.dp, border),
         modifier = modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+            .then(if (onClick != null) Modifier.zenithClickable(onClick = onClick) else Modifier),
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -257,9 +258,9 @@ internal fun SettingsPillChip(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .clip(RoundedCornerShape(999.dp))
+            .zenithClickable(onClick = onClick)
             .background(bg)
             .border(1.dp, border, RoundedCornerShape(999.dp))
-            .clickable(onClick = onClick)
             .padding(horizontal = 11.dp, vertical = 8.dp),
     ) {
         Text(
@@ -368,7 +369,7 @@ internal fun SettingsServiceStatusCard(
         border = BorderStroke(1.dp, border),
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .zenithClickable(onClick = onClick),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,

@@ -1,5 +1,6 @@
 package com.zenith.launcher.util
 
+import com.zenith.launcher.model.QuickNote
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -55,4 +56,12 @@ class SpotlightEngineTest {
         assertNotNull(weight)
         assertEquals("220.4623", weight!!.copyText)
     }
+
+    @Test
+    fun `note search excludes completed notes`() {
+        val done = QuickNote(id = "done", text = "buy milk completed", completed = true)
+        val active = QuickNote(id = "active", text = "buy milk active")
+        assertEquals(listOf(active), SpotlightEngine.searchNotes("milk", listOf(done, active)))
+    }
+
 }

@@ -7,8 +7,8 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to publish (e.g. v2.8.0). Defaults to v<versionName> from app/build.gradle.kts.'
-        required: false
+        description: 'Existing release tag to publish (e.g. v3.0.20). Required for manual runs.'
+        required: true
         type: string
       release_notes:
         description: "Optional bullet lines (one per line) shown in the in-app What's New update dialog."
@@ -26,6 +26,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
         with:
+          ref: ${{ inputs.tag || github.ref }}
           fetch-depth: 0
 
       - name: Set up JDK 17
@@ -38,26 +39,38 @@ jobs:
       - name: Configure shared signing keystore
         env:
           KEYSTORE_B64: ${{ secrets.ZENITH_KEYSTORE_BASE64 }}
+        shell: bash
         run: |
-          if [ -n "$KEYSTORE_B64" ]; then
-            KS_PATH="${RUNNER_TEMP}/zenith-debug.keystore"
-            mkdir -p "$HOME/.android"
-            printf '%s' "$KEYSTORE_B64" | tr -d '\r\n' | base64 --decode > "$KS_PATH"
-            cp "$KS_PATH" "$HOME/.android/debug.keystore"
-            echo "ZENITH_DEBUG_KEYSTORE_PATH=${KS_PATH}" >> "$GITHUB_ENV"
-            echo "Loaded shared signing keystore:"
-            keytool -list -v -keystore "$KS_PATH" -storepass android -alias androiddebugkey | grep -E "SHA256:|SHA1:" || true
-          else
-            echo "ZENITH_KEYSTORE_BASE64 not set; using runner debug keystore."
+          if [[ -z "$KEYSTORE_B64" ]]; then
+            echo '::error::ZENITH_KEYSTORE_BASE64 is required for OTA releases.'
+            exit 1
           fi
+          KS_PATH="${RUNNER_TEMP}/zenith-debug.keystore"
+          mkdir -p "$HOME/.android"
+          printf '%s' "$KEYSTORE_B64" | tr -d '\r\n' | base64 --decode > "$KS_PATH"
+          cp "$KS_PATH" "$HOME/.android/debug.keystore"
+          echo "ZENITH_DEBUG_KEYSTORE_PATH=${KS_PATH}" >> "$GITHUB_ENV"
 
       - name: Run unit tests & build OTA APK
+        shell: bash
         run: |
-          ./gradlew :app:testDebugUnitTest :app:assembleDebug
-          APKSIGNER=$(ls -1 "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1)
-          if [ -n "$APKSIGNER" ]; then
-            echo "Built APK signing certificate:"
-            "$APKSIGNER" verify --print-certs app/build/outputs/apk/debug/app-debug.apk
+          ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+
+      - name: Verify OTA signing certificate continuity
+        shell: bash
+        run: |
+          APKSIGNER=$(ls -1 "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/*/apksigner | sort -V | tail -n 1)
+          PREVIOUS_APK="${RUNNER_TEMP}/zenith-previous.apk"
+          curl --fail --silent --show-error --location --retry 3 --proto '=https' --proto-redir '=https' "$(jq -er '.apkUrl' update.json)" --output "$PREVIOUS_APK"
+          printf '%s  %s\n' "$(jq -er '.sha256' update.json)" "$PREVIOUS_APK" | sha256sum --check --status
+          signer_digests() {
+            "$APKSIGNER" verify --print-certs "$1" | awk '/^Signer #[0-9]+ certificate SHA-256 digest: / { print $NF }' | sort
+          }
+          PREVIOUS_SIGNERS=$(signer_digests "$PREVIOUS_APK")
+          BUILT_SIGNERS=$(signer_digests app/build/outputs/apk/debug/app-debug.apk)
+          if [[ -z "$BUILT_SIGNERS" || "$PREVIOUS_SIGNERS" != "$BUILT_SIGNERS" ]]; then
+            echo '::error::The built APK does not match the current OTA signing certificate.'
+            exit 1
           fi
 
       - name: Prepare versioned APK & release metadata
@@ -66,6 +79,7 @@ jobs:
           INPUT_TAG: ${{ inputs.tag }}
           INPUT_NOTES: ${{ inputs.release_notes }}
           REPO: ${{ github.repository }}
+        shell: bash
         run: |
           VERSION_CODE=$(grep -E 'versionCode\s*=' app/build.gradle.kts | head -n1 | grep -oE '[0-9]+')
           VERSION_NAME=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
@@ -76,6 +90,11 @@ jobs:
             TAG="${INPUT_TAG}"
           else
             TAG="v${VERSION_NAME}"
+          fi
+
+          if [[ "$TAG" != "v$VERSION_NAME" ]]; then
+            echo '::error::Release tag must match versionName.'
+            exit 1
           fi
 
           APK_SRC="app/build/outputs/apk/debug/app-debug.apk"
@@ -91,11 +110,14 @@ jobs:
           if [[ -n "${INPUT_NOTES}" ]]; then
             printf '%s\n' "${INPUT_NOTES}" > "$NOTES_FILE"
           else
-            PREV_TAG=$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)
-            if [[ -n "$PREV_TAG" ]]; then
-              git log "${PREV_TAG}..HEAD" --pretty=format:"%s" --no-merges | grep -v '\[skip ci\]' | head -n 8 > "$NOTES_FILE" || true
-            else
-              git log -n 6 --pretty=format:"%s" --no-merges | grep -v '\[skip ci\]' > "$NOTES_FILE" || true
+            awk -v version="$VERSION_NAME" '$1 == "##" { if (found) exit; found = ($2 == "[" version "]"); next } found && /^- / { print substr($0, 3) }' CHANGELOG.md > "$NOTES_FILE"
+            if [[ ! -s "$NOTES_FILE" ]]; then
+              PREV_TAG=$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)
+              if [[ -n "$PREV_TAG" ]]; then
+                git log "${PREV_TAG}..HEAD" --pretty=format:"%s" --no-merges | grep -v '\[skip ci\]' | head -n 8 > "$NOTES_FILE" || true
+              else
+                git log -n 6 --pretty=format:"%s" --no-merges | grep -v '\[skip ci\]' > "$NOTES_FILE" || true
+              fi
             fi
           fi
           if [[ ! -s "$NOTES_FILE" ]]; then
@@ -133,31 +155,24 @@ jobs:
             echo "Existing Zenith Launcher installs (v2.7.0+) will detect this release automatically and offer a 1-tap in-app update."
           } > release_body.md
 
-      - name: Create or update GitHub Release with APK asset
+      - name: Create GitHub Release with APK asset
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.meta.outputs.tag }}
           APK_NAME: ${{ steps.meta.outputs.apk_name }}
+        shell: bash
         run: |
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK_NAME" --clobber
-            gh release edit "$TAG" --notes-file release_body.md --latest
-          else
-            gh release create "$TAG" "$APK_NAME" \
-              --title "Zenith Launcher ${TAG}" \
-              --notes-file release_body.md \
-              --latest
-          fi
+          gh release create "$TAG" "$APK_NAME" --verify-tag --title "Zenith Launcher ${TAG}" --notes-file release_body.md --latest
 
       - name: Commit updated update.json to main
         env:
           TAG: ${{ steps.meta.outputs.tag }}
+        shell: bash
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git fetch origin main
           git checkout -B main origin/main
-          # Regenerate update.json on top of latest main
           VERSION_CODE="${{ steps.meta.outputs.version_code }}"
           VERSION_NAME="${{ steps.meta.outputs.version_name }}"
           APK_NAME="${{ steps.meta.outputs.apk_name }}"

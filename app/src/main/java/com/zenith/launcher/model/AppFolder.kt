@@ -17,7 +17,7 @@ enum class FolderStyle(
     LARGE_2X2(2, 2, "Large 2×2", "4 direct-tap icons"),
     LARGE_3X3(2, 2, "Large 3×3", "Up to 9 direct-tap icons"),
     FEATURED_1_PLUS_4(2, 2, "Featured 1+4", "1 hero app + 4 quick slots"),
-    HORIZONTAL_PILL(2, 1, "Horizontal Pill", "Wide 2×1 bar, quick launch");
+    HORIZONTAL_PILL(2, 1, "Horizontal Pill", "Wide bar, quick launch");
 
     val isExpanded: Boolean get() = spanX > 1 || spanY > 1
 }

@@ -165,7 +165,7 @@ class ConversationAssistantTest {
 
     @Test
     fun `mock engine fixes common spelling grammar and generates contextual smart replies`() = runBlocking {
-        val engine = MockMessageAssistantEngine()
+        val engine: MessageAssistantEngine = MockMessageAssistantEngine()
         val ctx = listOf(ChatMessage(MessageSender.OTHER, "Can we move our call to 3pm?"))
 
         val analysis = engine.analyzeDraft(
@@ -205,7 +205,7 @@ class ConversationAssistantTest {
 
     @Test
     fun `mock engine fixes phrase grammar errors and polishes scheduling replies contextually`() = runBlocking {
-        val engine = MockMessageAssistantEngine()
+        val engine: MessageAssistantEngine = MockMessageAssistantEngine()
         val ctx = listOf(
             ChatMessage(MessageSender.OTHER, "Hey! Can we meet tomorrow afternoon?"),
         )
@@ -240,7 +240,10 @@ class ConversationAssistantTest {
         assertEquals("Happy birthday, Priya!", engine.fixGrammarAndSpelling("hbd priya"))
 
         // Traditional valid idiom stays unchanged in grammarFixed, modernized only in polishedSuggestions
-        val traditional = engine.analyzeDraft(emptyList(), "many happy returns of the day", ReplyTone.FRIENDLY_CASUAL)
+        val traditional = engine.analyzeDraft(
+            emptyList(), "many happy returns of the day", ReplyTone.FRIENDLY_CASUAL,
+            UsEnglishStyle.EVERYDAY_CASUAL, RefineAction.REGENERATE,
+        )
         assertFalse(traditional.hasGrammarIssues)
         assertTrue(traditional.polishedSuggestions.any { it.contains("Happy birthday!", ignoreCase = true) })
 

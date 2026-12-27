@@ -96,6 +96,7 @@ import com.zenith.launcher.ui.LauncherViewModel
 import com.zenith.launcher.ui.components.LiquidGlassDialog
 import com.zenith.launcher.ui.components.LiquidGlassDialogButton
 import com.zenith.launcher.ui.components.LiquidGlassTextField
+import com.zenith.launcher.ui.components.zenithClickable
 import com.zenith.launcher.util.SocialMediaTimerEngine
 
 private data class GesturePickerTarget(
@@ -916,7 +917,7 @@ private fun HubSubmenuRow(
             .fillMaxWidth()
             .heightIn(min = 64.dp)
             .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
+            .zenithClickable(onClick = onClick)
             .padding(vertical = 8.dp),
     ) {
         Box(

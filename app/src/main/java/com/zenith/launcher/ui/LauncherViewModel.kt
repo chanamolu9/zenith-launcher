@@ -5,9 +5,12 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.zenith.launcher.assistant.AssistantPrivacyGuard
 import com.zenith.launcher.assistant.AssistantSettings
+import com.zenith.launcher.assistant.ChatMessage
 import com.zenith.launcher.assistant.ConversationAssistantCoordinator
 import com.zenith.launcher.assistant.MessageAssistantEngine
+import com.zenith.launcher.assistant.MessageSender
 import com.zenith.launcher.assistant.SecureAssistantStore
 import com.zenith.launcher.assistant.SharedAssistantContext
 import com.zenith.launcher.data.AppRepository
@@ -1537,6 +1540,24 @@ class LauncherViewModel(
         sharedAssistantContextFlow.value = context
     }
 
+    fun canDraftReply(item: ActiveNotificationItem): Boolean {
+        val settings = assistantStore.currentSettings
+        return AssistantPrivacyGuard.shouldAllowPackage(item.packageName, settings.allowedPackages, settings.enabled)
+    }
+
+    fun draftReply(item: ActiveNotificationItem) {
+        if (!canDraftReply(item)) return
+        val thread = ZenithNotificationListenerService.assistantThreadBuffer
+            .threadFor(item.packageName, item.key, assistantStore.currentSettings.contextDepth)
+            .ifEmpty { listOf(ChatMessage(MessageSender.OTHER, item.text, item.postTimeMs)) }
+        openConversationAssistant(
+            SharedAssistantContext(
+                conversationLines = thread,
+                sourceLabel = if (item.title.isNotEmpty()) "Reply to ${item.title}" else "Draft Reply",
+            ),
+        )
+    }
+
     fun dismissConversationAssistant() {
         sharedAssistantContextFlow.value = null
     }
@@ -1544,6 +1565,7 @@ class LauncherViewModel(
     fun updateAssistantSettings(transform: (AssistantSettings) -> AssistantSettings) {
         assistantStore.updateSettings(transform)
         val updated = assistantStore.currentSettings
+        ZenithNotificationListenerService.assistantThreadBuffer.retainAllowed(updated)
         if (updated.enabled && !ZenithAccessibilityService.isRunning) {
             _effects.tryEmit(LauncherEffect.PromptAccessibilityService)
         }

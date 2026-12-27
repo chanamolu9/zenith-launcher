@@ -1,7 +1,6 @@
 package com.zenith.launcher.ui.home
 
 import android.graphics.Rect
-import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -11,6 +10,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -44,7 +46,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -52,9 +53,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -69,6 +74,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.zIndex
 import com.zenith.launcher.model.AppInfo
 import com.zenith.launcher.model.AppLabelFontSize
@@ -82,6 +88,7 @@ import com.zenith.launcher.ui.components.springPressScale
 import com.zenith.launcher.ui.components.toAndroidRect
 import com.zenith.launcher.util.HomeGestureEngine
 import com.zenith.launcher.util.LoadedAppIcon
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.hypot
 
@@ -137,10 +144,21 @@ fun DraggableHomeGrid(
     var totalDragTravel by remember { mutableFloatStateOf(0f) }
     var didReorder by remember { mutableStateOf(false) }
 
-    // Drop-to-folder merge state
+    // Drop-to-folder merge state. hoverCandidateKey tracks the app cell under the
+    // pointer's bullseye; the LaunchedEffect below is the single place that arms
+    // armedMergeTargetKey after the dwell delay (it keeps running even when the
+    // finger is stationary and onDrag stops firing).
     var hoverCandidateKey by remember { mutableStateOf<String?>(null) }
-    var hoverEnteredAtMs by remember { mutableLongStateOf(0L) }
     var armedMergeTargetKey by remember { mutableStateOf<String?>(null) }
+
+    // Long-press actions open on release, once it is clear the hold never became a drag.
+    // Cells see the release before the grid's drag detector resets its state.
+    val gridScope = androidx.compose.runtime.rememberCoroutineScope()
+    val latestIsOverlayOpen by rememberUpdatedState(isOverlayOpen)
+    fun requestLongPress(action: () -> Unit) {
+        if (latestIsOverlayOpen || didReorder || totalDragTravel >= dragSlopPx) return
+        gridScope.launch { action() }
+    }
 
     // Cross-page edge transfer state (-1 = prev page, 0 = none, +1 = next page)
     var edgeTransferDir by remember { mutableIntStateOf(0) }
@@ -192,6 +210,10 @@ fun DraggableHomeGrid(
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         }
     }
+
+    // Outline of the cells the lifted item will land in when released.
+    val showDropOutline = draggingKey != null && armedMergeTargetKey == null && edgeTransferDir == 0
+    val outlineColor = MaterialTheme.colorScheme.primary
 
     val mergeTargetItem = armedMergeTargetKey?.let { key ->
         localItems.firstOrNull { it.stableKey == key }
@@ -280,6 +302,11 @@ fun DraggableHomeGrid(
                         .fillMaxWidth()
                         .height(contentHeightDp + 6.dp)
                         .padding(top = 2.dp, bottom = 4.dp)
+                        .drawBehind {
+                            if (!showDropOutline) return@drawBehind
+                            allPlacements.firstOrNull { it.stableKey == draggingKey }
+                                ?.let { drawDropOutline(rectFor(it).translate(0f, -topPadPx), outlineColor) }
+                        }
                         .pointerInput(Unit) {
                             detectDragGesturesAfterLongPress(
                                 onDragStart = { startOffset ->
@@ -342,20 +369,25 @@ fun DraggableHomeGrid(
                                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             }
                                             return@detectDragGesturesAfterLongPress
+                                        } else if (armedMergeTargetKey == targetItem.stableKey) {
+                                            armedMergeTargetKey = null
                                         }
                                     }
                                     if (draggedItem is HomeGridItem.App && targetItem is HomeGridItem.App) {
-                                        if (normDx <= 0.26f && normDy <= 0.26f) {
-                                            val now = SystemClock.uptimeMillis()
+                                        val inBullseye = normDx <= 0.26f && normDy <= 0.26f
+                                        if (inBullseye) {
                                             if (hoverCandidateKey != targetItem.stableKey) {
                                                 hoverCandidateKey = targetItem.stableKey
-                                                hoverEnteredAtMs = now
-                                            } else if (now - hoverEnteredAtMs >= 340L && armedMergeTargetKey != targetItem.stableKey) {
-                                                armedMergeTargetKey = targetItem.stableKey
-                                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                             }
+                                            // Dwell in the bullseye arms the merge via
+                                            // LaunchedEffect; suppress reorder swaps meanwhile.
                                             return@detectDragGesturesAfterLongPress
                                         }
+                                        if (hoverCandidateKey == targetItem.stableKey) hoverCandidateKey = null
+                                        if (armedMergeTargetKey == targetItem.stableKey) armedMergeTargetKey = null
+                                    } else {
+                                        hoverCandidateKey = null
+                                        armedMergeTargetKey = null
                                     }
 
                                     val fromIdx = localItems.indexOfFirst { it.stableKey == activeKey }
@@ -378,7 +410,6 @@ fun DraggableHomeGrid(
                                 },
                                 onDragEnd = {
                                     val finishedKey = draggingKey
-                                    val wasTapHold = !didReorder && totalDragTravel < dragSlopPx && edgeTransferDir == 0 && armedMergeTargetKey == null
                                     val finalItems = localItems
                                     val shouldSaveOrder = didReorder
                                     val finalMergeKey = armedMergeTargetKey
@@ -400,10 +431,6 @@ fun DraggableHomeGrid(
                                         draggedItem is HomeGridItem.App && mergeTarget is HomeGridItem.Folder -> latestOnDropAppIntoFolder(draggedItem.app, mergeTarget.folder)
                                         draggedItem is HomeGridItem.App && mergeTarget is HomeGridItem.App -> latestOnDropAppOntoApp(draggedItem.app, mergeTarget.app)
                                         shouldSaveOrder -> latestOnOrderCommitted(finalItems.map { it.stableKey })
-                                        wasTapHold && draggedItem != null -> when (draggedItem) {
-                                            is HomeGridItem.App -> latestOnAppLongClick(draggedItem.app)
-                                            is HomeGridItem.Folder -> latestOnFolderLongClick(draggedItem.folder)
-                                        }
                                     }
                                 },
                                 onDragCancel = {
@@ -471,7 +498,9 @@ fun DraggableHomeGrid(
                                 unreadCount = unreadCounts[item.app.packageName] ?: 0,
                                 loadAppIcon = loadAppIcon,
                                 onClick = { bounds -> if (draggingKey == null) onAppClick(item.app, bounds) },
-                                modifier = cellModifier,
+                                modifier = cellModifier.zenithCellLongPress {
+                                    requestLongPress { onAppLongClick(item.app) }
+                                },
                             )
                             is HomeGridItem.Folder -> {
                                 val folderUnread = item.folder.apps.sumOf { unreadCounts[it.packageName] ?: 0 }
@@ -483,10 +512,12 @@ fun DraggableHomeGrid(
                                         unreadCount = folderUnread,
                                         onOpenFolder = { if (draggingKey == null) onFolderClick(item.folder) },
                                         onAppClick = { app, bounds -> if (draggingKey == null) onAppClick(app, bounds) },
-                                        onLongClick = { if (draggingKey == null) onFolderLongClick(item.folder) },
-                                        enableLongClick = false,
                                         labelFontSize = labelFontSize,
-                                        modifier = cellModifier,
+                                        spanX = placement.spanX,
+                                        spanY = placement.spanY,
+                                        modifier = cellModifier.zenithCellLongPress {
+                                            requestLongPress { onFolderLongClick(item.folder) }
+                                        },
                                     )
                                 } else {
                                     HomeGridFolderItem(
@@ -502,7 +533,9 @@ fun DraggableHomeGrid(
                                         onClick = { if (draggingKey == null) onFolderClick(item.folder) },
                                         onLongClick = {},
                                         enableLongClick = false,
-                                        modifier = cellModifier,
+                                        modifier = cellModifier.zenithCellLongPress {
+                                            requestLongPress { onFolderLongClick(item.folder) }
+                                        },
                                     )
                                 }
                             }
@@ -521,6 +554,14 @@ fun DraggableHomeGrid(
             contentPadding = PaddingValues(top = 2.dp, bottom = 4.dp),
             modifier = Modifier
                 .fillMaxSize()
+                .drawBehind {
+                    if (!showDropOutline) return@drawBehind
+                    val layout = gridState.layoutInfo
+                    layout.visibleItemsInfo.firstOrNull { it.key == draggingKey }?.let { info ->
+                        val origin = Offset(info.offset.x.toFloat(), (info.offset.y + layout.beforeContentPadding).toFloat())
+                        drawDropOutline(androidx.compose.ui.geometry.Rect(origin, info.size.toSize()), outlineColor)
+                    }
+                }
                 .pointerInput(Unit) {
                     detectDragGesturesAfterLongPress(
                         onDragStart = { startOffset ->
@@ -605,29 +646,19 @@ fun DraggableHomeGrid(
                                 }
                             }
 
-                            // 3. Dwell on App center bullseye to group two apps into a new folder
+                            // 3. Dwell on App center bullseye to group two apps into a new folder.
+                            // The LaunchedEffect on hoverCandidateKey is the single arming path;
+                            // here we only track the candidate and suppress reorder while dwelling.
                             if (draggedItem is HomeGridItem.App && targetItem is HomeGridItem.App) {
                                 val inBullseye = normDx <= 0.24f && normDy <= 0.24f
                                 if (inBullseye) {
-                                    val now = SystemClock.uptimeMillis()
                                     if (hoverCandidateKey != targetKey) {
                                         hoverCandidateKey = targetKey
-                                        hoverEnteredAtMs = now
-                                    } else if (now - hoverEnteredAtMs >= 340L) {
-                                        if (armedMergeTargetKey != targetKey) {
-                                            armedMergeTargetKey = targetKey
-                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        }
-                                        return@detectDragGesturesAfterLongPress
                                     }
-                                    // Wait briefly while dwelling in bullseye before swapping
-                                    if (now - hoverEnteredAtMs < 340L && hypot(dragAmount.x, dragAmount.y) < 6f) {
-                                        return@detectDragGesturesAfterLongPress
-                                    }
-                                } else {
-                                    if (hoverCandidateKey == targetKey) hoverCandidateKey = null
-                                    if (armedMergeTargetKey == targetKey) armedMergeTargetKey = null
+                                    return@detectDragGesturesAfterLongPress
                                 }
+                                if (hoverCandidateKey == targetKey) hoverCandidateKey = null
+                                if (armedMergeTargetKey == targetKey) armedMergeTargetKey = null
                             } else {
                                 hoverCandidateKey = null
                                 armedMergeTargetKey = null
@@ -657,7 +688,6 @@ fun DraggableHomeGrid(
                         },
                         onDragEnd = {
                             val finishedKey = draggingKey
-                            val wasTapHold = !didReorder && totalDragTravel < dragSlopPx && edgeTransferDir == 0 && armedMergeTargetKey == null
                             val finalItems = localItems
                             val shouldSaveOrder = didReorder
                             val finalMergeKey = armedMergeTargetKey
@@ -687,12 +717,6 @@ fun DraggableHomeGrid(
                                 }
                                 shouldSaveOrder -> {
                                     latestOnOrderCommitted(finalItems.map { it.stableKey })
-                                }
-                                wasTapHold && draggedItem != null -> {
-                                    when (draggedItem) {
-                                        is HomeGridItem.App -> latestOnAppLongClick(draggedItem.app)
-                                        is HomeGridItem.Folder -> latestOnFolderLongClick(draggedItem.folder)
-                                    }
                                 }
                             }
                         },
@@ -780,7 +804,9 @@ fun DraggableHomeGrid(
                         onClick = { bounds ->
                             if (draggingKey == null) onAppClick(item.app, bounds)
                         },
-                        modifier = itemModifier,
+                        modifier = itemModifier.zenithCellLongPress {
+                            requestLongPress { onAppLongClick(item.app) }
+                        },
                     )
                     is HomeGridItem.Folder -> {
                         val folderUnread = item.folder.apps.sumOf { unreadCounts[it.packageName] ?: 0 }
@@ -799,7 +825,9 @@ fun DraggableHomeGrid(
                             },
                             onLongClick = {},
                             enableLongClick = false,
-                            modifier = itemModifier,
+                            modifier = itemModifier.zenithCellLongPress {
+                                requestLongPress { onFolderLongClick(item.folder) }
+                            },
                         )
                     }
                 }
@@ -866,6 +894,36 @@ fun DraggableHomeGrid(
                     color = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
                 )
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawDropOutline(rect: androidx.compose.ui.geometry.Rect, color: Color) {
+    val radius = CornerRadius(18.dp.toPx())
+    drawRoundRect(color.copy(alpha = 0.12f), rect.topLeft, rect.size, radius)
+    drawRoundRect(color.copy(alpha = 0.60f), rect.topLeft, rect.size, radius, style = Stroke(2.dp.toPx()))
+}
+
+/**
+ * Non-consuming long-press detector for grid cells. Unlike `combinedClickable`,
+ * it never consumes pointer events, so the grid's drag gesture keeps working.
+ * [onLongPress] fires when the finger lifts after a long-press.
+ */
+@Composable
+private fun Modifier.zenithCellLongPress(onLongPress: () -> Unit): Modifier {
+    val latestOnLongPress by rememberUpdatedState(onLongPress)
+    return pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            if (awaitLongPressOrCancellation(down.id) == null) return@awaitEachGesture
+            while (true) {
+                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                    ?: return@awaitEachGesture
+                if (!change.pressed) {
+                    latestOnLongPress()
+                    return@awaitEachGesture
+                }
             }
         }
     }

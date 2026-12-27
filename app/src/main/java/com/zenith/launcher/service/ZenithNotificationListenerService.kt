@@ -15,6 +15,12 @@ import android.service.notification.StatusBarNotification
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.app.NotificationCompat
+import com.zenith.launcher.assistant.AssistantPrivacyGuard
+import com.zenith.launcher.assistant.AssistantSettings
+import com.zenith.launcher.assistant.ConversationAssistantCoordinator
+import com.zenith.launcher.assistant.MessageSender
+import com.zenith.launcher.assistant.NotificationThreadBuffer
 import com.zenith.launcher.util.ZenithUxMath
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -65,6 +71,7 @@ class ZenithNotificationListenerService : NotificationListenerService() {
     private val pendingIntentPackages = linkedMapOf<String, String>()
     private var cachedAlbumArtKey: String = ""
     private var cachedAlbumArt: ImageBitmap? = null
+    private val assistantStore by lazy { ConversationAssistantCoordinator.ensureInitialized(applicationContext) }
 
     private val controllerCallback = object : MediaController.Callback() {
         override fun onPlaybackStateChanged(state: PlaybackState?) {
@@ -116,7 +123,18 @@ class ZenithNotificationListenerService : NotificationListenerService() {
             runCatching { cancelNotification(sbn.key) }
             return
         }
+        if (sbn != null) bufferMessagingNotification(sbn)
         refreshNotifications()
+    }
+
+    /**
+     * Feeds the in-memory assistant thread buffer from MessagingStyle notifications.
+     * Hard-gated by the assistant allow-list and banking/auth blocklist; the buffer
+     * itself is volatile RAM only and cleared with the process.
+     */
+    private fun bufferMessagingNotification(sbn: StatusBarNotification) {
+        val settings = runCatching { assistantStore.currentSettings }.getOrNull() ?: return
+        bufferMessagingNotification(sbn, settings, assistantThreadBuffer)
     }
 
     private fun activeSuppressedPackages(): Set<String> {
@@ -139,6 +157,7 @@ class ZenithNotificationListenerService : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
+        if (sbn != null) assistantThreadBuffer.remove(sbn.packageName, sbn.key)
         refreshNotifications()
     }
 
@@ -320,6 +339,7 @@ class ZenithNotificationListenerService : NotificationListenerService() {
         mediaSessionManager = null
         pendingIntents.clear()
         pendingIntentPackages.clear()
+        assistantThreadBuffer.clear()
         if (instance === this) instance = null
         _isConnected.value = false
         _unreadCounts.value = emptyMap()
@@ -377,6 +397,37 @@ class ZenithNotificationListenerService : NotificationListenerService() {
 
         private val _nowPlaying = MutableStateFlow<MediaPlaybackState?>(null)
         val nowPlaying: StateFlow<MediaPlaybackState?> = _nowPlaying.asStateFlow()
+
+        internal fun bufferMessagingNotification(
+            sbn: StatusBarNotification,
+            settings: AssistantSettings,
+            buffer: NotificationThreadBuffer,
+        ) {
+            val pkg = sbn.packageName
+            if (!AssistantPrivacyGuard.shouldAllowPackage(pkg, settings.allowedPackages, settings.enabled)) return
+            val notif = sbn.notification ?: return
+            if ((notif.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
+            val style = runCatching {
+                NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notif)
+            }.getOrNull() ?: return
+            style.messages.forEach { msg ->
+                // MessagingStyle marks the device user's own messages with a null person.
+                val name = msg.person?.name?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                val isSelf = msg.person == null || (msg.person?.key != null && msg.person?.key == style.user.key)
+                buffer.append(
+                    packageName = pkg,
+                    // 1:1 chats have no conversation title, so key by notification to keep people apart.
+                    conversationKey = sbn.key,
+                    sender = if (isSelf) MessageSender.SELF else MessageSender.OTHER,
+                    text = msg.text?.toString().orEmpty(),
+                    timestampMillis = msg.timestamp,
+                    senderName = if (isSelf) null else name,
+                )
+            }
+        }
+
+        /** Volatile in-RAM thread buffer shared with the conversation assistant. */
+        internal val assistantThreadBuffer = NotificationThreadBuffer()
 
         fun togglePlayPause() {
             val ctrl = instance?.activeController ?: return

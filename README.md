@@ -1,10 +1,13 @@
 # Zenith Launcher
 
-A minimalist, focus-first Android home screen launcher built with **Kotlin**, **Jetpack Compose**, and **Material 3** — featuring **Living Liquid Glass** optics, real-time animated weather skies, smart folders, pro drag-and-drop, Spotlight universal search, and Focus Modes.
+A minimalist, focus-first Android home screen launcher built with **Kotlin**, **Jetpack Compose**, and **Material 3** — featuring **Living Liquid Glass** optics, real-time animated weather skies, smart folders, pro drag-and-drop, Spotlight universal search, and Focus Modes. [Download the latest release](https://github.com/chanamolu9/zenith-launcher/releases/latest).
 
 ---
 
-## Highlights (v3.0.19)
+## Highlights (v3.0.20)
+
+- **Keyboard-first folder search**: While you search in the folder wizard, the search box and results stay above the keyboard. Tap the checkmark or keyboard Done to return to setup with your selections intact.
+- **Quick Notes & motion**: Swipe a note to complete it. Completed notes leave Home, search and the active list; open Completed to restore or delete them. Home, drawer and Settings controls have spring press feedback.
 
 ### Zero-Dead-Space Folders, Squared Quick-Open Cards & Clear Glass Icons
 - **Zero-Dead-Space Folders (v3.0.19)**: Tightened inner padding, proportional `fittedIconSize` scaling, sparse-row collapsing (`matrixRowCounts`), compact `2×2` preview spacing, adaptive-height popup overlays (no forced `120dp` floor), and **4-column** grids for folders with `>= 4` apps across `ExpandedFolderTile` and `LiquidGlassFolderOverlay`.
@@ -18,7 +21,7 @@ A minimalist, focus-first Android home screen launcher built with **Kotlin**, **
 - **Shared-Transition Now Playing & IME Dot Rail**: `NowPlayingSharedOverlayPill` expands in a sibling `SharedTransitionLayout` over a fixed `60.dp` Home slot so the pager never remeasures (with bounded `tanh` press lean), `WaveAlphabetScroller` collapses to `4.5.dp` dots while the keyboard is open, and the drawer unread pill uses an M3 `16.dp` `primaryContainer` count badge (`999+` cap) + `View ›`.
 - **Unified `ZenithTokens` Theme & Native System Routing**: Shared surface scrims, specular frost sheen, normalized row heights/touch targets (`64.dp` Hub / `56.dp` switch & drawer / `52.dp` Notes / `54.dp` Now Playing), and native Android shade/Recents routing (legacy `ControlCenterOverlay` / `AppSwitcherOverlay` removed).
 - **Birthdays, Hydration & Reply Assistant**: Upcoming birthdays with quick-snooze notifications (`10–60 min`) and rotating yearly drafts, adaptive Hydration first-check-in & safe skip recalculation, and in-app Reply & Grammar Assistant overlay via `TYPE_ACCESSIBILITY_OVERLAY`.
-- **Headless Test, Animation & Screenshot Suite**: One-command [`scripts/verify-zenith.sh`](scripts/verify-zenith.sh) and [`scripts/devin-audit.sh`](scripts/devin-audit.sh) running **33 JVM & Robolectric suites (174 tests, 0 failures, 0 lint errors)** — including interactive Compose typing, navigation, folder wizard, and assistant click-through suites — static UI/animation audit, 16 PNG renders, and APK build — see [`docs/TEST_ENVIRONMENT.md`](docs/TEST_ENVIRONMENT.md) and [`docs/DEVIN_TEST_GUIDE.md`](docs/DEVIN_TEST_GUIDE.md).
+- **Headless Test, Animation & Screenshot Suite**: One-command [`scripts/verify-zenith.sh`](scripts/verify-zenith.sh) and [`scripts/devin-audit.sh`](scripts/devin-audit.sh) running the JVM & Robolectric suite with zero failures and zero lint errors — including interactive Compose typing, navigation, folder wizard, and assistant click-through suites — static UI/animation audit, 16 PNG renders, and APK build — see [`docs/TEST_ENVIRONMENT.md`](docs/TEST_ENVIRONMENT.md) and [`docs/DEVIN_TEST_GUIDE.md`](docs/DEVIN_TEST_GUIDE.md).
 
 ### Reactive UX, StandBy Charging & Smooth Gestures (v2.8.0+)
 - **Reactive Liquid Glass Touch & Spring Animations**: Responsive press/glow touch feedback, spring dialog transitions, and 1-tap `AppActionsBottomSheet` quick actions.
@@ -71,7 +74,7 @@ A minimalist, focus-first Android home screen launcher built with **Kotlin**, **
 
 ### Focus Modes, Quick Notes, Gestures & Backup
 - **Focus Modes**: 1-tap *Standard*, *Work Focus*, *Fitness*, and *Wind Down* profiles mute distracting app categories from Home and default browsing while keeping them searchable on demand.
-- **Quick Notes Widget**: Built-in checklist card on Home plus full scratchpad overlay.
+- **Quick Notes Widget**: Built-in checklist card on Home plus a full scratchpad overlay with swipe-to-complete, an explicit Completed archive, and restore/delete controls.
 - **Customizable Gestures**: Configure Swipe Up, Swipe Down, Swipe Left, Swipe Right, and Double Tap (including Lock Screen, Recents, Notifications Shade, and Cycle Focus Mode).
 - **JSON Backup & Restore**: Export and restore your complete launcher layout, folders, custom icon ordering, renames, hidden apps, notes, and theme via Android Storage Access Framework.
 
@@ -101,7 +104,7 @@ zenith-launcher/
 │       │       │   ├── settings/                 # SettingsScreen
 │       │       │   └── theme/                    # Material 3 + AMOLED + Dynamic Color + ZenithTokens
 │       │       └── util/                         # FuzzyMatcher, SpotlightEngine, IconShapeAnalyzer, Projector, ZenithUxMath
-│       └── test/java/com/zenith/launcher/        # 174 JVM & Robolectric tests across 33 suites
+│       └── test/java/com/zenith/launcher/        # JVM & Robolectric regression tests
 ├── docs/
 │   ├── ARCHITECTURE.md                           # Detailed architecture & design notes
 │   ├── DEVIN_TEST_GUIDE.md                       # Multi-frame audit & Devin playbook
@@ -126,13 +129,13 @@ zenith-launcher/
 ### Commands
 
 ```bash
-# Run full verification (18 suites / 95 tests + Lint + Debug APK)
+# Run full verification (tests + Lint + Debug APK)
 ./scripts/verify-zenith.sh
 
 # Run full audit with static UI scan + 15 headless PNG screenshots
 ./scripts/devin-audit.sh
 
-# Run all 95 JVM & Robolectric unit tests
+# Run all JVM & Robolectric unit tests
 ./gradlew :app:testDebugUnitTest
 
 # Assemble debug APK

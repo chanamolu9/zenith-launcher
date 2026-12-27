@@ -26,11 +26,11 @@ class HomeGridPlacementTest {
         ),
     )
 
-    private fun folder(id: String, style: FolderStyle) = HomeGridItem.Folder(
+    private fun folder(id: String, style: FolderStyle, appCount: Int = 1) = HomeGridItem.Folder(
         ResolvedFolder(
             id = id,
             name = id,
-            apps = listOf(app("${id}_1").app),
+            apps = (1..appCount).map { app("${id}_$it").app },
             onHomePage = true,
             appearance = FolderAppearance(style = style),
         ),
@@ -81,7 +81,7 @@ class HomeGridPlacementTest {
     }
 
     @Test
-    fun `2x1 horizontal pill advances row when only 1 column remains and backfills gap`() {
+    fun `wide horizontal pill advances row when only 1 column remains and backfills gap`() {
         val items = listOf(
             app("a1"),
             app("a2"),
@@ -177,6 +177,47 @@ class HomeGridPlacementTest {
         val legacyJson = """{"zenithBackupVersion": 2, "folders": [{"id": "old", "name": "Old", "onHomePage": true, "appKeys": ["x/y"]}]}"""
         val legacyRestored = LauncherBackupCodec.importFromJson(legacyJson)!!
         assertEquals(FolderAppearance(), legacyRestored.folders.single().appearance)
+    }
+
+    @Test
+    fun `folder footprints keep the proportions of their icon layout`() {
+        fun spans(style: FolderStyle, rows: Int = 6, apps: Int = 9) = (3..5).map { cols ->
+            HomeGridPlacementEngine.spanFor(folder("f", style, apps), columns = cols, maxRows = rows)
+        }
+        assertEquals(listOf(1 to 1, 1 to 1, 1 to 1), spans(FolderStyle.COMPACT_2X2))
+        assertEquals(listOf(2 to 2, 2 to 2, 2 to 2), spans(FolderStyle.LARGE_2X2))
+        assertEquals(listOf(2 to 2, 2 to 2, 3 to 2), spans(FolderStyle.FEATURED_1_PLUS_4))
+        assertEquals(listOf(2 to 2, 2 to 2, 3 to 3), spans(FolderStyle.LARGE_3X3))
+        assertEquals(listOf(2 to 2, 2 to 2, 2 to 2), spans(FolderStyle.LARGE_3X3, rows = 4))
+        assertEquals(listOf(2 to 2, 2 to 2, 2 to 2), spans(FolderStyle.LARGE_3X3, apps = 3))
+    }
+
+    @Test
+    fun `rendered page uses the same spans as pagination on short grids`() {
+        val items = listOf(folder("tools", FolderStyle.LARGE_3X3, appCount = 9)) + (1..8).map { app("a$it") }
+        for (cols in 3..5) {
+            for (rows in 4..9) {
+                val page = HomeGridPlacementEngine.packSinglePage(items, cols, rows)
+                val rendered = HomeGridPlacementEngine.packAllRows(page.placements.map { it.item }, cols, rows)
+                assertEquals("${cols}x$rows", page.placements, rendered)
+            }
+        }
+    }
+
+    @Test
+    fun `every style resolves on degenerate grids`() {
+        for (style in FolderStyle.entries) {
+            assertEquals(1 to 1, HomeGridPlacementEngine.spanFor(folder("f", style, 9), columns = 1, maxRows = 1))
+        }
+    }
+
+    @Test
+    fun `horizontal pill widens with columns but never fills the row`() {
+        val pill = folder("social", FolderStyle.HORIZONTAL_PILL)
+        assertEquals(2 to 1, HomeGridPlacementEngine.spanFor(pill, columns = 3, maxRows = 6))
+        assertEquals(3 to 1, HomeGridPlacementEngine.spanFor(pill, columns = 4, maxRows = 6))
+        assertEquals(3 to 1, HomeGridPlacementEngine.spanFor(pill, columns = 5, maxRows = 6))
+        assertTrue(HomeGridPlacementEngine.spanFor(pill, columns = 3, maxRows = 6).first < 3)
     }
 
     @Test

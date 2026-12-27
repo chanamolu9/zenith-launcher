@@ -1,6 +1,6 @@
 # Privacy Policy — Zenith Launcher
 
-**Effective Date:** December 24, 2026  
+**Effective Date:** December 27, 2026
 **Developer:** Zenith Launcher (`io.github.chanamolu9.zenithlauncher`)  
 **Repository / Contact:** https://github.com/chanamolu9/zenith-launcher
 
@@ -29,28 +29,31 @@ If you use **Backup & Restore**, Zenith writes or reads a JSON file only at the 
 - **Purpose:** As an Android Home Screen launcher, Zenith queries installed launchable apps via Android's `LauncherApps` API so you can display, search, organize into folders, and launch your apps.
 - **Retention:** Your installed app list never leaves your device.
 
-### Accessibility Service (`Zenith Gestures`) — Optional
+### Accessibility Service (`Zenith Gestures` and Reply Assistant) — Optional
 - **Purpose:** Used exclusively for optional user-enabled actions:
   1. Lock screen (`GLOBAL_ACTION_LOCK_SCREEN`)
   2. Expand notification shade (`GLOBAL_ACTION_NOTIFICATIONS`)
   3. Open App Switcher / Recents (`GLOBAL_ACTION_RECENTS`)
   4. Open the native Power / Restart menu (`GLOBAL_ACTION_POWER_DIALOG`)
   5. Close monitored Social Media apps when the user's configured viewing timer expires (inspects only `event.packageName` on window state changes)
-- **Strict Safeguards:** `canRetrieveWindowContent` is set to `false` in the service configuration. Zenith **never** reads screen text, keystrokes, passwords, or personal content, and collects or transmits **zero** accessibility data.
+  6. Power the opt-in Reply Assistant inside user-selected messaging and social apps
+- **Reply Assistant content access:** Because the optional Reply Assistant must understand the conversation you choose to polish, enabling it allows Zenith to read the focused draft and visible recent chat text in the apps you select. Zenith ignores password and sensitive fields, processes that content in memory, and does not write other people's chat messages to disk or logs.
+- **Assistant processing:** Without an AI key, the built-in reply and grammar engine runs on device. If you configure the optional Gemini integration, your draft and the provided/recent selected conversation context are sent to Google, or to your custom HTTPS endpoint if one is configured, only to generate the requested reply or refinement. Your API key is stored as an Android Keystore-backed encrypted preference and is excluded from Android backup.
 
 ### Contacts (`READ_CONTACTS`) — Optional
 - **Purpose:** Used solely when you enable **Birthdays → Contact Birthday Wishes** to read contact display names, saved birthday dates, and phone numbers so Zenith can remind you at your chosen time and let you send birthday wishes via your preferred messaging or calling app (and optionally detect your own birthday from Android's local "Me" profile).
 - **Retention:** Contact information is read strictly on-device, never uploaded to any server, and never shared with third parties.
 
-### Notification Access (`Zenith Unread Dots & Now Playing`) — Optional
-- **Purpose:** Powers unread indicator dots on app/folder icons, a short alert preview on icon long-press, and the floating Now Playing media controller pill.
-- **Retention:** Active notification counts, previews, and media metadata are kept strictly in volatile RAM while the launcher runs and are never written to disk or transmitted off-device.
+### Notification Access (`Zenith Unread Dots, Now Playing & Reply Assistant`) — Optional
+- **Purpose:** Powers unread indicator dots on app/folder icons, a short alert preview on icon long-press, the floating Now Playing media controller pill, and recent conversation context for the opt-in Reply Assistant.
+- **Retention:** Active notification counts, previews, and media metadata are kept in volatile RAM while the launcher runs. While the Reply Assistant is enabled, recent eligible notification text from selected messaging apps may also be retained in memory and included in Draft Reply context; it is not written to disk by Zenith.
+- **Optional cloud processing:** If Gemini is configured, the selected draft and recent conversation context may be transmitted as described in the Accessibility Service section. Otherwise, notification-derived reply context is processed by the built-in engine on device.
 
 ---
 
 ## 3. Data Sharing & Selling
 
-Zenith Launcher does **not** sell, rent, or share personal data with third parties, advertisers, or data brokers.
+Zenith Launcher does **not** sell or rent personal data, and does **not** share personal data with advertisers or data brokers. Data is shared only with the optional services described in this policy—weather providers when live weather is enabled, and Google or a user-configured HTTPS endpoint when optional Gemini replies are requested.
 
 ---
 

@@ -1196,6 +1196,8 @@ private fun ZenithLauncherRoot(
                         )
                     },
                     onOpenNotification = viewModel::openNotification,
+                    canDraftReply = viewModel::canDraftReply,
+                    onDraftReply = viewModel::draftReply,
                     onClearFocusMode = { viewModel.setActiveFocusMode(FocusMode.STANDARD) },
                     onOpenSettings = { viewModel.openSettings() },
                     onOpenAppSwitcher = { viewModel.openSystemRecentsFallback() },
@@ -1442,6 +1444,7 @@ private fun ZenithLauncherRoot(
         ConversationAssistantDialog(
             initialContext = sharedCtx,
             defaultTone = uiState.assistantSettings.defaultTone,
+            style = uiState.assistantSettings.usEnglishStyle,
             engine = engine,
             liquidGlassEnabled = glassEnabled,
             onDismiss = viewModel::dismissConversationAssistant,
@@ -1575,6 +1578,9 @@ private fun ZenithLauncherRoot(
                 isEditing = false,
                 liquidGlassEnabled = glassEnabled,
                 allVisibleApps = uiState.visibleApps,
+                gridColumns = uiState.settings.homeGridColumns,
+                homeRows = uiState.settings.homeGridRows,
+                secondaryRows = uiState.settings.secondaryGridRows,
                 loadAppIcon = viewModel::loadAppIcon,
                 onSave = { name, keys, onHome, appearance ->
                     viewModel.createFolder(name, keys, onHome, appearance)
@@ -1596,6 +1602,9 @@ private fun ZenithLauncherRoot(
                 isEditing = true,
                 liquidGlassEnabled = glassEnabled,
                 allVisibleApps = uiState.visibleApps,
+                gridColumns = uiState.settings.homeGridColumns,
+                homeRows = uiState.settings.homeGridRows,
+                secondaryRows = uiState.settings.secondaryGridRows,
                 loadAppIcon = viewModel::loadAppIcon,
                 onSave = { name, keys, onHome, appearance ->
                     viewModel.updateFolder(folder.id, name, keys, onHome, appearance)

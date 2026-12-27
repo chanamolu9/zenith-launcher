@@ -202,7 +202,12 @@ internal fun ReplyAssistantSubmenu(
             modifier = Modifier.fillMaxWidth(),
         )
         Text(
-            text = "Privacy guarantee: Password fields, banking apps, and authentication screens are strictly blocked. Chat text is processed in memory only and never saved to disk.",
+            text = "Privacy guarantee: Password fields, banking apps, and authentication screens are strictly blocked. Chat text is never saved to disk." +
+                if (aSettings.hasApiKeyConfigured) {
+                    " With your Gemini key saved, drafts and recent messages are sent to Google for rewrites."
+                } else {
+                    " Everything is processed on this device."
+                },
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -223,6 +228,22 @@ internal fun ReplyAssistantSubmenu(
                 )
             }
         }
+        SettingsMicroHeader("US English Style")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            com.zenith.launcher.assistant.UsEnglishStyle.entries.forEach { style ->
+                SettingsPillChip(
+                    label = style.label,
+                    selected = aSettings.usEnglishStyle == style,
+                    onClick = { viewModel.updateAssistantSettings { it.copy(usEnglishStyle = style) } },
+                )
+            }
+        }
+        SettingsInlineSwitchRow(
+            title = "Explain Regional Phrasing",
+            subtitle = "Show a short note when a regional phrase is updated",
+            checked = aSettings.showIdiomTip,
+            onCheckedChange = { on -> viewModel.updateAssistantSettings { it.copy(showIdiomTip = on) } },
+        )
         Spacer(modifier = Modifier.height(2.dp))
         Row(
             verticalAlignment = Alignment.CenterVertically,

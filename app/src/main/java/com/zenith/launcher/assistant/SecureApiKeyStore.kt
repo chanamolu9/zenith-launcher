@@ -59,12 +59,17 @@ class SecureAssistantStore(context: Context) {
         val allowedRaw = prefs.getStringSet(KEY_ALLOWED_PACKAGES, null)
         val toneName = prefs.getString(KEY_DEFAULT_TONE, ReplyTone.MATCH_CHAT.name)
         val tone = runCatching { ReplyTone.valueOf(toneName.orEmpty()) }.getOrDefault(ReplyTone.MATCH_CHAT)
+        val styleName = prefs.getString(KEY_US_ENGLISH_STYLE, UsEnglishStyle.EVERYDAY_CASUAL.name)
+        val style = runCatching { UsEnglishStyle.valueOf(styleName.orEmpty()) }
+            .getOrDefault(UsEnglishStyle.EVERYDAY_CASUAL)
         return AssistantSettings(
             enabled = prefs.getBoolean(KEY_ENABLED, false),
             autoDetectGrammar = prefs.getBoolean(KEY_AUTO_GRAMMAR, true),
             contextAlignedPolish = prefs.getBoolean(KEY_CONTEXT_POLISH, true),
             floatingBubbleEnabled = prefs.getBoolean(KEY_FLOATING_BUBBLE, true),
             defaultTone = tone,
+            usEnglishStyle = style,
+            showIdiomTip = prefs.getBoolean(KEY_SHOW_IDIOM_TIP, true),
             contextDepth = prefs.getInt(KEY_CONTEXT_DEPTH, 5).coerceIn(3, 10),
             allowedPackages = allowedRaw?.toSet() ?: AssistantSettings.DEFAULT_MESSAGING_PACKAGES,
             customEndpoint = prefs.getString(KEY_CUSTOM_ENDPOINT, "").orEmpty(),
@@ -80,6 +85,8 @@ class SecureAssistantStore(context: Context) {
             .putBoolean(KEY_CONTEXT_POLISH, s.contextAlignedPolish)
             .putBoolean(KEY_FLOATING_BUBBLE, s.floatingBubbleEnabled)
             .putString(KEY_DEFAULT_TONE, s.defaultTone.name)
+            .putString(KEY_US_ENGLISH_STYLE, s.usEnglishStyle.name)
+            .putBoolean(KEY_SHOW_IDIOM_TIP, s.showIdiomTip)
             .putInt(KEY_CONTEXT_DEPTH, s.contextDepth.coerceIn(3, 10))
             .putStringSet(KEY_ALLOWED_PACKAGES, s.allowedPackages)
             .putString(KEY_CUSTOM_ENDPOINT, s.customEndpoint.trim())
@@ -137,6 +144,8 @@ class SecureAssistantStore(context: Context) {
         private const val KEY_CONTEXT_POLISH = "context_polish"
         private const val KEY_FLOATING_BUBBLE = "floating_bubble"
         private const val KEY_DEFAULT_TONE = "default_tone"
+        private const val KEY_US_ENGLISH_STYLE = "us_english_style"
+        private const val KEY_SHOW_IDIOM_TIP = "show_idiom_tip"
         private const val KEY_CONTEXT_DEPTH = "context_depth"
         private const val KEY_ALLOWED_PACKAGES = "allowed_packages"
         private const val KEY_CUSTOM_ENDPOINT = "custom_endpoint"

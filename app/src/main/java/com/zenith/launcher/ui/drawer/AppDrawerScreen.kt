@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -69,7 +70,6 @@ import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.material.icons.rounded.WorkOutline
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -129,6 +129,7 @@ import com.zenith.launcher.ui.LauncherUiState
 import com.zenith.launcher.ui.components.AppIconView
 import com.zenith.launcher.ui.components.LiquidGlassProminence
 import com.zenith.launcher.ui.components.LiquidGlassSurface
+import com.zenith.launcher.ui.components.ZenithMotionIconButton
 import com.zenith.launcher.ui.components.reactiveGlassTouch
 import com.zenith.launcher.ui.components.springPressScale
 import com.zenith.launcher.ui.components.toAndroidRect
@@ -138,6 +139,7 @@ import com.zenith.launcher.util.SpotlightSettingShortcut
 import com.zenith.launcher.util.ZenithUxMath
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 private enum class DrawerProfileFilter(val label: String) {
     ALL("All"),
@@ -164,6 +166,8 @@ fun AppDrawerScreen(
     onOpenSettingsSubmenu: (String) -> Unit = {},
     onOpenReplyAssistant: () -> Unit = {},
     onOpenNotification: (ActiveNotificationItem) -> Unit = {},
+    canDraftReply: (ActiveNotificationItem) -> Boolean = { false },
+    onDraftReply: (ActiveNotificationItem) -> Unit = {},
     onClearFocusMode: () -> Unit,
     onGeminiClick: () -> Unit = {},
     onVoiceSearchClick: () -> Unit,
@@ -856,6 +860,8 @@ fun AppDrawerScreen(
             onDismissItem = { key -> ZenithNotificationListenerService.dismissNotification(key) },
             onClearAll = { ZenithNotificationListenerService.clearAllNotifications() },
             onDismissSheet = { showNotifInbox = false },
+            canDraftReply = canDraftReply,
+            onDraftReply = onDraftReply,
         )
     }
 }
@@ -913,7 +919,7 @@ private fun SpotlightContactRow(
                     maxLines = 1,
                 )
             }
-            IconButton(onClick = onCall, modifier = Modifier.size(36.dp)) {
+            ZenithMotionIconButton(onClick = onCall, modifier = Modifier.size(36.dp)) {
                 Icon(
                     imageVector = Icons.Rounded.Call,
                     contentDescription = "Call ${contact.displayName}",
@@ -921,7 +927,7 @@ private fun SpotlightContactRow(
                     modifier = Modifier.size(18.dp),
                 )
             }
-            IconButton(onClick = onSms, modifier = Modifier.size(36.dp)) {
+            ZenithMotionIconButton(onClick = onSms, modifier = Modifier.size(36.dp)) {
                 Icon(
                     imageVector = Icons.Rounded.Sms,
                     contentDescription = "Text ${contact.displayName}",
@@ -929,7 +935,7 @@ private fun SpotlightContactRow(
                     modifier = Modifier.size(18.dp),
                 )
             }
-            IconButton(onClick = onWhatsApp, modifier = Modifier.size(36.dp)) {
+            ZenithMotionIconButton(onClick = onWhatsApp, modifier = Modifier.size(36.dp)) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.Chat,
                     contentDescription = "WhatsApp ${contact.displayName}",
@@ -1188,7 +1194,7 @@ private fun DrawerSearchBar(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
         ) {
-            IconButton(onClick = onBack) {
+            ZenithMotionIconButton(onClick = onBack) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Back to home",
@@ -1246,7 +1252,7 @@ private fun DrawerSearchBar(
                 )
             }
 
-            IconButton(
+            ZenithMotionIconButton(
                 onClick = onGeminiClick,
                 modifier = Modifier.semantics { contentDescription = "Open Gemini AI" },
             ) {
@@ -1255,7 +1261,7 @@ private fun DrawerSearchBar(
                 )
             }
 
-            IconButton(onClick = onVoiceSearchClick) {
+            ZenithMotionIconButton(onClick = onVoiceSearchClick) {
                 Icon(
                     imageVector = Icons.Rounded.Mic,
                     contentDescription = "Voice search",
@@ -1265,7 +1271,7 @@ private fun DrawerSearchBar(
             }
 
             if (textValue.text.isNotEmpty()) {
-                IconButton(
+                ZenithMotionIconButton(
                     onClick = {
                         textValue = TextFieldValue("")
                         if (compositionActive) {
@@ -1285,7 +1291,7 @@ private fun DrawerSearchBar(
                     )
                 }
             } else {
-                IconButton(onClick = onOpenSettings) {
+                ZenithMotionIconButton(onClick = onOpenSettings) {
                     Icon(
                         imageVector = Icons.Rounded.Settings,
                         contentDescription = "Launcher settings",
@@ -1441,22 +1447,16 @@ private fun DrawerAppRow(
 }
 
 @Composable
-private fun WaveAlphabetScroller(
+internal fun WaveAlphabetScroller(
     sections: List<Char>,
     activeIndex: Int,
     onSelectIndex: (Int) -> Unit,
     onRelease: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var heightPx by remember { mutableIntStateOf(1) }
     var activeFloatIndex by remember { mutableFloatStateOf(-1f) }
     val latestOnSelect by androidx.compose.runtime.rememberUpdatedState(onSelectIndex)
     val latestOnRelease by androidx.compose.runtime.rememberUpdatedState(onRelease)
-
-    fun floatIndexForY(y: Float): Float {
-        val fraction = (y / heightPx.coerceAtLeast(1)).coerceIn(0f, 0.9999f)
-        return fraction * (sections.size - 1).coerceAtLeast(0)
-    }
 
     val config = androidx.compose.ui.platform.LocalConfiguration.current
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -1470,115 +1470,115 @@ private fun WaveAlphabetScroller(
             .fillMaxHeight(0.92f)
             .width(38.dp)
             .pointerInput(sections) {
+                fun select(y: Float) {
+                    val index = (y / size.height.coerceAtLeast(1) * sections.size - 0.5f)
+                        .coerceIn(0f, sections.lastIndex.toFloat())
+                    activeFloatIndex = index
+                    latestOnSelect(index.roundToInt())
+                }
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
-                    val firstFloat = floatIndexForY(down.position.y)
-                    activeFloatIndex = firstFloat
-                    latestOnSelect(kotlin.math.round(firstFloat).toInt().coerceIn(0, sections.lastIndex))
-
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val activePointer = event.changes.firstOrNull { it.id == down.id }
-                        if (activePointer == null || !activePointer.pressed) break
-                        activePointer.consume()
-                        val fIdx = floatIndexForY(activePointer.position.y)
-                        activeFloatIndex = fIdx
-                        latestOnSelect(kotlin.math.round(fIdx).toInt().coerceIn(0, sections.lastIndex))
+                    try {
+                        select(down.position.y)
+                        while (true) {
+                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                            if (change == null || !change.pressed) break
+                            change.consume()
+                            select(change.position.y)
+                        }
+                    } finally {
+                        activeFloatIndex = -1f
+                        latestOnRelease()
                     }
-
-                    activeFloatIndex = -1f
-                    latestOnRelease()
                 }
             },
     ) {
         val availableHeightDp = maxHeight.value
         val compact = availableHeightDp < 360f
-        val isScrubbing = activeFloatIndex >= 0f || activeIndex >= 0
-        val letterFontSp = ZenithUxMath.niagaraLetterFontSp(availableHeightDp, sections.size)
+        val isScrubbing = activeFloatIndex >= 0f
         val displayStep = ZenithUxMath.niagaraDisplayStep(availableHeightDp, sections.size)
+        val fade = spring<Float>(stiffness = Spring.StiffnessMediumLow)
 
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceEvenly,
-            modifier = Modifier
-                .fillMaxHeight(if (compact) 0.98f else 0.90f)
-                .width(34.dp)
-                .onSizeChanged { heightPx = it.height }
-                .padding(vertical = if (compact) 2.dp else 6.dp),
-        ) {
+        // Letters rest as calm dots while the keyboard compresses the rail. Both are always
+        // composed in fixed slots and crossfade, so nothing jumps on touch, release or IME resize.
+        val dotProgress by animateFloatAsState(
+            targetValue = if (compact && !isScrubbing) 1f else 0f,
+            animationSpec = fade,
+            label = "railDots",
+        )
+        val restScale by animateFloatAsState(
+            targetValue = ZenithUxMath.niagaraLetterFontSp(availableHeightDp, sections.size) / RAIL_LETTER_SP,
+            animationSpec = fade,
+            label = "railLetterSize",
+        )
+
+        Column(modifier = Modifier.fillMaxHeight().width(34.dp)) {
             sections.forEachIndexed { idx, letter ->
-                val isShownWhenCompact = idx == 0 ||
-                    idx == sections.lastIndex ||
-                    idx == activeIndex ||
-                    (idx % displayStep == 0)
-                if (compact && !isShownWhenCompact) return@forEachIndexed
-
-                // When keyboard compresses the drawer and user isn't touching the rail,
-                // collapse passive letters to calm dots; touch immediately reveals the wave.
-                if (compact && !isScrubbing) {
-                    Box(
-                        modifier = Modifier
-                            .size(4.5.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.36f)),
-                    )
-                    return@forEachIndexed
-                }
-
-                val focal = if (activeFloatIndex >= 0f) activeFloatIndex else activeIndex.toFloat()
-                val distance = if (isScrubbing) abs(idx - focal) else 99f
-                val isActive = idx == activeIndex
-                // True Niagara bell-curve arc: active letter peaks farthest left (~42% width)
-                val targetScale = if (isScrubbing) {
-                    ZenithUxMath.prominentWaveScale(distance, isActive)
-                } else {
-                    1f
-                }
-                val targetShiftX = if (isScrubbing) {
-                    ZenithUxMath.prominentWaveShiftPx(distance, maxShiftPx = waveMaxShiftPx, isCenter = isActive)
-                } else {
-                    0f
-                }
+                val distance = if (isScrubbing) abs(idx - activeFloatIndex) else 99f
+                val isActive = isScrubbing && idx == activeIndex
+                val isLabelled = !compact || idx == 0 || idx == sections.lastIndex || idx % displayStep == 0
                 val wave = if (isScrubbing) ZenithUxMath.prominentWaveFactor(distance) else 0f
 
-                val animatedScale by animateFloatAsState(
-                    targetValue = targetScale,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioNoBouncy,
-                        stiffness = Spring.StiffnessMedium,
-                    ),
-                    label = "waveScale_$idx",
+                val waveScale by animateFloatAsState(
+                    targetValue = if (isScrubbing) ZenithUxMath.prominentWaveScale(distance, isActive) else 1f,
+                    animationSpec = spring(stiffness = Spring.StiffnessMedium),
+                    label = "waveScale",
                 )
-                val animatedShiftX by animateFloatAsState(
-                    targetValue = targetShiftX,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioNoBouncy,
-                        stiffness = Spring.StiffnessMediumLow,
-                    ),
-                    label = "waveShift_$idx",
+                val waveShiftX = animateFloatAsState(
+                    targetValue = if (isScrubbing) {
+                        ZenithUxMath.prominentWaveShiftPx(distance, maxShiftPx = waveMaxShiftPx, isCenter = isActive)
+                    } else {
+                        0f
+                    },
+                    animationSpec = fade,
+                    label = "waveShift",
+                )
+                val labelAlpha by animateFloatAsState(
+                    targetValue = if (isLabelled || isActive) 1f else 0f,
+                    animationSpec = fade,
+                    label = "railLabel",
                 )
 
-                Text(
-                    text = letter.toString(),
-                    fontSize = letterFontSp.sp,
-                    lineHeight = (letterFontSp + 1f).sp,
-                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
-                    color = if (isActive) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onBackground.copy(alpha = 0.48f + wave * 0.48f)
-                    },
-                    modifier = Modifier.graphicsLayer {
-                        scaleX = animatedScale
-                        scaleY = animatedScale
-                        translationX = animatedShiftX
-                    },
-                )
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                ) {
+                    if (isLabelled) {
+                        Box(
+                            modifier = Modifier
+                                .graphicsLayer { alpha = dotProgress }
+                                .size(4.5.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.36f)),
+                        )
+                    }
+                    Text(
+                        text = letter.toString(),
+                        fontSize = RAIL_LETTER_SP.sp,
+                        lineHeight = (RAIL_LETTER_SP + 1f).sp,
+                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isActive) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onBackground.copy(alpha = 0.48f + wave * 0.48f)
+                        },
+                        modifier = Modifier
+                            .wrapContentSize(unbounded = true)
+                            .graphicsLayer {
+                                alpha = labelAlpha * (1f - dotProgress)
+                                scaleX = waveScale * restScale
+                                scaleY = waveScale * restScale
+                                translationX = waveShiftX.value
+                            },
+                    )
+                }
             }
         }
     }
 }
+
+private const val RAIL_LETTER_SP = 11.5f
 
 @Composable
 private fun EmptySearchState(

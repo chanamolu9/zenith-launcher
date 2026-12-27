@@ -551,7 +551,9 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     }
 
     suspend fun restoreQuickNotes(notes: List<QuickNote>) = editPref { prefs ->
-        prefs[Keys.QUICK_NOTES] = SettingsCodec.encodeNotes(notes)
+        val current = SettingsCodec.decodeNotes(prefs[Keys.QUICK_NOTES])
+        val existingIds = current.mapTo(mutableSetOf()) { it.id }
+        prefs[Keys.QUICK_NOTES] = SettingsCodec.encodeNotes(current + notes.filter { existingIds.add(it.id) })
     }
 
     suspend fun deleteQuickNote(noteId: String) = editPref { prefs ->

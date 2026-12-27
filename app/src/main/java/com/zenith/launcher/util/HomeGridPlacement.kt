@@ -1,6 +1,7 @@
 package com.zenith.launcher.util
 
 import androidx.compose.runtime.Immutable
+import com.zenith.launcher.model.FolderStyle
 import com.zenith.launcher.model.HomeGridItem
 
 /**
@@ -37,9 +38,32 @@ object HomeGridPlacementEngine {
             is HomeGridItem.App -> 1 to 1
             is HomeGridItem.Folder -> {
                 val style = item.folder.appearance.style
-                style.spanX.coerceIn(1, safeCols) to style.spanY.coerceIn(1, safeRows)
+                folderSpan(style, item.folder.apps.size, safeCols, safeRows)
             }
         }
+    }
+
+    /**
+     * Resolves a folder's cell footprint for the live grid. Spans are computed (never stored)
+     * so folders reflow when grid density changes. Each footprint keeps the proportions of its
+     * icon layout, so a folder only grows when the extra cells enlarge its icons.
+     */
+    fun folderSpan(
+        style: FolderStyle,
+        appCount: Int,
+        columns: Int,
+        rows: Int,
+    ): Pair<Int, Int> {
+        // ~Half a row: 3 cols -> 2, 4 cols -> 2, 5 cols -> 3.
+        val halfRow = (columns + 1) / 2
+        val (spanX, spanY) = when (style) {
+            FolderStyle.COMPACT_2X2 -> 1 to 1
+            FolderStyle.LARGE_2X2 -> 2 to 2
+            FolderStyle.LARGE_3X3 -> if (halfRow >= 3 && rows >= 5 && appCount > 4) 3 to 3 else 2 to 2
+            FolderStyle.FEATURED_1_PLUS_4 -> maxOf(halfRow, 2) to 2
+            FolderStyle.HORIZONTAL_PILL -> maxOf(columns * 3 / 4, 2) to 1
+        }
+        return spanX.coerceAtMost(columns) to spanY.coerceAtMost(rows)
     }
 
     /**
@@ -51,6 +75,14 @@ object HomeGridPlacementEngine {
         items: List<HomeGridItem>,
         columns: Int,
         rows: Int,
+    ): SinglePagePackResult = pack(items, columns, rows, spanRows = rows)
+
+    /** [spanRows] is the visible row budget used to size folders; [rows] is the packing height. */
+    private fun pack(
+        items: List<HomeGridItem>,
+        columns: Int,
+        rows: Int,
+        spanRows: Int,
     ): SinglePagePackResult {
         val cols = columns.coerceAtLeast(1)
         val safeRows = rows.coerceAtLeast(1)
@@ -59,7 +91,7 @@ object HomeGridPlacementEngine {
         val overflow = ArrayList<HomeGridItem>()
 
         for (item in items) {
-            val (spanX, spanY) = spanFor(item, cols, safeRows)
+            val (spanX, spanY) = spanFor(item, cols, spanRows)
             val slot = findFirstFit(occupied, cols, safeRows, spanX, spanY)
             if (slot != null) {
                 val (cx, cy) = slot
@@ -85,9 +117,9 @@ object HomeGridPlacementEngine {
     ): List<HomeGridPlacement> {
         if (items.isEmpty()) return emptyList()
         val cols = columns.coerceAtLeast(1)
-        val maxSpanY = items.maxOfOrNull { spanFor(it, cols).second } ?: 1
+        val maxSpanY = items.maxOfOrNull { spanFor(it, cols, preferredRows).second } ?: 1
         val totalRowsBudget = (preferredRows.coerceAtLeast(1) + items.size * maxSpanY).coerceAtLeast(maxSpanY)
-        return packSinglePage(items = items, columns = cols, rows = totalRowsBudget).placements
+        return pack(items, cols, rows = totalRowsBudget, spanRows = preferredRows).placements
     }
 
     /**

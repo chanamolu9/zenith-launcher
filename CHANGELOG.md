@@ -2,6 +2,17 @@
 
 All notable changes to **Zenith Launcher** are documented in this file.
 
+## [3.0.20] - 2026-12-27
+### Fixed
+- Folder setup search keeps the query and matching apps visible above the keyboard.
+- Home long-press menus and drag-to-group work without competing for the same gesture.
+- Folders adapt to the Home grid and show a placement outline while dragging.
+
+### Changed
+- Quick Notes swipe to complete and move out of Home, search, and the active list. Restore or delete them in Completed.
+- Added spring press feedback to Home, the drawer, Settings, and Quick Notes, and smoothed the alphabet rail.
+- The Reply Assistant adds US English styles, reply refinements, and Draft Reply for supported chat notifications. Gemini remains optional.
+
 ## [3.0.19] - 2026-12-26
 ### Fixed
 - **Eliminated Dead Space Inside Folders**:

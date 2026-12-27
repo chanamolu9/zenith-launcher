@@ -57,6 +57,8 @@ fun NotificationInboxSheet(
     onDismissItem: (String) -> Unit,
     onClearAll: () -> Unit,
     onDismissSheet: () -> Unit,
+    canDraftReply: (ActiveNotificationItem) -> Boolean = { false },
+    onDraftReply: (ActiveNotificationItem) -> Unit = {},
 ) {
     val haptics = LocalHapticFeedback.current
     val sheetDark = MaterialTheme.colorScheme.background.luminance() < 0.45f
@@ -204,6 +206,14 @@ fun NotificationInboxSheet(
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis,
                                         )
+                                        if (canDraftReply(item)) {
+                                            TextButton(onClick = {
+                                                onDraftReply(item)
+                                                onDismissSheet()
+                                            }) {
+                                                Text("Draft reply")
+                                            }
+                                        }
                                     }
                                 }
                                 IconButton(

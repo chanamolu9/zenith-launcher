@@ -13,6 +13,7 @@ data class ChatMessage(
     val sender: MessageSender,
     val text: String,
     val timestampMillis: Long = 0L,
+    val senderName: String? = null,
 )
 
 enum class ReplyTone(
@@ -39,6 +40,41 @@ enum class ReplyTone(
         label = "Polite & Firm",
         directive = "Be respectful and courteous while setting a clear, firm boundary.",
     ),
+    SHORT_AND_CASUAL(
+        label = "Short & Casual",
+        directive = "Be very brief and relaxed — a few casual words, no formality.",
+    ),
+    FUNNY_LIGHT(
+        label = "Funny / Light",
+        directive = "Add a light, playful, good-natured touch without being sarcastic or over the top.",
+    ),
+}
+
+/**
+ * Post-generation refinement actions offered as chips under an assistant result.
+ */
+enum class RefineAction(val label: String) {
+    REGENERATE("Regenerate"),
+    SHORTER("Shorter"),
+    MORE_CASUAL("More Casual"),
+    MORE_FORMAL("More Formal"),
+}
+
+/**
+ * Native US English register applied on top of the chosen reply tone.
+ */
+enum class UsEnglishStyle(
+    val label: String,
+    val promptDirective: String,
+) {
+    EVERYDAY_CASUAL(
+        label = "Everyday Casual",
+        promptDirective = "Use natural, warm, everyday American English — contractions welcome, no stiff phrasing.",
+    ),
+    WORKPLACE_POLISHED(
+        label = "Workplace Polished",
+        promptDirective = "Use clear, polished, professional US business English suitable for work email and Slack.",
+    ),
 }
 
 enum class DiffKind {
@@ -63,6 +99,10 @@ data class AssistantResult(
     val tone: ReplyTone,
     val diffTokens: List<TextDiffToken>,
     val providerName: String = "On-Device",
+    val shorterAlternative: String? = null,
+    val whyThisWorks: String? = null,
+    val usEnglishStyle: UsEnglishStyle = UsEnglishStyle.EVERYDAY_CASUAL,
+    val showIdiomTip: Boolean = false,
 )
 
 @Immutable
@@ -72,6 +112,8 @@ data class AssistantSettings(
     val contextAlignedPolish: Boolean = true,
     val floatingBubbleEnabled: Boolean = true,
     val defaultTone: ReplyTone = ReplyTone.MATCH_CHAT,
+    val usEnglishStyle: UsEnglishStyle = UsEnglishStyle.EVERYDAY_CASUAL,
+    val showIdiomTip: Boolean = true,
     val contextDepth: Int = 5,
     val allowedPackages: Set<String> = DEFAULT_MESSAGING_PACKAGES,
     val customEndpoint: String = "",

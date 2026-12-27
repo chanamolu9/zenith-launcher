@@ -23,11 +23,14 @@ interface MessageAssistantEngine {
         conversationContext: List<ChatMessage>,
         draftText: String,
         tone: ReplyTone,
+        style: UsEnglishStyle = UsEnglishStyle.EVERYDAY_CASUAL,
+        refineAction: RefineAction = RefineAction.REGENERATE,
     ): AssistantResult
 
     suspend fun suggestReplies(
         conversationContext: List<ChatMessage>,
         tone: ReplyTone,
+        style: UsEnglishStyle = UsEnglishStyle.EVERYDAY_CASUAL,
     ): List<String>
 }
 
@@ -96,11 +99,11 @@ object AssistantPrivacyGuard {
 }
 
 /**
- * Debounces rapid draft text edits (default 950ms) so the assistant never fires on every keystroke.
+ * Debounces rapid draft text edits (default 900ms) so the assistant never fires on every keystroke.
  */
 class AssistantDebounceController(
     private val scope: CoroutineScope,
-    private val debounceMillis: Long = 950L,
+    private val debounceMillis: Long = 900L,
 ) {
     private var pendingJob: Job? = null
 
@@ -173,6 +176,14 @@ object SimpleWordDiff {
  */
 object AssistantPromptBuilder {
 
+    internal fun StringBuilder.appendRegionalEnglishRules() {
+        appendLine("The user may write Indian English, South Asian office English, or informal texting.")
+        appendLine("Treat these as valid regional or informal English, never as ignorance. Quietly recast regional phrasing into warm, natural global English while preserving intent, warmth, names, honorifics (ji, dear, bro, sis), emojis, and appropriate exclamation.")
+        appendLine("Normalize high-frequency phrasing naturally: prepone -> move earlier; revert/revert back -> reply/get back; do the needful -> take the next step; pass out of/from college -> graduate from; good name -> name; out of station -> out of town; cousin brother/sister -> cousin; I have a doubt -> I have a question; kindly -> please; years/months/days back -> ago; today morning -> this morning; yesterday night -> last night; cope up with -> cope with; discuss about -> discuss; reply/return back -> reply/return; repeat again -> repeat; more better -> better; didn't got/went -> didn't get/go; congrats for -> congrats on; order for a coffee -> order a coffee; marry with -> marry / married to; explain me X -> explain X to me; tell to me -> tell me; reach to -> reach / reach out to; entered into a room -> entered the room; pls/plz/u/ur/r/btw/tmrw -> contextual natural English.")
+        appendLine("Birthday and wish rules: \"many many happy wishes\" -> \"Happy birthday!\"; \"many happy wishes\" -> \"Happy birthday!\"; \"many many happy returns of the day\" -> \"Happy birthday! Wishing you many more wonderful years ahead.\"; \"happy belated\" -> \"Happy belated birthday!\"; \"hbd dear\" -> \"Happy birthday, dear!\". Do not mark valid traditional \"many happy returns of the day\" as wrong — only modernize it in polishedSuggestions.")
+        appendLine("Never strip exclamation or warmth from birthday wishes or congratulations even when tone is professional.")
+    }
+
     fun buildAnalysisPrompt(
         conversationContext: List<ChatMessage>,
         draftText: String,
@@ -185,11 +196,7 @@ object AssistantPromptBuilder {
 
         return buildString {
             appendLine("You are editing a personal chat message, not grading the writer.")
-            appendLine("The user may write Indian English, South Asian office English, or informal texting.")
-            appendLine("Treat these as valid regional or informal English, never as ignorance. Quietly recast regional phrasing into warm, natural global English while preserving intent, warmth, names, honorifics (ji, dear, bro, sis), emojis, and appropriate exclamation.")
-            appendLine("Normalize high-frequency phrasing naturally: prepone -> move earlier; revert/revert back -> reply/get back; do the needful -> take the next step; pass out of/from college -> graduate from; good name -> name; out of station -> out of town; cousin brother/sister -> cousin; I have a doubt -> I have a question; kindly -> please; years/months/days back -> ago; today morning -> this morning; yesterday night -> last night; cope up with -> cope with; discuss about -> discuss; reply/return back -> reply/return; repeat again -> repeat; more better -> better; didn't got/went -> didn't get/go; congrats for -> congrats on; order for a coffee -> order a coffee; marry with -> marry / married to; explain me X -> explain X to me; tell to me -> tell me; reach to -> reach / reach out to; entered into a room -> entered the room; pls/plz/u/ur/r/btw/tmrw -> contextual natural English.")
-            appendLine("Birthday and wish rules: \"many many happy wishes\" -> \"Happy birthday!\"; \"many happy wishes\" -> \"Happy birthday!\"; \"many many happy returns of the day\" -> \"Happy birthday! Wishing you many more wonderful years ahead.\"; \"happy belated\" -> \"Happy belated birthday!\"; \"hbd dear\" -> \"Happy birthday, dear!\". Do not mark valid traditional \"many happy returns of the day\" as wrong — only modernize it in polishedSuggestions.")
-            appendLine("Never strip exclamation or warmth from birthday wishes or congratulations even when tone is professional.")
+            appendRegionalEnglishRules()
             appendLine("Tone directive: ${tone.directive}")
             if (clippedContext.isNotEmpty()) {
                 appendLine("Recent conversation context (oldest to newest):")
@@ -254,13 +261,13 @@ object AssistantPromptBuilder {
         )
     }
 
-    private fun extractJsonString(json: String, key: String): String? {
+    internal fun extractJsonString(json: String, key: String): String? {
         val regex = Regex("\"$key\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"")
         val match = regex.find(json) ?: return null
         return unescapeJson(match.groupValues[1])
     }
 
-    private fun extractJsonStringArray(json: String, key: String): List<String> {
+    internal fun extractJsonStringArray(json: String, key: String): List<String> {
         val arrayRegex = Regex("\"$key\"\\s*:\\s*\\[(.*?)]", setOf(RegexOption.DOT_MATCHES_ALL))
         val body = arrayRegex.find(json)?.groupValues?.get(1) ?: return emptyList()
         val itemRegex = Regex("\"((?:[^\"\\\\]|\\\\.)*)\"")
@@ -534,10 +541,23 @@ class MockMessageAssistantEngine : MessageAssistantEngine {
         conversationContext: List<ChatMessage>,
         draftText: String,
         tone: ReplyTone,
+        style: UsEnglishStyle,
+        refineAction: RefineAction,
     ): AssistantResult {
         val original = draftText.trim()
+        // Refine actions remap the effective tone for this pass only; the
+        // Workplace Polished US style floors the register at Professional.
+        val refinedTone = when (refineAction) {
+            RefineAction.REGENERATE -> tone
+            RefineAction.SHORTER -> ReplyTone.CONCISE
+            RefineAction.MORE_CASUAL -> ReplyTone.FRIENDLY_CASUAL
+            RefineAction.MORE_FORMAL -> ReplyTone.PROFESSIONAL
+        }
+        val effectiveTone = if (style == UsEnglishStyle.WORKPLACE_POLISHED &&
+            refineAction == RefineAction.REGENERATE
+        ) ReplyTone.PROFESSIONAL else refinedTone
         if (original.isEmpty()) {
-            val replies = suggestReplies(conversationContext, tone)
+            val replies = suggestReplies(conversationContext, tone, style)
             return AssistantResult(
                 originalText = "",
                 grammarFixed = "",
@@ -547,28 +567,37 @@ class MockMessageAssistantEngine : MessageAssistantEngine {
                 tone = tone,
                 diffTokens = emptyList(),
                 providerName = "On-Device",
+                usEnglishStyle = style,
             )
         }
 
         val fixed = fixGrammarAndSpelling(original)
         val hasIssues = fixed != original
-        val polished = buildPolishedRewrites(fixed, conversationContext, tone)
+        var polished = buildPolishedRewrites(fixed, conversationContext, effectiveTone)
 
+        if (refineAction == RefineAction.SHORTER) polished = listOf(shortenText(fixed))
+
+        val shorterAlt = shortenText(fixed).takeIf { it != fixed }
         return AssistantResult(
             originalText = original,
             grammarFixed = fixed,
             hasGrammarIssues = hasIssues,
             polishedSuggestions = polished,
             smartReplies = emptyList(),
-            tone = tone,
+            tone = effectiveTone,
             diffTokens = SimpleWordDiff.compute(original, fixed),
             providerName = "On-Device",
+            shorterAlternative = shorterAlt,
+            whyThisWorks = if (hasIssues) "Fixed grammar and word choice while keeping your meaning." else null,
+            usEnglishStyle = style,
+            showIdiomTip = regionalPhraseRules.any { (pattern, _) -> pattern.containsMatchIn(original) },
         )
     }
 
     override suspend fun suggestReplies(
         conversationContext: List<ChatMessage>,
         tone: ReplyTone,
+        style: UsEnglishStyle,
     ): List<String> {
         val lastIncoming = conversationContext
             .lastOrNull { it.sender != MessageSender.SELF && it.text.isNotBlank() }
@@ -742,15 +771,17 @@ class MockMessageAssistantEngine : MessageAssistantEngine {
             otherLower.contains("?") -> when (tone) {
                 ReplyTone.PROFESSIONAL -> "Thank you for asking. $bodyNoEnd. Please let me know if you need any further details."
                 ReplyTone.FRIENDLY_CASUAL -> "Sure thing! $bodyNoEnd — let me know what you think."
-                ReplyTone.CONCISE -> shortenText(fixed)
+                ReplyTone.CONCISE, ReplyTone.SHORT_AND_CASUAL -> shortenText(fixed)
                 ReplyTone.POLITE_FIRM -> "Thanks for reaching out — $lowerLead"
+                ReplyTone.FUNNY_LIGHT -> "Haha — $fixed"
                 ReplyTone.MATCH_CHAT -> "Sure — $lowerLead"
             }
             else -> when (tone) {
                 ReplyTone.PROFESSIONAL -> "Thanks for the message. $bodyNoEnd. Please let me know if that works for you."
                 ReplyTone.FRIENDLY_CASUAL -> "$bodyNoEnd! Let me know what you think."
-                ReplyTone.CONCISE -> shortenText(fixed)
+                ReplyTone.CONCISE, ReplyTone.SHORT_AND_CASUAL -> shortenText(fixed)
                 ReplyTone.POLITE_FIRM -> "I appreciate you checking in, however $lowerLead"
+                ReplyTone.FUNNY_LIGHT -> "Haha — $fixed"
                 ReplyTone.MATCH_CHAT -> "Sounds good! $fixed"
             }
         }
@@ -776,7 +807,11 @@ class MockMessageAssistantEngine : MessageAssistantEngine {
             } else {
                 clean
             }
-            ReplyTone.CONCISE -> shortenText(clean)
+            ReplyTone.CONCISE, ReplyTone.SHORT_AND_CASUAL -> shortenText(clean)
+            ReplyTone.FUNNY_LIGHT -> {
+                val base = shortenText(clean)
+                if (base.endsWith(".")) base.dropLast(1) + "!" else base
+            }
             ReplyTone.POLITE_FIRM -> if (clean.lowercase().startsWith("thank") || clean.lowercase().startsWith("i appreciate")) {
                 clean
             } else {
@@ -806,40 +841,60 @@ class GeminiMessageAssistantEngine(
     private val endpointProvider: () -> String,
     private val fallbackEngine: MessageAssistantEngine = MockMessageAssistantEngine(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val settingsProvider: () -> AssistantSettings? = { null },
 ) : MessageAssistantEngine {
 
     override suspend fun analyzeDraft(
         conversationContext: List<ChatMessage>,
         draftText: String,
         tone: ReplyTone,
+        style: UsEnglishStyle,
+        refineAction: RefineAction,
     ): AssistantResult {
         val apiKey = apiKeyProvider()?.trim().orEmpty()
         if (apiKey.isEmpty()) {
-            return fallbackEngine.analyzeDraft(conversationContext, draftText, tone)
+            return analyzeOffline(conversationContext, draftText, tone, style, refineAction)
         }
-        val prompt = AssistantPromptBuilder.buildAnalysisPrompt(
+        val prompt = NativeUsPromptBuilder.buildAnalysisPrompt(
             conversationContext = conversationContext,
             draftText = draftText,
             tone = tone,
+            style = style,
+            refineAction = refineAction,
+            maxContextMessages = settingsProvider()?.contextDepth ?: 5,
         )
         val raw = callGeminiApi(apiKey, prompt)
         if (raw != null) {
-            AssistantPromptBuilder.parseStructuredResponse(
+            NativeUsPromptBuilder.parseResult(
                 rawText = raw,
                 originalDraft = draftText,
                 tone = tone,
+                style = style,
+                showIdiomTip = settingsProvider()?.showIdiomTip ?: true,
                 providerName = modelProvider().ifBlank { "Gemini" },
             )?.let { return it }
         }
-        return fallbackEngine.analyzeDraft(conversationContext, draftText, tone)
+        return analyzeOffline(conversationContext, draftText, tone, style, refineAction)
+    }
+
+    private suspend fun analyzeOffline(
+        conversationContext: List<ChatMessage>,
+        draftText: String,
+        tone: ReplyTone,
+        style: UsEnglishStyle,
+        refineAction: RefineAction,
+    ): AssistantResult {
+        val result = fallbackEngine.analyzeDraft(conversationContext, draftText, tone, style, refineAction)
+        return result.copy(showIdiomTip = result.showIdiomTip && settingsProvider()?.showIdiomTip != false)
     }
 
     override suspend fun suggestReplies(
         conversationContext: List<ChatMessage>,
         tone: ReplyTone,
+        style: UsEnglishStyle,
     ): List<String> {
-        val result = analyzeDraft(conversationContext, "", tone)
-        return result.smartReplies.ifEmpty { fallbackEngine.suggestReplies(conversationContext, tone) }
+        val result = analyzeDraft(conversationContext, "", tone, style)
+        return result.smartReplies.ifEmpty { fallbackEngine.suggestReplies(conversationContext, tone, style) }
     }
 
     private suspend fun callGeminiApi(apiKey: String, prompt: String): String? = withContext(ioDispatcher) {
@@ -849,7 +904,7 @@ class GeminiMessageAssistantEngine(
             val urlString = if (customBase.startsWith("https://")) {
                 customBase
             } else {
-                "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
+                "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
             }
             val conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
@@ -857,9 +912,7 @@ class GeminiMessageAssistantEngine(
                 readTimeout = 10_000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json")
-                if (customBase.startsWith("https://")) {
-                    setRequestProperty("x-goog-api-key", apiKey)
-                }
+                setRequestProperty("x-goog-api-key", apiKey)
             }
             val escapedPrompt = prompt
                 .replace("\\", "\\\\")

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Gemini key is encrypted with a device-bound Keystore key, so a restored copy can never be decrypted. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="zenith_conversation_assistant.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="zenith_conversation_assistant.xml" />
+    </device-transfer>
+</data-extraction-rules>
