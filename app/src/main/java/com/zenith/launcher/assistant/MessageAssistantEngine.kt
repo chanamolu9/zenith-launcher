@@ -502,8 +502,50 @@ class MockMessageAssistantEngine : MessageAssistantEngine {
         Regex("^\\s*kindly\\s+", RegexOption.IGNORE_CASE) to { "Please " },
     )
 
-    // Stage 3: Objective grammar, redundancy & preposition fixes (with guards)
+    // Stage 3: Objective grammar, redundancy, missing-verb & article/plural fixes (with guards)
     private val phraseGrammarFixes: List<Pair<Regex, (MatchResult) -> String>> = listOf(
+        // Missing verb "have" in holiday/wish drafts (e.g. "Hope you all a great holidays" -> "Hope you all have a great holiday season")
+        Regex(
+            "\\bhope\\s+you\\s+(all|guys|both|everyone|folks)\\s+a\\s+(\\w+)\\s+holidays\\b",
+            RegexOption.IGNORE_CASE,
+        ) to { m -> "hope you ${m.groupValues[1]} have a ${m.groupValues[2]} holiday season" },
+        Regex(
+            "\\bhope\\s+you\\s+a\\s+(\\w+)\\s+holidays\\b",
+            RegexOption.IGNORE_CASE,
+        ) to { m -> "hope you have a ${m.groupValues[1]} holiday season" },
+        Regex(
+            "\\bhope\\s+you\\s+(all|guys|both|everyone|folks)\\s+a\\s+(\\w+)\\s+(day|week|weekend|time|trip|vacation|evening|night|morning|christmas|new\\s+year|thanksgiving|year|holiday)\\b",
+            RegexOption.IGNORE_CASE,
+        ) to { m -> "hope you ${m.groupValues[1]} have a ${m.groupValues[2]} ${m.groupValues[3]}" },
+        Regex(
+            "\\bhope\\s+you\\s+a\\s+(\\w+)\\s+(day|week|weekend|time|trip|vacation|evening|night|morning|christmas|new\\s+year|thanksgiving|year|holiday)\\b",
+            RegexOption.IGNORE_CASE,
+        ) to { m -> "hope you have a ${m.groupValues[1]} ${m.groupValues[2]}" },
+        Regex(
+            "\\b(wish|wishing)\\s+you\\s+(all|guys|both|everyone)\\s+a\\s+(\\w+)\\s+holidays\\b",
+            RegexOption.IGNORE_CASE,
+        ) to { m -> "${m.groupValues[1]} you ${m.groupValues[2]} a ${m.groupValues[3]} holiday season" },
+        Regex(
+            "\\ba\\s+(great|wonderful|happy|amazing|good|nice|safe|fun|lovely|fantastic|awesome|merry)\\s+holidays\\b",
+            RegexOption.IGNORE_CASE,
+        ) to { m -> "a ${m.groupValues[1]} holiday season" },
+        Regex(
+            "\\bhope\\s+you\\s+(all|guys|everyone)\\s+doing\\s+(good|well|great|fine)\\b",
+            RegexOption.IGNORE_CASE,
+        ) to { m -> "hope you ${m.groupValues[1]} are doing ${m.groupValues[2]}" },
+        Regex(
+            "\\bhope\\s+you\\s+doing\\s+(good|well|great|fine)\\b",
+            RegexOption.IGNORE_CASE,
+        ) to { m -> "hope you're doing ${m.groupValues[1]}" },
+        Regex(
+            "\\bhope\\s+(everything|all)\\s+(good|well|great|fine)\\b",
+            RegexOption.IGNORE_CASE,
+        ) to { m -> "hope ${m.groupValues[1]} is going ${m.groupValues[2]}" },
+        Regex("\\bhow\\s+(?:u|you)\\s+doing\\b", RegexOption.IGNORE_CASE) to { "how are you doing" },
+        Regex("\\bwhat\\s+(?:u|you)\\s+doing\\b", RegexOption.IGNORE_CASE) to { "what are you up to" },
+        Regex("\\bwhere\\s+(?:u|you)\\s+at\\b", RegexOption.IGNORE_CASE) to { "where are you" },
+        Regex("\\bi\\s+am\\s+agree\\b", RegexOption.IGNORE_CASE) to { "I agree" },
+        Regex("\\bthanks\\s+you\\b", RegexOption.IGNORE_CASE) to { "thank you" },
         Regex("\\bi am writing to inform you(?:\\s+that)?\\b", RegexOption.IGNORE_CASE) to { "Just wanted to let you know" },
         Regex("\\bthis is to inform you(?:\\s+that)?\\b", RegexOption.IGNORE_CASE) to { "Quick heads-up" },
         Regex("\\bplease find attached\\b", RegexOption.IGNORE_CASE) to { "I've attached" },
@@ -634,6 +676,21 @@ class MockMessageAssistantEngine : MessageAssistantEngine {
         val lower = lastIncoming.lowercase()
 
         val base = when {
+            lower.contains("merry christmas") || lower.contains("xmas") -> listOf(
+                "Merry Christmas, everyone! Hope you all have a wonderful holiday!",
+                "Merry Christmas! Wishing you and your family an amazing holiday season!",
+                "Merry Christmas! Hope you're all having a great one!",
+            )
+            lower.contains("happy new year") || lower.contains("new year") -> listOf(
+                "Happy New Year! Wishing you all an amazing year ahead!",
+                "Happy New Year, everyone! Cheers to a great year!",
+                "Wishing you a healthy, happy, and exciting New Year!",
+            )
+            lower.contains("happy holiday") || lower.contains("holidays") || lower.contains("thanksgiving") -> listOf(
+                "Happy holidays, everyone! Hope you all have a wonderful break!",
+                "Wishing you all a relaxing and joyful holiday season!",
+                "Happy holidays! Hope you're having a great time!",
+            )
             lower.contains("time") || lower.contains("meet") || lower.contains("call") || lower.contains("schedule") -> listOf(
                 "That works for me — let's lock it in.",
                 "Could we push it by 30 minutes? Otherwise I'm free.",
@@ -709,7 +766,7 @@ class MockMessageAssistantEngine : MessageAssistantEngine {
             working = pattern.replace(working, transform)
         }
 
-        // Stage 3: Objective grammar, redundancy & preposition fixes
+        // Stage 3: Objective grammar, redundancy, missing-verb & preposition fixes
         phraseGrammarFixes.forEach { (pattern, transform) ->
             working = pattern.replace(working, transform)
         }
@@ -760,7 +817,9 @@ class MockMessageAssistantEngine : MessageAssistantEngine {
                 lower.startsWith("do ") || lower.startsWith("did ") || lower.startsWith("are ") ||
                 lower.startsWith("is ") || lower.startsWith("what ") || lower.startsWith("when ") ||
                 lower.startsWith("where ") || lower.startsWith("why ") || lower.startsWith("how ")
-            val isWish = lower.startsWith("happy birthday") || lower.startsWith("congrat")
+            val isWish = lower.startsWith("happy ") || lower.startsWith("merry ") ||
+                lower.startsWith("congrat") || lower.startsWith("wishing ") ||
+                (lower.startsWith("hope you") && (lower.contains("holiday") || lower.contains("christmas") || lower.contains("birthday") || lower.contains("weekend")))
             corrected + when {
                 isQuestion -> "?"
                 isWish -> "!"
@@ -776,6 +835,7 @@ class MockMessageAssistantEngine : MessageAssistantEngine {
         context: List<ChatMessage>,
         tone: ReplyTone,
     ): List<String> {
+        val recentText = context.takeLast(5).joinToString(" ") { it.text }.lowercase()
         val lastOther = context.lastOrNull { it.sender == MessageSender.OTHER }?.text
             ?: context.lastOrNull { it.text.isNotBlank() }?.text.orEmpty()
         val otherLower = lastOther.lowercase()
@@ -783,10 +843,33 @@ class MockMessageAssistantEngine : MessageAssistantEngine {
         val bodyNoEnd = fixed.trimEnd('.', '!')
         val lowerLead = fixed.replaceFirstChar { it.lowercase() }
 
+        val isHolidayOrGreeting = draftLower.contains("holiday") ||
+            draftLower.contains("christmas") ||
+            draftLower.contains("new year") ||
+            draftLower.contains("thanksgiving") ||
+            draftLower.contains("birthday") ||
+            draftLower.contains("congrat") ||
+            draftLower.startsWith("hope you") ||
+            draftLower.startsWith("wishing you")
+
         val primary = applyToneStyling(fixed, tone)
         val contextAware = when {
             Regex("many\\s+happy\\s+returns", RegexOption.IGNORE_CASE).containsMatchIn(fixed) ->
                 "Happy birthday! Wishing you many more wonderful years ahead."
+            isHolidayOrGreeting && (recentText.contains("merry christmas") || recentText.contains("christmas")) ->
+                if (draftLower.contains("christmas")) {
+                    "Wishing you all a warm and joyful Christmas!"
+                } else {
+                    "Merry Christmas, everyone! $bodyNoEnd!"
+                }
+            isHolidayOrGreeting && recentText.contains("new year") ->
+                "Happy New Year, everyone! $bodyNoEnd!"
+            isHolidayOrGreeting -> when (tone) {
+                ReplyTone.PROFESSIONAL -> "Wishing you all a wonderful and restful holiday season."
+                ReplyTone.CONCISE, ReplyTone.SHORT_AND_CASUAL -> "Happy holidays, everyone!"
+                ReplyTone.FUNNY_LIGHT -> "$bodyNoEnd — enjoy every bit of it!"
+                else -> "Wishing you all a wonderful holiday season!"
+            }
             (otherLower.contains("time") || otherLower.contains("meet") || otherLower.contains("call") || otherLower.contains("schedule")) &&
                 (draftLower.contains("can't") || draftLower.contains("busy") || draftLower.contains("not free") || draftLower.contains("reschedule")) ->
                 "Thanks for checking in — $lowerLead Could we find another time that works?"
@@ -809,7 +892,7 @@ class MockMessageAssistantEngine : MessageAssistantEngine {
                 ReplyTone.CONCISE, ReplyTone.SHORT_AND_CASUAL -> shortenText(fixed)
                 ReplyTone.POLITE_FIRM -> "I appreciate you checking in, however $lowerLead"
                 ReplyTone.FUNNY_LIGHT -> "Haha — $fixed"
-                ReplyTone.MATCH_CHAT -> "Sounds good! $fixed"
+                ReplyTone.MATCH_CHAT -> "$bodyNoEnd — let me know what you think!"
             }
         }
         return listOf(primary, applyToneStyling(contextAware, tone))

@@ -333,7 +333,9 @@ object ConversationAssistantCoordinator {
             if (node == inputNode || node.isPassword || node.isEditable) continue
 
             val text = node.text?.toString()?.trim().orEmpty()
-            if (text.length in 2..400 && !isChromeNoise(text)) {
+            val isQuickReplyChip = node.isClickable && text.length <= 24 &&
+                node.className?.toString()?.contains("Button", ignoreCase = true) == true
+            if (text.length in 2..400 && !isQuickReplyChip && !isChromeNoise(text)) {
                 node.getBoundsInScreen(rect)
                 val inChatBody = rect.width() > 0 &&
                     rect.height() > 0 &&
@@ -370,14 +372,18 @@ object ConversationAssistantCoordinator {
     }
 
     private fun isChromeNoise(text: String): Boolean {
-        val lower = text.lowercase()
+        val trimmed = text.trim()
+        // Skip emoji-only or symbol-only quick-reaction chips (e.g. "😊", "👍")
+        if (trimmed.none { it.isLetterOrDigit() }) return true
+        val lower = trimmed.lowercase()
         return lower in setOf(
             "send", "type a message", "message", "message...", "reply", "search",
             "delivered", "read", "seen", "sent", "today", "yesterday", "online",
             "typing...", "typing…", "last seen", "active now", "like", "comment",
             "share", "emoji", "attach", "camera", "voice message", "gif",
+            "text message", "rcs message", "sms", "mms",
         ) ||
-            text.matches(Regex("^\\d{1,2}:\\d{2}(\\s?[ap]m)?$", RegexOption.IGNORE_CASE))
+            trimmed.matches(Regex("^\\d{1,2}:\\d{2}(\\s?[ap]m)?$", RegexOption.IGNORE_CASE))
     }
 
     private fun addOverlayViewWithFallback(
@@ -704,29 +710,31 @@ object ConversationAssistantCoordinator {
         }
         val list = LinearLayout(service).apply { orientation = LinearLayout.VERTICAL }
 
+        val shownBodies = linkedSetOf<String>()
         if (result.originalText.isNotBlank() && result.hasGrammarIssues) {
+            shownBodies += result.grammarFixed.trim().lowercase()
             list.addView(
                 buildSuggestionBlock(
                     service = service,
-                    heading = "GRAMMAR & SPELLING FIX",
-                    subtitle = "Original: \"${result.originalText}\"",
+                    heading = "GRAMMAR & NATURAL US FIX · TAP TO REPLACE",
+                    subtitle = result.whyThisWorks ?: "Original: \"${result.originalText}\"",
                     body = result.grammarFixed,
                     accent = Color.parseColor("#F59E0B"),
                 ),
             )
         }
 
-        val suggestions = if (result.originalText.isNotBlank()) {
-            result.polishedSuggestions
+        val rawSuggestions = if (result.originalText.isNotBlank()) {
+            result.polishedSuggestions.filter { it.trim().lowercase() !in shownBodies }
         } else {
             result.smartReplies
         }
 
-        suggestions.take(3).forEachIndexed { idx, suggestion ->
+        rawSuggestions.take(3).forEachIndexed { idx, suggestion ->
             val heading = if (result.originalText.isNotBlank()) {
-                "POLISHED (${currentTone.label.uppercase()}) #${idx + 1}"
+                "POLISHED (${currentTone.label.uppercase()}) #${idx + 1} · TAP TO REPLACE"
             } else {
-                "SMART REPLY #${idx + 1}"
+                "SMART REPLY #${idx + 1} · TAP TO INSERT"
             }
             list.addView(
                 buildSuggestionBlock(
@@ -736,6 +744,57 @@ object ConversationAssistantCoordinator {
                     body = suggestion,
                     accent = Color.parseColor("#60A5FA"),
                 ),
+            )
+        }
+
+        // Quick 1-tap Refine row inside the floating card when a draft is present
+        if (result.originalText.isNotBlank()) {
+            val refineRow = LinearLayout(service).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, dp(service, 2), 0, dp(service, 4))
+            }
+            listOf(RefineAction.SHORTER, RefineAction.MORE_CASUAL, RefineAction.MORE_FORMAL).forEach { action ->
+                refineRow.addView(
+                    TextView(service).apply {
+                        text = action.label
+                        textSize = 11f
+                        setTextColor(Color.parseColor("#93C5FD"))
+                        setPadding(dp(service, 10), dp(service, 5), dp(service, 10), dp(service, 5))
+                        background = GradientDrawable().apply {
+                            cornerRadius = dp(service, 99).toFloat()
+                            setColor(Color.parseColor("#1A3B82F6"))
+                            setStroke(1, Color.parseColor("#4460A5FA"))
+                        }
+                        layoutParams = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.WRAP_CONTENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT,
+                        ).apply { marginEnd = dp(service, 6) }
+                        setOnClickListener {
+                            refreshLiveSnapshotFromScreen(service)
+                            val ctx = currentContextMessages
+                            val draft = currentDraftText
+                            val style = ensureInitialized(service).currentSettings.usEnglishStyle
+                            scope.launch {
+                                val updated = getEngine(service).analyzeDraft(ctx, draft, currentTone, style, action)
+                                lastResult = updated
+                                withContext(Dispatchers.Main) { renderCardContent(service, updated) }
+                            }
+                        }
+                    },
+                )
+            }
+            list.addView(refineRow)
+        }
+
+        // Helpful subtle hint when running in offline On-Device mode (no Gemini key saved)
+        if (!ensureInitialized(service).currentSettings.hasApiKeyConfigured) {
+            list.addView(
+                TextView(service).apply {
+                    text = "Tip: Running offline mode · Add a free Gemini API key in Zenith Settings → Reply Assistant for full AI rewriting."
+                    textSize = 10.5f
+                    setTextColor(Color.parseColor("#94A3B8"))
+                    setPadding(dp(service, 2), dp(service, 4), dp(service, 2), dp(service, 2))
+                },
             )
         }
 
@@ -760,64 +819,68 @@ object ConversationAssistantCoordinator {
         accent: Int,
     ): View {
         val block = LinearLayout(service).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(service, 12), dp(service, 10), dp(service, 12), dp(service, 10))
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(service, 12), dp(service, 10), dp(service, 10), dp(service, 10))
             background = GradientDrawable().apply {
                 cornerRadius = dp(service, 16).toFloat()
-                setColor(Color.parseColor("#1AFFFFFF"))
-                setStroke(1, Color.parseColor("#30FFFFFF"))
+                setColor(Color.parseColor("#1EFFFFFF"))
+                setStroke(1, Color.parseColor("#38FFFFFF"))
             }
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
             ).apply { bottomMargin = dp(service, 8) }
-        }
-
-        block.addView(
-            TextView(service).apply {
-                text = heading
-                textSize = 10f
-                setTextColor(accent)
-            },
-        )
-        if (!subtitle.isNullOrBlank()) {
-            block.addView(
-                TextView(service).apply {
-                    text = subtitle
-                    textSize = 11f
-                    setTextColor(Color.parseColor("#94A3B8"))
-                    setPadding(0, dp(service, 2), 0, 0)
-                },
-            )
-        }
-        block.addView(
-            TextView(service).apply {
-                text = body
-                textSize = 13.5f
-                setTextColor(Color.WHITE)
-                setPadding(0, dp(service, 4), 0, dp(service, 8))
-            },
-        )
-
-        val actionRow = LinearLayout(service).apply { orientation = LinearLayout.HORIZONTAL }
-        actionRow.addView(
-            buildActionPill(service, "Replace Text", primary = true) {
+            // Entire card is 1-tap to replace text in the active chat box!
+            setOnClickListener {
                 val replaced = replaceActiveInputText(body)
                 if (!replaced) {
                     copyToClipboard(service, body)
                     Toast.makeText(service, "Copied to clipboard (paste into field)", Toast.LENGTH_SHORT).show()
                 }
                 hideCard()
+            }
+        }
+
+        val textColumn = LinearLayout(service).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                .apply { marginEnd = dp(service, 8) }
+        }
+        textColumn.addView(
+            TextView(service).apply {
+                text = heading
+                textSize = 9.5f
+                setTextColor(accent)
             },
         )
-        actionRow.addView(
+        textColumn.addView(
+            TextView(service).apply {
+                text = body
+                textSize = 13.5f
+                setTextColor(Color.WHITE)
+                setPadding(0, dp(service, 3), 0, 0)
+            },
+        )
+        if (!subtitle.isNullOrBlank()) {
+            textColumn.addView(
+                TextView(service).apply {
+                    text = subtitle
+                    textSize = 10.5f
+                    setTextColor(Color.parseColor("#94A3B8"))
+                    setPadding(0, dp(service, 3), 0, 0)
+                },
+            )
+        }
+        block.addView(textColumn)
+
+        block.addView(
             buildActionPill(service, "Copy", primary = false) {
                 copyToClipboard(service, body)
                 Toast.makeText(service, "Copied suggestion", Toast.LENGTH_SHORT).show()
                 hideCard()
             },
         )
-        block.addView(actionRow)
         return block
     }
 

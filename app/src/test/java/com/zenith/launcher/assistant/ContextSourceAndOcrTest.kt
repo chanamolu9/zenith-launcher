@@ -117,4 +117,40 @@ class ContextSourceAndOcrTest {
         assertTrue(prompt.contains("Maya"))
         assertTrue(prompt.contains("smartReplies"))
     }
+
+    @Test
+    fun `mock engine fixes missing verb and plural in holiday draft and matches Merry Christmas context`() = runBlocking {
+        val engine: WritingAssistantEngine = MockWritingAssistantEngine()
+        val groupCtx = listOf(
+            ChatMessage(MessageSender.OTHER, "Merry Christmas yall!!!", senderName = "Oly"),
+            ChatMessage(MessageSender.OTHER, "Merry Christmas", senderName = "Eric"),
+        )
+        val res = engine.analyzeDraft(
+            conversationContext = groupCtx,
+            draftText = "Hope you all  a great holidays",
+            tone = ReplyTone.MATCH_CHAT,
+            style = UsEnglishStyle.EVERYDAY_CASUAL,
+            refineAction = RefineAction.REGENERATE,
+        )
+        assertTrue(res.hasGrammarIssues)
+        assertEquals("Hope you all have a great holiday season!", res.grammarFixed)
+        assertTrue(res.polishedSuggestions.any { it.contains("Merry Christmas", ignoreCase = true) })
+        assertFalse(res.polishedSuggestions.any { it.startsWith("Sounds good!", ignoreCase = true) })
+    }
+
+    @Test
+    fun `mock engine suggests natural US holiday replies when draft is empty`() = runBlocking {
+        val engine: WritingAssistantEngine = MockWritingAssistantEngine()
+        val groupCtx = listOf(
+            ChatMessage(MessageSender.OTHER, "Merry Christmas yall!!!", senderName = "Oly"),
+        )
+        val replies = engine.suggestReplies(
+            conversationContext = groupCtx,
+            tone = ReplyTone.MATCH_CHAT,
+            style = UsEnglishStyle.EVERYDAY_CASUAL,
+        )
+        assertEquals(3, replies.size)
+        assertTrue(replies.any { it.contains("Merry Christmas", ignoreCase = true) })
+    }
 }
+

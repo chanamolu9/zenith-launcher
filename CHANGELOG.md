@@ -2,6 +2,13 @@
 
 All notable changes to **Zenith Launcher** are documented in this file.
 
+## [3.0.22] - 2026-12-27
+### Fixed & Improved
+- **Reply & Grammar Assistant — Native US English & 1-Tap UX Upgrade**:
+  - **Missing-Verb & Holiday Grammar Fixes**: Offline US English engine now catches missing verbs and awkward plurals (e.g. `"Hope you all a great holidays"` → `"Hope you all have a great holiday season!"`), adapts to holiday/group-chat context (e.g. `"Merry Christmas, everyone! Hope you all have a great holiday season!"`), and never prepends awkward `"Sounds good!"` fillers to greetings or wishes.
+  - **Cleaner Chat Context Reading**: Filters out emoji-only reactions and Google Messages smart-reply chip buttons (`😊`, `👍`, `RCS message`, etc.) so the assistant reads actual chat messages instead of UI chips.
+  - **1-Tap Replace & Cleaner Floating Card**: Deduplicates identical suggestions, lets you tap anywhere on a suggestion card to immediately replace your draft in the chat box (with a compact `Copy` pill alongside), displays the `"Why this works"` coaching note, adds inline `Shorter` / `More Casual` / `More Formal` refine buttons, and shows a clear hint when running in offline mode vs. Gemini AI mode.
+
 ## [3.0.21] - 2026-12-27
 ### Added & Enhanced
 - **Native US English Conversation Assistant & Idea Polisher — Multi-Source Upgrade**:

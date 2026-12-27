@@ -1,14 +1,15 @@
 {
-  "versionCode": 50,
-  "versionName": "3.0.21",
-  "apkUrl": "https://drive.google.com/uc?export=download&id=1CWsd1PqAmrOd6NzT4CVRf9K_E8WbKZwk",
-  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.21",
-  "sha256": "26da6660e941d4eb695526df7eed7429bae6879f420b305fc44638d66cfe4e9d",
+  "versionCode": 51,
+  "versionName": "3.0.22",
+  "apkUrl": "https://drive.google.com/uc?export=download&id=15eYUQ2NKMQMF54-pkj2y6pcVz3wMg0dI",
+  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.22",
+  "sha256": "ff064f9bfe02451edc7ca444e824e82da4ffb93e9ab5aa1b55f36b96e27ef8e6",
   "fileSizeBytes": 63559960,
-  "publishedAt": "2026-12-27T22:34:58Z",
+  "publishedAt": "2026-12-27T22:53:41Z",
   "changelog": [
-    "On-Device ML Kit Screenshot OCR for Reply & Grammar Assistant: share one or more chat screenshots (ACTION_SEND / ACTION_SEND_MULTIPLE) or tap Screenshot OCR inside the Composer to extract conversation bubbles on device (in RAM only) with left/right sender alignment and group-chat speaker detection",
-    "Pluggable ContextSource pipeline (NotificationContextSource, AccessibilityContextSource, ScreenshotOcrExtractor) plus 1-tap Recent Notification Threads chips directly inside the Native US Reply & Polisher Composer",
-    "Native US English spelling normalization (color, favorite, organize, realize, canceled, traveling), stiff-phrasing rewrites, group-chat speaker directives in NativeUsPromptBuilder, and Android 17+ Accessibility guidance in Settings"
+    "Reply & Grammar Assistant \u2014 Native US English & 1-Tap UX Upgrade:",
+    "Fixes missing-verb & holiday phrasing (e.g. \"Hope you all a great holidays\" \u2192 \"Hope you all have a great holiday season!\") and matches holiday group-chat context without awkward \"Sounds good!\" prefixes.",
+    "Filters out emoji-only reactions & Google Messages smart-reply chips so real chat messages are read accurately.",
+    "1-tap anywhere on a suggestion card to immediately replace your draft, deduplicated cards, inline Shorter / More Casual / More Formal refine buttons, \"Why this works\" coaching tips, and a clear offline vs. Gemini AI indicator."
   ]
 }
