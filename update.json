@@ -1,12 +1,12 @@
 {
-  "versionCode": 47,
-  "versionName": "3.0.18",
-  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v3.0.18/ZenithLauncher-v3.0.18.apk",
-  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.18",
-  "sha256": "a45b29739137a33edf111396a642078838ca5758345705dcbd24eef63bf2740a",
-  "fileSizeBytes": 19018470,
-  "publishedAt": "2026-12-27T01:09:53Z",
+  "versionCode": 48,
+  "versionName": "3.0.19",
+  "apkUrl": "https://github.com/chanamolu9/zenith-launcher/releases/download/v3.0.19/ZenithLauncher-v3.0.19.apk",
+  "fallbackWebUrl": "https://github.com/chanamolu9/zenith-launcher/releases/tag/v3.0.19",
+  "sha256": "c3b2def1f7d8ec7336fb0da912d5fbd118fad4d1e7d91094a242b4101e472020",
+  "fileSizeBytes": 19034854,
+  "publishedAt": "2026-12-27T02:29:15Z",
   "changelog": [
-    "Release v3.0.18: square quick-open folders, clipped glow, Clear Glass icons & wizard polish"
+    "Release v3.0.19: eliminate dead space in folders & add adaptive 4-column overlay"
   ]
 }
